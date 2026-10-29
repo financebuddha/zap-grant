@@ -1,0 +1,117 @@
+{
+  "name": "access-control",
+  "version": "0.1.0",
+  "description": "Org/department/role access control: a plain data model, one check query, and framework-agnostic enforcement.",
+  "type": "module",
+  "private": true,
+  "license": "UNLICENSED",
+  "author": "Zap Data <engineering@zapdata.in>",
+  "keywords": [
+    "access-control",
+    "rbac",
+    "authorization",
+    "orgs",
+    "departments",
+    "roles",
+    "postgres"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=18"
+  },
+  "main": "./dist/cjs/index.cjs",
+  "module": "./dist/esm/index.js",
+  "types": "./dist/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/types/index.d.ts",
+      "import": "./dist/esm/index.js",
+      "require": "./dist/cjs/index.cjs"
+    },
+    "./adapters/pg": {
+      "types": "./dist/types/adapters/pg.d.ts",
+      "import": "./dist/esm/adapters/pg.js",
+      "require": "./dist/cjs/adapters/pg.cjs"
+    },
+    "./adapters/apollo": {
+      "types": "./dist/types/adapters/apollo.d.ts",
+      "import": "./dist/esm/adapters/apollo.js",
+      "require": "./dist/cjs/adapters/apollo.cjs"
+    },
+    "./adapters/express": {
+      "types": "./dist/types/adapters/express.d.ts",
+      "import": "./dist/esm/adapters/express.js",
+      "require": "./dist/cjs/adapters/express.cjs"
+    },
+    "./testing": {
+      "types": "./dist/types/testing/index.d.ts",
+      "import": "./dist/esm/testing/index.js",
+      "require": "./dist/cjs/testing/index.cjs"
+    }
+  },
+  "imports": {
+    "#shared/*": "./src/shared/*",
+    "#engine/*": "./src/engine/*",
+    "#admin/*": "./src/admin/*",
+    "#enforce/*": "./src/enforce/*",
+    "#adapters/*": "./src/adapters/*",
+    "#testing/*": "./src/testing/*"
+  },
+  "files": [
+    "dist",
+    "migrations",
+    "!migrations/meta",
+    "README.md",
+    "CHANGELOG.md"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "db:generate": "drizzle-kit generate",
+    "release:dry-run": "node scripts/release.mjs",
+    "release": "node scripts/release.mjs patch --publish",
+    "prepare": "node scripts/install-git-hooks.mjs"
+  },
+  "peerDependencies": {
+    "@apollo/server": ">=4",
+    "graphql": ">=16",
+    "pg": ">=8"
+  },
+  "peerDependenciesMeta": {
+    "pg": {
+      "optional": true
+    },
+    "graphql": {
+      "optional": true
+    },
+    "@apollo/server": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@apollo/server": "^4.11.0",
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22.0.0",
+    "@types/pg": "^8.11.0",
+    "@vitest/coverage-v8": "^2.1.9",
+    "drizzle-kit": "^0.31.11",
+    "drizzle-orm": "^0.45.4",
+    "eslint": "^10.13.0",
+    "eslint-config-prettier": "^10.1.8",
+    "globals": "^17.13.0",
+    "graphql": "^16.9.0",
+    "pg": "^8.13.0",
+    "prettier": "^3.9.10",
+    "tsup": "^8.3.0",
+    "typescript": "^5.6.0",
+    "typescript-eslint": "^8.72.1",
+    "vitest": "^2.1.0"
+  }
+}

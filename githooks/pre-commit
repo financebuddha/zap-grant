@@ -1,0 +1,17 @@
+#!/bin/sh
+# Installed by `npm install` (see scripts/install-git-hooks.mjs) into the
+# shared repo root's .git/hooks/. zapgrant shares that repo root with
+# unrelated sibling projects, so this only runs zapgrant's checks when a
+# commit actually touches files under zapgrant/ — other projects' commits
+# are left alone.
+
+staged=$(git diff --cached --name-only)
+
+if echo "$staged" | grep -q '^zapgrant/'; then
+  echo "zapgrant: running lint + format check + typecheck + tests before commit..."
+  (cd zapgrant && npm run lint && npm run format:check && npm run typecheck && npm test) || {
+    echo "zapgrant: pre-commit checks failed — commit aborted."
+    echo "zapgrant: try 'npm run lint:fix' and/or 'npm run format' in zapgrant/, then re-stage."
+    exit 1
+  }
+fi
