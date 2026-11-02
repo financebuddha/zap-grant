@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>zap-grant playground</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div id="app">
+      <!-- Header: identity, version, scenario presets, reset -->
+      <header id="header">
+        <div class="title">
+          zap-grant
+          <span class="badge" id="version-badge">v0.1.0 · playground</span>
+        </div>
+        <select id="preset-select" class="field" aria-label="Scenario presets">
+          <option value="">Jump to preset scenario…</option>
+        </select>
+        <div class="spacer"></div>
+        <button class="btn" id="reset-btn" type="button">Reset session</button>
+      </header>
+
+      <!-- Sidebar: scenario controls + custom data authoring -->
+      <aside id="sidebar">
+        <div class="tabs">
+          <div class="tab active" data-pane="scenario-pane">Scenario</div>
+          <div class="tab" data-pane="custom-pane">Add data</div>
+          <div class="tab" data-pane="data-pane">Manage data</div>
+        </div>
+
+        <div class="pane active" id="scenario-pane">
+          <p class="panel-title">Inputs</p>
+          <div class="field">
+            <label for="user">User</label>
+            <select id="user"></select>
+          </div>
+          <div class="field">
+            <label for="org">Org</label>
+            <select id="org"></select>
+          </div>
+          <div class="field">
+            <label for="module">Module</label>
+            <select id="module"></select>
+          </div>
+          <div class="field">
+            <label for="action">Action</label>
+            <select id="action"></select>
+          </div>
+
+          <p class="panel-title">Request config</p>
+          <pre id="config-json" class="mono"></pre>
+        </div>
+
+        <div class="pane" id="custom-pane">
+          <p class="panel-title">Add role</p>
+          <form id="role-form">
+            <div class="field"><label>Role id</label><input name="id" required /></div>
+            <div class="field"><label>Name</label><input name="name" required /></div>
+            <div class="field">
+              <label><input type="checkbox" name="isAdmin" /> Whole-org admin</label>
+            </div>
+            <button class="btn" type="submit">Add role</button>
+            <div class="error-text" data-for="role-form"></div>
+          </form>
+
+          <p class="panel-title">Add assignment</p>
+          <form id="assignment-form">
+            <div class="field"><label>User id</label><input name="userId" required /></div>
+            <div class="field"><label>Role id</label><input name="roleId" required /></div>
+            <div class="field"><label>Org id</label><input name="orgId" required /></div>
+            <div class="field">
+              <label>Department id (blank = whole org)</label><input name="departmentId" />
+            </div>
+            <button class="btn" type="submit">Add assignment</button>
+            <div class="error-text" data-for="assignment-form"></div>
+          </form>
+
+          <p class="panel-title">Add grant</p>
+          <form id="grant-form">
+            <div class="field"><label>Role id</label><input name="roleId" required /></div>
+            <div class="field"><label>Department id</label><input name="departmentId" required /></div>
+            <div class="field"><label>Module key</label><input name="moduleKey" required /></div>
+            <div class="field">
+              <label>Actions (comma-separated)</label><input name="actions" value="read" required />
+            </div>
+            <button class="btn" type="submit">Add grant</button>
+            <div class="error-text" data-for="grant-form"></div>
+          </form>
+
+          <p class="panel-title">Add module</p>
+          <form id="module-form">
+            <div class="field"><label>Module key</label><input name="moduleKey" required /></div>
+            <button class="btn" type="submit">Add module</button>
+            <div class="error-text" data-for="module-form"></div>
+          </form>
+        </div>
+
+        <div class="pane" id="data-pane">
+          <p class="panel-title">Modules</p>
+          <div class="data-list" id="modules-list"></div>
+
+          <p class="panel-title">Roles</p>
+          <div class="data-list" id="roles-list"></div>
+
+          <p class="panel-title">Assignments</p>
+          <div class="data-list" id="assignments-list"></div>
+
+          <p class="panel-title">Grants</p>
+          <div class="data-list" id="grants-list"></div>
+        </div>
+      </aside>
+
+      <!-- Canvas: live scenario result + metrics -->
+      <main id="canvas" class="grid-bg">
+        <div class="metrics-bar">
+          <div class="metric glass">
+            <div class="value" id="metric-time">—</div>
+            <div class="label">Render time (ms)</div>
+          </div>
+          <div class="metric glass">
+            <div class="value" id="metric-status">—</div>
+            <div class="label">Status</div>
+          </div>
+        </div>
+
+        <div class="result-card glass" id="result-card">
+          <span class="status" id="result-status">no scenario run yet</span>
+          <p class="reason" id="result-reason"></p>
+          <pre id="result-json" class="mono"></pre>
+        </div>
+      </main>
+
+      <!-- Bottom dock: timestamped event log -->
+      <footer id="dock" class="glass">
+        <div id="dock-header">
+          <p class="panel-title">Event log</p>
+          <button class="btn" id="clear-log-btn" type="button">Clear</button>
+        </div>
+        <div id="log"></div>
+      </footer>
+    </div>
+
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>
