@@ -1,4 +1,4 @@
-# access-control — basic sample app
+# zap-grant — basic sample app
 
 A small, runnable demonstration of the high-priority usage patterns:
 
@@ -14,7 +14,7 @@ A small, runnable demonstration of the high-priority usage patterns:
    never the library's.
 
 This app is not published; it's a local demo against the library in this
-repo (`"access-control": "file:../.."`).
+repo (`"zap-grant": "file:../.."`).
 
 ## Setup
 
@@ -101,5 +101,5 @@ actually see in the row-filtered table. Edit `src/playground.ts` (or
 To keep this sample focused, it doesn't demonstrate the Apollo/GraphQL
 adapter or the `schemaMapping` (pre-existing tables) feature — both are
 covered by the library's own test suite
-(`test/adapters/apollo.test.ts`, `test/check-custom-mapping.test.ts`,
-`test/adapters/pg.custom-mapping.test.ts`) rather than duplicated here.
+(`test/adapters/apollo.test.ts`, `test/adapters/pg.custom-mapping.test.ts`)
+rather than duplicated here.
