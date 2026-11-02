@@ -6,10 +6,10 @@ for outside contribution, but the same workflow applies to anyone on the team.
 ## Workflow
 
 Changes follow the spec-driven process in `CLAUDE.md`: requirements → design
-→ tasks → implementation, tracked under `specs/access-control/`. For a
+→ tasks → implementation, tracked under `specs/rbac/`. For a
 behavior change, update the relevant spec file(s) first. For pure tooling
 (lint config, CI, scripts), a short task entry is enough — see the later
-entries in `specs/access-control/tasks.md` for the pattern.
+entries in `specs/rbac/tasks.md` for the pattern.
 
 ## Setup
 
@@ -37,19 +37,28 @@ automatically by `npm install`'s `prepare` script).
 
 ## Package name
 
-The public npm registry already has an unrelated package named
-`access-control` (currently at v1.0.1) — confirmed via `npm publish
---dry-run`. This doesn't matter while the package stays private/internal
-(installed via git/file reference, never the public registry), but if this
-is ever made public, it needs a rename or scope first (e.g.
-`@zapdata/access-control`).
+This package is named `zap-grant`. It was originally `access-control`, but
+the public npm registry already has an unrelated package under that name
+(confirmed via `npm publish --dry-run`), so it was renamed before ever being
+published. `zap-grant` (and the scoped forms `@zap/grant`,
+`@zapdata/grant`) were confirmed available at the time of the rename.
 
 ## Releasing
 
 See the "Releasing" section in `README.md` — `npm run release:dry-run` is
-always safe to run; `npm run release` is gated behind `--publish` and,
-since this package is `"private": true`, `npm publish` will refuse unless
-that's deliberately overridden.
+always safe to run. `npm run release` (gated behind `--publish`) bumps the
+version, rolls the CHANGELOG, commits, tags (`vX.Y.Z`), and pushes — it does
+**not** run `npm publish` itself. Pushing that tag triggers
+`.github/workflows/publish.yml`, which re-runs the full quality gate and
+does the actual publish in CI, using an `NPM_TOKEN` from GitHub Secrets. No
+npm token ever needs to live on a contributor's machine.
+
+Since this package is `"private": true`, the publish workflow fails with a
+clear message before ever attempting to publish — that's a deliberate
+safety brake, not a bug. Flip `private` to `false` (and pick a real license
+— not `UNLICENSED`) only when the team deliberately decides to ship this
+externally, and set the `NPM_TOKEN` secret and (if not using the public npm
+registry) the `NPM_REGISTRY_URL` repository variable first.
 
 ## Sample app
 

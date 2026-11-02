@@ -1,0 +1,26 @@
+{
+  "$schema": "https://typedoc.org/schema.json",
+  "entryPoints": [
+    "src/index.ts",
+    "src/adapters/backends/pg.ts",
+    "src/adapters/backends/mongo.ts",
+    "src/adapters/backends/memory.ts",
+    "src/adapters/frameworks/apollo.ts",
+    "src/adapters/frameworks/express.ts",
+    "src/testing/index.ts"
+  ],
+  "entryPointStrategy": "resolve",
+  "out": "api-docs",
+  "name": "zap-grant",
+  "readme": "README.md",
+  "excludePrivate": true,
+  "excludeInternal": true,
+  "excludeExternals": true,
+  "hideGenerator": true,
+  "disableSources": true,
+  "sort": ["source-order"],
+  "navigation": {
+    "includeCategories": false,
+    "includeGroups": true
+  }
+}
