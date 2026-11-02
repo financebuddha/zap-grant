@@ -1,20 +1,27 @@
 #!/usr/bin/env node
 /**
- * Release script for access-control.
+ * Release script for zap-grant.
  *
  * Default mode is a DRY RUN: it runs every quality gate and `npm pack
- * --dry-run`, then stops — no git commit, no tag, no publish. Pass
- * `--publish` to actually perform the release (version bump, CHANGELOG
- * rollover, git tag, `npm publish`, `git push --follow-tags`). Nothing in
- * this script runs automatically; it only runs when invoked.
+ * --dry-run`, then stops — no git commit, no tag, no push. Pass `--publish`
+ * to actually cut a release (version bump, CHANGELOG rollover, commit, git
+ * tag, `git push --follow-tags`). Nothing in this script runs automatically;
+ * it only runs when invoked.
+ *
+ * This script does NOT run `npm publish` itself — pushing the tag it
+ * creates (`vX.Y.Z`) is what triggers `.github/workflows/publish.yml`,
+ * which does the actual publish in CI using a token from GitHub Secrets.
+ * That split means no npm token ever needs to live on a contributor's
+ * machine: this script only needs git push access, CI holds the publish
+ * credential. See CONTRIBUTING.md's "Releasing" section for the full flow.
  *
  * Usage:
- *   node scripts/release.mjs [patch|minor|major|<version>] [--publish] [--tag <dist-tag>] [--otp <code>]
+ *   node scripts/release.mjs [patch|minor|major|<version>] [--publish]
  *
  * Examples:
  *   node scripts/release.mjs                 # dry run, implicit "patch"
  *   node scripts/release.mjs minor            # dry run, minor bump
- *   node scripts/release.mjs patch --publish  # the real thing (NOT run by this session)
+ *   node scripts/release.mjs patch --publish  # bumps, tags, pushes — CI publishes
  */
 import { execSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -25,11 +32,7 @@ const packageDir = dirname(dirname(fileURLToPath(import.meta.url)));
 const args = process.argv.slice(2);
 
 const publish = args.includes('--publish');
-const tagIndex = args.indexOf('--tag');
-const distTag = tagIndex !== -1 ? args[tagIndex + 1] : undefined;
-const otpIndex = args.indexOf('--otp');
-const otp = otpIndex !== -1 ? args[otpIndex + 1] : undefined;
-const bump = args.find((a) => !a.startsWith('--') && a !== distTag && a !== otp) ?? 'patch';
+const bump = args.find((a) => !a.startsWith('--')) ?? 'patch';
 
 function run(cmd, opts = {}) {
   console.log(`\n$ ${cmd}`);
@@ -105,11 +108,16 @@ const today = process.env.RELEASE_DATE ?? new Date().toISOString().slice(0, 10);
 const updatedChangelog = changelog.replace('## Unreleased', `## Unreleased\n\n## ${newVersion} — ${today}`);
 writeFileSync(changelogPath, updatedChangelog);
 
-// 7. Commit, tag, publish, push.
+// 7. Commit, tag, push. Pushing the tag is what triggers
+// .github/workflows/publish.yml — that workflow runs `npm publish` in CI,
+// not this script. If that workflow isn't set up yet, or the package is
+// still `"private": true`, the tag push succeeds but nothing publishes —
+// safe by design, not a bug.
 run('git add package.json CHANGELOG.md');
 run(`git commit -m "release: v${newVersion}"`);
 run(`git tag v${newVersion}`);
-run(`npm publish --access public${distTag ? ` --tag ${distTag}` : ''}${otp ? ` --otp ${otp}` : ''}`);
 run('git push --follow-tags');
 
-console.log(`\nrelease: published v${newVersion}.`);
+console.log(
+  `\nrelease: tagged and pushed v${newVersion}. CI will publish it — check the "Publish" workflow run.`
+);

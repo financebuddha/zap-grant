@@ -1,7 +1,7 @@
 import { ApolloServer } from '@apollo/server';
 import { buildSchema } from 'graphql';
 import { describe, expect, it } from 'vitest';
-import { apolloAccessPlugin } from '#adapters/apollo.js';
+import { apolloAccessPlugin } from '#adapters/frameworks/apollo.js';
 import type { AccessMap } from '#enforce/types.js';
 import {
   FakeAdapter,

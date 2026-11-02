@@ -2,7 +2,8 @@ import type { GraphQLFieldResolver, GraphQLObjectType, GraphQLSchema } from 'gra
 import { defaultFieldResolver } from 'graphql';
 import { enforce } from '#enforce/enforce.js';
 import type { AccessMap, EnforceContext } from '#enforce/types.js';
-import type { DbAdapter, Logger } from '#shared/types.js';
+import type { Logger } from '#shared/types.js';
+import type { AccessRepository } from '#engine/repository.js';
 
 export interface ApolloAccessOptions {
   logger?: Logger;
@@ -25,22 +26,22 @@ const defaultGetCtx = (contextValue: unknown): EnforceContext => contextValue as
  * @param schema The schema to wrap (e.g. from `makeExecutableSchema` or `buildSchema`).
  * @param accessMap Maps `'Type.field'` to the `[module, action]` it requires.
  * @param publicFields `'Type.field'` keys that bypass the check.
- * @param adapter Database access, injected by the app.
+ * @param repository Backend access, injected by the app.
  * @param opts Optional logger and a `getCtx` to extract `{ userId, orgId }` from Apollo's contextValue.
  * @returns The same schema object, mutated in place with wrapped root resolvers.
  * @throws {ForbiddenError} From a resolver, when a request is denied or an endpoint is unmapped.
  * @example
- * const schema = apolloAccessPlugin(baseSchema, accessMap, publicFields, adapter);
+ * const schema = apolloAccessPlugin(baseSchema, accessMap, publicFields, repository);
  * new ApolloServer({ schema });
  */
 export function apolloAccessPlugin(
   schema: GraphQLSchema,
   accessMap: AccessMap,
   publicFields: string[],
-  adapter: DbAdapter,
+  repository: AccessRepository,
   opts: ApolloAccessOptions = {}
 ): GraphQLSchema {
-  const enforceAccess = enforce(accessMap, publicFields, adapter, { logger: opts.logger });
+  const enforceAccess = enforce(accessMap, publicFields, repository, { logger: opts.logger });
   const getCtx = opts.getCtx ?? defaultGetCtx;
 
   for (const type of [schema.getQueryType(), schema.getMutationType(), schema.getSubscriptionType()]) {

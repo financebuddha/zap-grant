@@ -6,8 +6,8 @@
  * reason, whole-org admin scope, and row-level filtering with scopeWhere.
  */
 import pg from 'pg';
-import { check, explain, scopeWhere } from 'access-control';
-import { createPgAdapter } from 'access-control/adapters/pg';
+import { check, explain, scopeWhere } from 'zap-grant';
+import { createPgAdapter } from 'zap-grant/adapters/backends/pg';
 import {
   ALICE,
   CARL,

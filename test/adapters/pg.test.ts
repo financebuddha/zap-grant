@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createPgAdapter } from '#adapters/pg.js';
+import { createPgAdapter } from '#adapters/backends/pg.js';
 import { ConfigError } from '#shared/errors.js';
 
 describe('createPgAdapter', () => {

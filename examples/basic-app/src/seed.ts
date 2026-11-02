@@ -3,8 +3,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
-import { assignRole, setGrants } from 'access-control';
-import { createPgAdapter } from 'access-control/adapters/pg';
+import { assignRole, setGrants } from 'zap-grant';
+import { createPgAdapter } from 'zap-grant/adapters/backends/pg';
 import {
   ALICE,
   BOB,

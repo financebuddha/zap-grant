@@ -9,7 +9,7 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
-    include: ['test/**/*.test.ts'],
+    include: ['test/**/*.test.ts', 'scripts/**/__tests__/*.test.ts'],
     server: {
       deps: {
         inline: ['graphql', '@apollo/server'],
@@ -24,7 +24,7 @@ export default defineConfig({
       exclude: [
         'src/**/types.ts', // pure type files
         'src/index.ts', // re-export-only barrel
-        'src/adapters/pg-schema.ts', // dev-time-only drizzle-kit schema, never executed at runtime
+        'src/adapters/backends/pg-schema.ts', // dev-time-only drizzle-kit schema, never executed at runtime
       ],
       reporter: ['text', 'html', 'lcov'],
       thresholds: {

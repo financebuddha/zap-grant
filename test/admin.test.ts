@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { assignRole, copyAssignments, revokeRole, setGrants } from '#admin/admin.js';
 import { check } from '#engine/check.js';
+import { DuplicateAssignmentError } from '#shared/errors.js';
 import {
   DEPT_MARKETING,
   DEPT_TECH,
@@ -49,7 +50,7 @@ describe('assignRole', () => {
         orgId: ORG_APPLE,
         departmentId: DEPT_MARKETING,
       })
-    ).rejects.toThrow(/duplicate/i);
+    ).rejects.toThrow(DuplicateAssignmentError);
   });
 });
 

@@ -2,6 +2,7 @@ export * from './shared/types.js';
 export * from './shared/errors.js';
 export * from './engine/types.js';
 export * from './engine/schema-mapping.js';
+export type { AccessRepository, CheckRow, ExplainRow } from './engine/repository.js';
 export { check } from './engine/check.js';
 export { explain } from './engine/explain.js';
 export { scopeWhere } from './engine/scope.js';

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { enforce } from '#enforce/enforce.js';
 import type { AccessMap } from '#enforce/types.js';
 import { ForbiddenError } from '#shared/errors.js';
-import type { DbAdapter } from '#shared/types.js';
+import type { AccessRepository } from '#engine/repository.js';
 import {
   FakeAdapter,
   FakeDataset,
@@ -14,16 +14,52 @@ import {
   USER_Z,
 } from './fixtures/fake-adapter.js';
 
-/** Counts queries so a test can assert enforce() short-circuited without hitting the adapter. */
-class QuerySpyAdapter implements DbAdapter {
+/** Counts calls so a test can assert enforce() short-circuited without hitting the repository. */
+class QuerySpyAdapter implements AccessRepository {
   calls = 0;
   private readonly inner: FakeAdapter;
   constructor(dataset: FakeDataset) {
     this.inner = new FakeAdapter(dataset);
   }
-  async query<Row = Record<string, unknown>>(sql: string, params: unknown[]): Promise<Row[]> {
+  findCheckRows(
+    ...args: Parameters<AccessRepository['findCheckRows']>
+  ): ReturnType<AccessRepository['findCheckRows']> {
     this.calls += 1;
-    return this.inner.query<Row>(sql, params);
+    return this.inner.findCheckRows(...args);
+  }
+  findExplainRows(
+    ...args: Parameters<AccessRepository['findExplainRows']>
+  ): ReturnType<AccessRepository['findExplainRows']> {
+    this.calls += 1;
+    return this.inner.findExplainRows(...args);
+  }
+  moduleExists(
+    ...args: Parameters<AccessRepository['moduleExists']>
+  ): ReturnType<AccessRepository['moduleExists']> {
+    this.calls += 1;
+    return this.inner.moduleExists(...args);
+  }
+  assignRole(
+    ...args: Parameters<AccessRepository['assignRole']>
+  ): ReturnType<AccessRepository['assignRole']> {
+    this.calls += 1;
+    return this.inner.assignRole(...args);
+  }
+  revokeRole(
+    ...args: Parameters<AccessRepository['revokeRole']>
+  ): ReturnType<AccessRepository['revokeRole']> {
+    this.calls += 1;
+    return this.inner.revokeRole(...args);
+  }
+  copyAssignments(
+    ...args: Parameters<AccessRepository['copyAssignments']>
+  ): ReturnType<AccessRepository['copyAssignments']> {
+    this.calls += 1;
+    return this.inner.copyAssignments(...args);
+  }
+  setGrants(...args: Parameters<AccessRepository['setGrants']>): ReturnType<AccessRepository['setGrants']> {
+    this.calls += 1;
+    return this.inner.setGrants(...args);
   }
 }
 

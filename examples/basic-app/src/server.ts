@@ -2,9 +2,9 @@ import { randomUUID } from 'node:crypto';
 import express from 'express';
 import type { Request, RequestHandler } from 'express';
 import pg from 'pg';
-import { ForbiddenError, scopeWhere, type Scope } from 'access-control';
-import { createPgAdapter } from 'access-control/adapters/pg';
-import { accessMiddleware } from 'access-control/adapters/express';
+import { ForbiddenError, scopeWhere, type Scope } from 'zap-grant';
+import { createPgAdapter } from 'zap-grant/adapters/backends/pg';
+import { accessMiddleware } from 'zap-grant/adapters/frameworks/express';
 import { accessMap, DATABASE_URL, publicFields, toUuid } from './config.js';
 
 const pool = new pg.Pool({ connectionString: DATABASE_URL });

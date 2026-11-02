@@ -1,13 +1,6 @@
-import {
-  buildAssignRoleQuery,
-  buildCopyAssignmentsQuery,
-  buildRevokeRoleQuery,
-  buildSetGrantsQuery,
-} from '#admin/queries.js';
-import { buildCheckQuery, buildExplainRowsQuery, buildModuleExistsQuery } from '#engine/queries.js';
-import { resolveSchemaMapping } from '#engine/schema-mapping.js';
-import type { PartialSchemaMapping } from '#engine/schema-mapping.js';
-import type { DbAdapter } from '#shared/types.js';
+import { createMemoryAdapter } from '#adapters/backends/memory.js';
+import type { AssignRoleInput, CopyAssignmentsInput, RevokeRoleInput, SetGrantsInput } from '#admin/types.js';
+import type { AccessRepository, CheckRow, ExplainRow } from '#engine/repository.js';
 
 export interface FakeRole {
   id: string;
@@ -36,154 +29,46 @@ export interface FakeDataset {
   modules: string[];
 }
 
-function assignmentKey(a: FakeAssignment): string {
-  return `${a.userId}|${a.roleId}|${a.orgId}|${a.departmentId ?? 'null'}`;
-}
-
 /**
- * An in-memory {@link DbAdapter} seeded from plain data, standing in for
- * Postgres in unit tests. Dispatches on the exact query text produced by
- * the real builder functions in `src/engine/queries.ts`/`src/admin/queries.ts`
- * for the SAME mapping the test passed to `check`/`explain`/the admin
- * functions — so it only ever exercises real, mapping-aware SQL the library
- * builds, including custom `schemaMapping` overrides.
+ * A thin test-only wrapper around {@link createMemoryAdapter} — same
+ * in-memory `AccessRepository` the library ships, just named for backwards
+ * compatibility with this test suite's existing `FakeAdapter`/`FakeDataset`
+ * vocabulary. Delegates rather than reimplementing the same logic twice
+ * (see specs/pluggable-adapters/tasks.md task 6.4).
  */
-export class FakeAdapter implements DbAdapter {
-  private readonly checkQuery: string;
-  private readonly explainRowsQuery: string;
-  private readonly moduleExistsQuery: string;
-  private readonly assignRoleQuery: string;
-  private readonly revokeRoleQuery: string;
-  private readonly copyAssignmentsQuery: string;
-  private readonly setGrantsQuery: string;
+export class FakeAdapter implements AccessRepository {
+  private readonly repository: AccessRepository;
 
-  constructor(
-    private readonly data: FakeDataset,
-    schemaMapping?: PartialSchemaMapping
-  ) {
-    const mapping = resolveSchemaMapping(schemaMapping);
-    this.checkQuery = buildCheckQuery(mapping);
-    this.explainRowsQuery = buildExplainRowsQuery(mapping);
-    this.moduleExistsQuery = buildModuleExistsQuery(mapping);
-    this.assignRoleQuery = buildAssignRoleQuery(mapping);
-    this.revokeRoleQuery = buildRevokeRoleQuery(mapping);
-    this.copyAssignmentsQuery = buildCopyAssignmentsQuery(mapping);
-    this.setGrantsQuery = buildSetGrantsQuery(mapping);
+  constructor(private readonly data: FakeDataset) {
+    this.repository = createMemoryAdapter(data);
   }
 
-  // eslint-disable-next-line @typescript-eslint/require-await -- synchronous fake implementing an async DbAdapter
-  async query<Row = Record<string, unknown>>(sql: string, params: unknown[]): Promise<Row[]> {
-    switch (sql) {
-      case this.checkQuery:
-        return this.runCheck(params) as Row[];
-      case this.explainRowsQuery:
-        return this.runExplainRows(params) as Row[];
-      case this.moduleExistsQuery:
-        return this.runModuleExists(params) as Row[];
-      case this.assignRoleQuery:
-        return this.runAssign(params);
-      case this.revokeRoleQuery:
-        return this.runRevoke(params);
-      case this.copyAssignmentsQuery:
-        return this.runCopy(params);
-      case this.setGrantsQuery:
-        return this.runSetGrants(params);
-      default:
-        throw new Error(`FakeAdapter: unrecognized query:\n${sql}`);
-    }
+  findCheckRows(userId: string, orgId: string, moduleKey: string, action: string): Promise<CheckRow[]> {
+    return this.repository.findCheckRows(userId, orgId, moduleKey, action);
   }
 
-  private findGrant(roleId: string, departmentId: string | null, moduleKey: string): FakeGrant | undefined {
-    if (departmentId === null) return undefined;
-    return this.data.grants.find(
-      (g) => g.roleId === roleId && g.departmentId === departmentId && g.moduleKey === moduleKey
-    );
+  findExplainRows(userId: string, orgId: string, moduleKey: string): Promise<ExplainRow[]> {
+    return this.repository.findExplainRows(userId, orgId, moduleKey);
   }
 
-  private runCheck(params: unknown[]): { department_id: string | null; is_admin: boolean }[] {
-    const [userId, orgId, moduleKey, action] = params as [string, string, string, string];
-    if (!this.data.modules.includes(moduleKey)) return [];
-
-    const rows: { department_id: string | null; is_admin: boolean }[] = [];
-    for (const a of this.data.assignments) {
-      if (a.userId !== userId || a.orgId !== orgId) continue;
-      const role = this.data.roles.find((r) => r.id === a.roleId);
-      if (!role) continue;
-
-      const grant = this.findGrant(a.roleId, a.departmentId, moduleKey);
-      const wholeOrgAdmin = role.isAdmin && a.departmentId === null;
-      const actionGranted = grant?.actions.includes(action) ?? false;
-
-      if (wholeOrgAdmin || actionGranted) {
-        rows.push({ department_id: a.departmentId, is_admin: role.isAdmin });
-      }
-    }
-    return rows;
+  moduleExists(moduleKey: string): Promise<boolean> {
+    return this.repository.moduleExists(moduleKey);
   }
 
-  private runExplainRows(
-    params: unknown[]
-  ): { department_id: string | null; is_admin: boolean; actions: string[] | null }[] {
-    const [userId, orgId, moduleKey] = params as [string, string, string];
-    const rows: { department_id: string | null; is_admin: boolean; actions: string[] | null }[] = [];
-    for (const a of this.data.assignments) {
-      if (a.userId !== userId || a.orgId !== orgId) continue;
-      const role = this.data.roles.find((r) => r.id === a.roleId);
-      if (!role) continue;
-      const grant = this.findGrant(a.roleId, a.departmentId, moduleKey);
-      rows.push({ department_id: a.departmentId, is_admin: role.isAdmin, actions: grant?.actions ?? null });
-    }
-    return rows;
+  assignRole(input: AssignRoleInput): Promise<void> {
+    return this.repository.assignRole(input);
   }
 
-  private runModuleExists(params: unknown[]): { id: string }[] {
-    const [moduleKey] = params as [string];
-    return this.data.modules.includes(moduleKey) ? [{ id: moduleKey }] : [];
+  revokeRole(input: RevokeRoleInput): Promise<void> {
+    return this.repository.revokeRole(input);
   }
 
-  private runAssign(params: unknown[]): never[] {
-    const [userId, roleId, orgId, departmentId] = params as [string, string, string, string | null];
-    const next: FakeAssignment = { userId, roleId, orgId, departmentId };
-    if (this.data.assignments.some((a) => assignmentKey(a) === assignmentKey(next))) {
-      throw new Error('duplicate key value violates unique constraint');
-    }
-    this.data.assignments.push(next);
-    return [];
+  copyAssignments(input: CopyAssignmentsInput): Promise<void> {
+    return this.repository.copyAssignments(input);
   }
 
-  private runRevoke(params: unknown[]): never[] {
-    const [userId, roleId, orgId, departmentId] = params as [string, string, string, string | null];
-    this.data.assignments = this.data.assignments.filter(
-      (a) =>
-        !(a.userId === userId && a.roleId === roleId && a.orgId === orgId && a.departmentId === departmentId)
-    );
-    return [];
-  }
-
-  private runCopy(params: unknown[]): never[] {
-    const [fromUserId, toUserId, orgId] = params as [string, string, string | null];
-    for (const a of this.data.assignments.filter(
-      (a) => a.userId === fromUserId && (orgId === null || a.orgId === orgId)
-    )) {
-      const next: FakeAssignment = { ...a, userId: toUserId };
-      if (!this.data.assignments.some((x) => assignmentKey(x) === assignmentKey(next))) {
-        this.data.assignments.push(next);
-      }
-    }
-    return [];
-  }
-
-  private runSetGrants(params: unknown[]): never[] {
-    const [roleId, departmentId, moduleKey, actions] = params as [string, string, string, string[]];
-    const existing = this.data.grants.find(
-      (g) => g.roleId === roleId && g.departmentId === departmentId && g.moduleKey === moduleKey
-    );
-    if (existing) {
-      existing.actions = actions;
-    } else {
-      this.data.grants.push({ roleId, departmentId, moduleKey, actions });
-    }
-    return [];
+  setGrants(input: SetGrantsInput): Promise<void> {
+    return this.repository.setGrants(input);
   }
 }
 

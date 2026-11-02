@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import pg from 'pg';
-import { createPgAdapter } from '#adapters/pg.js';
+import { createPgAdapter } from '#adapters/backends/pg.js';
 import { check } from '#engine/check.js';
 import type { PartialSchemaMapping } from '#engine/schema-mapping.js';
 import { testDatabaseUrl } from '../helpers/test-db.js';
@@ -85,22 +85,14 @@ afterAll(async () => {
 
 describe('createPgAdapter + schemaMapping against pre-existing, differently-named tables', () => {
   it('allows read, matching the real grant', async () => {
-    const adapter = createPgAdapter(pool);
-    const result = await check(
-      adapter,
-      { userId, orgId, module: 'digital_marketing', action: 'read' },
-      mapping
-    );
+    const repository = createPgAdapter(pool, mapping);
+    const result = await check(repository, { userId, orgId, module: 'digital_marketing', action: 'read' });
     expect(result).toEqual({ allowed: true, scope: { orgId, wholeOrg: false, departmentIds: [deptId] } });
   });
 
   it('denies an action not in the grant', async () => {
-    const adapter = createPgAdapter(pool);
-    const result = await check(
-      adapter,
-      { userId, orgId, module: 'digital_marketing', action: 'delete' },
-      mapping
-    );
+    const repository = createPgAdapter(pool, mapping);
+    const result = await check(repository, { userId, orgId, module: 'digital_marketing', action: 'delete' });
     expect(result).toEqual({ allowed: false });
   });
 });

@@ -1,4 +1,3 @@
-import type { PartialSchemaMapping } from '#engine/schema-mapping.js';
 import type { Logger } from '#shared/types.js';
 
 /**
@@ -16,6 +15,4 @@ export type AccessMap = Record<string, [module: string, action: string]>;
 
 export interface EnforceOptions {
   logger?: Logger;
-  /** Table/column name overrides for pre-existing tables (Requirement 10). Omit to use the default names. */
-  schemaMapping?: PartialSchemaMapping;
 }

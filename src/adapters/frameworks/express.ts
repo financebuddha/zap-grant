@@ -1,7 +1,8 @@
 import { enforce } from '#enforce/enforce.js';
 import type { AccessMap, EnforceContext } from '#enforce/types.js';
 import type { Scope } from '#engine/types.js';
-import type { DbAdapter, Logger } from '#shared/types.js';
+import type { Logger } from '#shared/types.js';
+import type { AccessRepository } from '#engine/repository.js';
 
 /** Structural shape the middleware needs — matches Express/Connect/Fastify request objects without importing any of them. */
 export interface MinimalRequest {
@@ -32,21 +33,21 @@ const defaultKeyFromRequest = (req: MinimalRequest): string => `${req.method} ${
  *
  * @param accessMap Maps `` `${method} ${path}` `` (or your own key shape via `opts.keyFromRequest`) to the `[module, action]` it requires.
  * @param publicFields Endpoint keys that bypass the check.
- * @param adapter Database access, injected by the app.
+ * @param repository Backend access, injected by the app.
  * @param opts `ctxFromRequest` is required; `keyFromRequest` and `logger` are optional.
- * @returns `(req, res, next) => void` — attaches `req.accessScope` on allow and calls `next()`; calls `next(err)` with a {@link ForbiddenError} on deny, never writing to `res` itself.
+ * @returns `(req, res, next) => void` — attaches `req.accessScope` on allow and calls `next()`; calls `next(err)` with a `ForbiddenError` on deny, never writing to `res` itself.
  * @example
- * app.use(accessMiddleware(accessMap, publicFields, adapter, {
+ * app.use(accessMiddleware(accessMap, publicFields, repository, {
  *   ctxFromRequest: (req) => ({ userId: req.user.id, orgId: req.headers['x-org-id'] }),
  * }));
  */
 export function accessMiddleware(
   accessMap: AccessMap,
   publicFields: string[],
-  adapter: DbAdapter,
+  repository: AccessRepository,
   opts: AccessMiddlewareOptions
 ): (req: MinimalRequest, res: unknown, next: (err?: unknown) => void) => void {
-  const enforceAccess = enforce(accessMap, publicFields, adapter, { logger: opts.logger });
+  const enforceAccess = enforce(accessMap, publicFields, repository, { logger: opts.logger });
   const keyFromRequest = opts.keyFromRequest ?? defaultKeyFromRequest;
   const publicSet = new Set(publicFields);
 

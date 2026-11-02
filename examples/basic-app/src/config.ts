@@ -6,7 +6,7 @@
  * database stores a real UUID for it.
  */
 import { createHash } from 'node:crypto';
-import type { AccessMap } from 'access-control';
+import type { AccessMap } from 'zap-grant';
 
 export const DATABASE_URL =
   process.env.DATABASE_URL ?? 'postgres://postgres:postgres@localhost:55433/access_control_example';

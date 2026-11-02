@@ -1,5 +1,6 @@
 node_modules
 dist
 coverage
+api-docs
 *.tgz
 .DS_Store
