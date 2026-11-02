@@ -1,30 +1,59 @@
-# access-control
+# zap-grant
 
 Org/department/role access control for backend apps: a plain data model, one
 SQL check you can paste into psql, and a framework-agnostic enforcement
 function. See `docs/RBAC Blueprint.md` for the full design rationale.
 
-- **Plain code and plain SQL.** No ORM, no decorators, no generated code.
-- **Stack-agnostic.** Core has zero runtime dependencies and no framework
-  assumption. Postgres and Apollo integrations ship as separate, optional
-  subpaths.
+- **Plain code, no magic.** No ORM, no decorators, no generated code.
+- **Backend-agnostic.** Core has zero runtime dependencies and no framework
+  assumption. `check`/`explain`/the admin functions talk to an
+  `AccessRepository` interface, not SQL directly — Postgres, MongoDB, and a
+  zero-dependency in-memory adapter ship as separate, optional subpaths; see
+  "Choosing a backend" below.
 - **Default deny.** No matching row, no access.
 - **No automatic query filtering.** The library returns a decision and a
-  scope; your app writes its own `WHERE` clause with it.
+  scope; your app writes its own `WHERE` clause (or Mongo filter, etc.) with it.
 
 ## Install
 
 ```sh
-npm install access-control
-# optional, only if you use the Postgres adapter:
-npm install pg
+npm install zap-grant
+# pick ONE backend adapter — see "Choosing a backend" below:
+npm install pg          # Postgres
+npm install mongodb     # MongoDB
+# (the in-memory adapter needs nothing extra)
+
 # optional, only if you use the Apollo helper:
 npm install graphql @apollo/server
 ```
 
+Not sure which backend yet? Run `npx zap-grant init` — it prompts for a
+choice (or pass `--db=pg|mongo|memory`), writes a `"zapGrant"` block to your
+`package.json` recording it, and tells you what to `npm install`. It never
+installs anything for you, and the config block is purely advisory — every
+function below works identically whether or not you ever run `init`. Run
+`npx zap-grant doctor` any time to check whether the matching dependency is
+actually installed.
+
 ## Quickstart
 
-### 1. Apply the migration
+### 1. Choosing a backend
+
+`check`/`explain`/the admin functions take an `AccessRepository` — an
+interface, not a SQL string — so the same code works against any backend
+that implements it. Three ship with the library:
+
+| Adapter | Subpath | Peer dependency | Use when |
+| --- | --- | --- | --- |
+| Postgres | `zap-grant/adapters/backends/pg` | `pg` | You have (or will have) a Postgres database |
+| MongoDB | `zap-grant/adapters/backends/mongo` | `mongodb` | You have (or will have) a MongoDB database |
+| In-memory | `zap-grant/adapters/backends/memory` | none | Prototyping before a real database exists, or tests |
+
+You can start on the in-memory adapter and move to Postgres or MongoDB later
+with no change to any `check`/`explain`/`enforce` call site — only the one
+line that constructs the adapter changes.
+
+#### Postgres
 
 Create your own `users` table first, then run `migrations/0000_init.sql`
 against your database. It creates `orgs`, `departments`, `modules`, `roles`,
@@ -32,49 +61,61 @@ against your database. It creates `orgs`, `departments`, `modules`, `roles`,
 to your `users(id)`). Apply any further files under `migrations/` in filename
 order if more are added later.
 
-The SQL in `migrations/` is generated from `src/adapters/pg-schema.ts` via
+The SQL in `migrations/` is generated from `src/adapters/backends/pg-schema.ts` via
 [Drizzle](https://orm.drizzle.team)'s schema-as-code + `drizzle-kit generate`
 — but that's a dev-time-only concern for maintaining this library. Nothing
 here runs Drizzle at request time, and `drizzle-orm`/`drizzle-kit` are not
-runtime or peer dependencies; core logic (`check`, `explain`, the SQL in
-`engine/queries.ts` and `admin/queries.ts`) stays hand-written raw SQL, per
-this library's "plain SQL you can paste into psql" principle. A future
-adapter for a different database would own its own schema/migration story
-the same way — e.g. a Mongo adapter defining its schema with
-Typegoose/Mongoose, independent of this one.
-
-### 2. Build a `DbAdapter`
-
-The library never opens its own database connection — you supply one.
+runtime or peer dependencies; the Postgres adapter's SQL stays hand-written
+raw SQL, per this library's "plain SQL you can paste into psql" principle.
 
 ```ts
 import { Pool } from 'pg';
-import { createPgAdapter } from 'access-control/adapters/pg';
+import { createPgAdapter } from 'zap-grant/adapters/backends/pg';
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
-const adapter = createPgAdapter(pool);
+const repository = createPgAdapter(pool);
 ```
 
-Or implement `DbAdapter` yourself (e.g. a fake for tests, or a different
-database):
+#### MongoDB
+
+No migration step — collections (`roles`, `assignments`, `grants`, `modules`
+by default) are created on first write, same as any Mongo collection.
 
 ```ts
-import type { DbAdapter } from 'access-control';
+import { MongoClient } from 'mongodb';
+import { createMongoAdapter } from 'zap-grant/adapters/backends/mongo';
 
-const adapter: DbAdapter = {
-  async query(sql, params) {
-    /* run sql/params against whatever you want */
-    return rows;
-  },
-};
+const client = await MongoClient.connect(process.env.MONGO_URL);
+const repository = createMongoAdapter(client.db('myapp'));
 ```
 
-### 3. Check access directly
+#### In-memory (no database)
 
 ```ts
-import { check } from 'access-control';
+import { createMemoryAdapter } from 'zap-grant/adapters/backends/memory';
 
-const result = await check(adapter, {
+const repository = createMemoryAdapter({
+  modules: ['digital_marketing'],
+  roles: [{ id: 'role-head', name: 'head', isAdmin: false }],
+  grants: [{ roleId: 'role-head', departmentId: 'dept-marketing', moduleKey: 'digital_marketing', actions: ['read'] }],
+  assignments: [{ userId: 'user-a', roleId: 'role-head', orgId: 'org-apple', departmentId: 'dept-marketing' }],
+});
+```
+
+#### Implementing your own adapter
+
+Any backend works if it implements `AccessRepository` — see `src/engine/repository.ts`'s
+JSDoc, or the three adapters above as reference implementations. All three
+are run against one shared behavioral contract test
+(`test/adapters/repository.contract.ts`), so a new adapter can be verified
+the same way.
+
+### 2. Check access directly
+
+```ts
+import { check } from 'zap-grant';
+
+const result = await check(repository, {
   userId,
   orgId,
   module: 'digital_marketing',
@@ -90,14 +131,14 @@ Use `explain` instead of `check` when you need to know *why* a request was
 denied (`no_assignment_in_org`, `unknown_module`, `no_grant_for_role_department`,
 or `action_not_granted`).
 
-### 4. Enforce access for every endpoint, from one map
+### 3. Enforce access for every endpoint, from one map
 
 `enforce` is plain and framework-agnostic — call it from any transport's
 "before the handler runs" hook (Express middleware, a Fastify hook, a gRPC
 interceptor, or directly in a handler).
 
 ```ts
-import { enforce } from 'access-control';
+import { enforce } from 'zap-grant';
 
 const accessMap = {
   'Query.marketingReports': ['digital_marketing', 'read'],
@@ -105,7 +146,7 @@ const accessMap = {
 };
 const publicFields = ['Query.health'];
 
-const enforceAccess = enforce(accessMap, publicFields, adapter);
+const enforceAccess = enforce(accessMap, publicFields, repository);
 
 // anywhere, for any endpoint key:
 const scope = await enforceAccess('Query.marketingReports', { userId, orgId });
@@ -115,9 +156,9 @@ const scope = await enforceAccess('Query.marketingReports', { userId, orgId });
 #### Optional: Apollo
 
 ```ts
-import { apolloAccessPlugin } from 'access-control/adapters/apollo';
+import { apolloAccessPlugin } from 'zap-grant/adapters/frameworks/apollo';
 
-apolloAccessPlugin(schema, accessMap, publicFields, adapter);
+apolloAccessPlugin(schema, accessMap, publicFields, repository);
 const server = new ApolloServer({ schema });
 ```
 
@@ -131,10 +172,10 @@ partial-scope data underneath (no need for `scopeWhere`), mount this once
 ahead of all routes instead of wrapping `enforce` per route:
 
 ```ts
-import { accessMiddleware } from 'access-control/adapters/express';
+import { accessMiddleware } from 'zap-grant/adapters/frameworks/express';
 
 app.use(
-  accessMiddleware(accessMap, publicFields, adapter, {
+  accessMiddleware(accessMap, publicFields, repository, {
     ctxFromRequest: (req) => ({ userId: req.user.id, orgId: req.headers['x-org-id'] }),
   })
 );
@@ -148,13 +189,13 @@ app.use(
 - No `express` dependency: the request/response/next are structurally typed, so this also works
   unchanged with Connect or Fastify's `.use()`.
 
-### 5. Filter rows with the returned scope
+### 4. Filter rows with the returned scope
 
 The library never rewrites your queries. Declare how each protected table is
 scoped, and build the row filter with `scopeWhere`:
 
 ```ts
-import { scopeWhere } from 'access-control';
+import { scopeWhere } from 'zap-grant';
 
 const scopedTables = {
   marketing_reports: { org: 'org_id', department: 'department_id' },
@@ -167,52 +208,54 @@ const w = scopeWhere(scope, scopedTables.marketing_reports, 'r', 1);
 db.query(`SELECT * FROM marketing_reports r WHERE ${w.sql}`, w.params);
 ```
 
-### 6. Admin operations
+### 5. Admin operations
 
 ```ts
-import { assignRole, revokeRole, copyAssignments, setGrants } from 'access-control';
+import { assignRole, revokeRole, copyAssignments, setGrants } from 'zap-grant';
 
-await assignRole(adapter, { userId, roleId, orgId, departmentId });
-await setGrants(adapter, { roleId, departmentId, moduleId, actions: ['read', 'update'] });
+await assignRole(repository, { userId, roleId, orgId, departmentId });
+await setGrants(repository, { roleId, departmentId, moduleId, actions: ['read', 'update'] });
 ```
 
-### 7. Schema-wide coverage checks
+### 6. Schema-wide coverage checks
 
 Catch an endpoint or table that was never wired up, in your own test suite:
 
 ```ts
-import { assertAllEndpointsMapped, assertAllTablesScoped } from 'access-control/testing';
+import { assertAllEndpointsMapped, assertAllTablesScoped } from 'zap-grant/testing';
 
 assertAllEndpointsMapped(allEndpointKeys, accessMap, publicFields);
 assertAllTablesScoped(allProtectedTableNames, scopedTables);
 ```
 
-### 8. Pre-existing tables? Map them instead of renaming anything
+### 7. Pre-existing tables? Map them instead of renaming anything (Postgres only)
 
 If you already have tables for orgs/departments/modules/roles/grants/assignments under
-different names, pass a `schemaMapping` to `check`, `explain`, the admin functions, or
-`enforce`'s `opts` — only the tables/columns that actually differ need to be given, the rest
-fall back to the defaults:
+different names, pass a `schemaMapping` when constructing the Postgres adapter — only the
+tables/columns that actually differ need to be given, the rest fall back to the defaults.
+This is Postgres-adapter-specific config (there's no "column name" concept for a backend
+without columns), set once at construction, not threaded through every `check`/`explain`/
+`enforce` call:
 
 ```ts
-import { check } from 'access-control';
+import { createPgAdapter } from 'zap-grant/adapters/backends/pg';
 
 const schemaMapping = {
   orgs: { table: 'companies', name: 'company_name' },
   assignments: { table: 'role_assignments', userId: 'account_id' },
 };
 
-const result = await check(adapter, { userId, orgId, module, action }, schemaMapping);
+const repository = createPgAdapter(pool, schemaMapping);
 
-// or thread it through enforce():
-const enforceAccess = enforce(accessMap, publicFields, adapter, { schemaMapping });
+// every check()/explain()/enforce() call using this repository now reads/writes the mapped tables
+const result = await check(repository, { userId, orgId, module, action });
 ```
 
 Every mapped table/column name is validated against a strict identifier allow-list
 (letters, digits, underscore, not starting with a digit) before it's ever spliced into SQL
 — an invalid one throws `ConfigError` naming the field, rather than silently building bad
 SQL. This is a runtime, query-time mapping only; it has no effect on
-`src/adapters/pg-schema.ts`/`drizzle-kit`'s migration generation, which always targets the
+`src/adapters/backends/pg-schema.ts`/`drizzle-kit`'s migration generation, which always targets the
 library's own default-named tables — if you're using `schemaMapping` for pre-existing
 tables, you don't need that migration at all.
 
@@ -225,16 +268,38 @@ outside the library.
 
 | Concept | Shape |
 | --- | --- |
-| `DbAdapter` | `{ query(sql, params): Promise<Row[]> }` — the only way core reaches a database |
+| `AccessRepository` | `{ findCheckRows, findExplainRows, moduleExists, assignRole, revokeRole, copyAssignments, setGrants }` — the only boundary core logic uses to reach a backend; implement this to add a new adapter |
 | `AccessMap` | `Record<endpointKey, [module, action]>` |
-| `SchemaMapping` / `PartialSchemaMapping` | `{ orgs, departments, modules, roles, grants, assignments }`, each `{ table, ...columns }` — optional override for pre-existing tables |
+| `SchemaMapping` / `PartialSchemaMapping` (Postgres adapter only) | `{ orgs, departments, modules, roles, grants, assignments }`, each `{ table, ...columns }` — optional override for pre-existing tables, passed to `createPgAdapter(pool, schemaMapping)` |
+| `MongoCollectionNames` (Mongo adapter only) | `{ roles, assignments, grants, modules }` — optional collection-name overrides, passed to `createMongoAdapter(db, collectionNames)` |
+| `MemorySeedData` (in-memory adapter only) | `{ roles?, assignments?, grants?, modules? }` — optional starting data, mutated in place by admin operations |
 | `TableScopeDeclaration` | `{ org?, department?, nullDepartmentIsShared? }` |
 | `Scope` | `{ orgId, wholeOrg, departmentIds }` |
 | `EnforceContext` | `{ userId, orgId, ...anything else your app wants }` |
+| `"zapGrant"` (`package.json` block) | `{ db: "pg" \| "mongo" \| "memory" }` — written by `npx zap-grant init`, read only by `npx zap-grant doctor`; purely advisory, never read by the library itself |
 
-Errors (`ConfigError`, `ForbiddenError`) extend only the built-in `Error` —
-never a framework-specific base class. Translating them into a transport
-response (GraphQL error, HTTP 403, gRPC status) is your app's job.
+Errors (`ConfigError`, `ForbiddenError`, `DuplicateAssignmentError`, `InvalidInputError`,
+`InvalidReferenceError`) extend only the built-in `Error` — never a framework-specific base
+class. `DuplicateAssignmentError` is thrown by `assignRole`/an `AccessRepository`'s `assignRole`
+when the exact (user, role, org, department) assignment already exists — every shipped adapter
+normalizes its backend's native uniqueness error to this, so you can catch one error type
+regardless of backend. `InvalidReferenceError` is thrown by `assignRole`/`setGrants` when a
+referenced `roleId`/`moduleId` was never registered — Postgres enforces this via foreign keys
+(normalized from the raw constraint-violation error) and the Mongo/in-memory adapters run an
+explicit existence check, so all three reject a dangling reference the same way. Postgres
+additionally enforces `orgId`/`departmentId` referential integrity via its schema; the Mongo and
+in-memory adapters don't model orgs/departments as separate entities at all (by design — see
+"Choosing a backend" above), so they can't replicate that specific check — only `roleId`/
+`moduleId` existence is checked on those two. `InvalidInputError` is thrown by the **Mongo
+adapter only** when a value that must be a string (or `null`, for nullable fields) is anything
+else — most importantly an object. This exists because TypeScript's `userId: string` typing is
+compile-time only: if your app forwards unvalidated input (e.g. a raw request body field)
+straight into `check()`/`explain()`, an attacker-supplied object like `{ "$ne": null }` would
+otherwise be interpreted by MongoDB as a query operator instead of a value, turning an equality
+filter into "match everything" — a real authorization bypass, not a theoretical one. Validate
+your own inputs are strings before they reach this library; the Mongo adapter's guard is
+defense-in-depth, not a substitute for that. Translating any of these into a transport response
+(GraphQL error, HTTP 403, gRPC status) is your app's job.
 
 ## Development
 
@@ -243,18 +308,33 @@ npm install
 npm run lint         # eslint .
 npm run format:check # prettier --check .
 npm run typecheck
-npm test     # needs a throwaway Postgres on postgres://postgres:postgres@localhost:55432/access_control_test
+npm test     # Postgres-adapter tests need a throwaway Postgres on
+             # postgres://postgres:postgres@localhost:55432/access_control_test
              # (or set TEST_DATABASE_URL); e.g.:
              # docker run -d --name ac-test-pg -e POSTGRES_PASSWORD=postgres \
              #   -e POSTGRES_DB=access_control_test -p 55432:5432 postgres:16-alpine
+             # Mongo-adapter tests need nothing manual — mongodb-memory-server
+             # downloads and runs a real throwaway mongod automatically.
+             # In-memory-adapter and CLI tests need nothing at all.
 npm run test:coverage  # same tests, plus a v8 coverage report + threshold gate (see vitest.config.ts)
 npm run build
-npm run db:generate    # after changing src/adapters/pg-schema.ts, regenerates migrations/*.sql via drizzle-kit
+npm run db:generate    # after changing src/adapters/backends/pg-schema.ts, regenerates migrations/*.sql via drizzle-kit
+npm run docs            # generates API reference (TypeDoc) from TSDoc comments into api-docs/ (gitignored, not published)
 ```
 
-`npm install` also installs a `pre-commit` hook (see `scripts/install-git-hooks.mjs`) that runs lint + format check + typecheck + tests before a commit — but only when the commit actually touches files under `zapgrant/`, since this package shares a repo root with unrelated sibling projects. It won't overwrite a pre-commit hook you already have; it just warns if one exists. `npm run lint:fix` / `npm run format` fix most issues automatically.
+`npm install` also installs a `pre-commit` hook (see `scripts/install-git-hooks.mjs`) that runs lint + format check + typecheck + tests before every commit in this repo. It won't overwrite a pre-commit hook you already have; it just warns if one exists. `npm run lint:fix` / `npm run format` fix most issues automatically.
 
-Internal cross-folder imports (`src/engine`, `src/admin`, `src/enforce`, `src/shared`, `src/adapters`, `src/testing`) use Node's native subpath imports (`#engine/*`, `#shared/*`, etc. — see `package.json`'s `imports` field) instead of relative `../../` paths.
+Internal cross-folder imports (`src/engine`, `src/admin`, `src/enforce`, `src/shared`, `src/adapters`, `src/testing`, `src/cli`) use Node's native subpath imports (`#engine/*`, `#shared/*`, etc. — see `package.json`'s `imports` field) instead of relative `../../` paths.
+
+## CLI
+
+`npx zap-grant init` and `npx zap-grant doctor` — see "Install" above for what
+each does. Both are read/write-config-only: `init` never installs, modifies,
+or removes any dependency or lockfile entry, and `doctor` never modifies
+anything. `src/cli/` is the one place in this codebase allowed to use
+`console.*`/`process.exit` — everything under `src/engine`, `src/admin`,
+`src/adapters`, etc. never does, so importing the library produces no
+surprise console output.
 
 ## Sample app
 
@@ -268,16 +348,27 @@ See `examples/basic-app/README.md`.
 
 `scripts/release.mjs` runs every quality gate (lint, format check, typecheck,
 test, coverage, build) and `npm pack --dry-run`, then stops — no git commit,
-no tag, no publish — unless you pass `--publish`:
+no tag, no push — unless you pass `--publish`:
 
 ```sh
 npm run release:dry-run        # safe to run any time; checks everything, publishes nothing
 npm run release                # node scripts/release.mjs patch --publish — the real thing
 node scripts/release.mjs minor --publish
-node scripts/release.mjs 2.0.0 --publish --tag next --otp 123456
+node scripts/release.mjs 2.0.0 --publish
 ```
 
-A real release additionally requires: a clean working tree, non-empty
+A real release additionally requires a clean working tree and non-empty
 content under the CHANGELOG's `## Unreleased` heading, then bumps the
-version, rolls `## Unreleased` into a dated version heading, commits, tags,
-runs `npm publish`, and pushes the tag.
+version, rolls `## Unreleased` into a dated version heading, commits, tags
+(`vX.Y.Z`), and pushes.
+
+**This script does not run `npm publish` itself.** Pushing the tag triggers
+`.github/workflows/publish.yml`, which re-runs the full quality gate and
+publishes from CI using an `NPM_TOKEN` secret — no publish credential ever
+needs to live on a contributor's machine. That workflow refuses to publish
+while `package.json` still has `"private": true` (a deliberate safety brake,
+not a bug) and verifies the pushed tag matches `package.json`'s version
+before attempting anything. The target registry defaults to the public npm
+registry and is configurable via the `NPM_REGISTRY_URL` repository variable
+(e.g. point it at GitHub Packages instead — note that requires a scoped
+package name, which `zap-grant` doesn't currently have).
