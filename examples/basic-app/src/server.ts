@@ -2,7 +2,14 @@ import { randomUUID } from 'node:crypto';
 import express from 'express';
 import type { Request, RequestHandler } from 'express';
 import pg from 'pg';
-import { ForbiddenError, scopeWhere, type Scope } from 'zap-grant';
+import {
+  assignRole,
+  DuplicateAssignmentError,
+  ForbiddenError,
+  InvalidReferenceError,
+  scopeWhere,
+  type Scope,
+} from 'zap-grant';
 import { createPgAdapter } from 'zap-grant/adapters/backends/pg';
 import { accessMiddleware } from 'zap-grant/adapters/frameworks/express';
 import { accessMap, DATABASE_URL, publicFields, toUuid } from './config.js';
@@ -104,6 +111,35 @@ app.post(
   })
 );
 
+// Admin operations (assignRole/setGrants/revokeRole/copyAssignments) are
+// plain functions, not something either framework adapter wraps for you —
+// this route is how an app wires one into its own endpoint, gated by the
+// same `guard`/accessMap as any other route (see config.ts's comment on
+// 'POST /admin/assignments' for why this needs no dedicated admin module).
+app.post(
+  '/admin/assignments',
+  guard,
+  asyncHandler(async (req, res) => {
+    const body = req.body as {
+      userId?: string;
+      roleId?: string;
+      orgId?: string;
+      departmentId?: string | null;
+    };
+    if (!body.userId || !body.roleId || !body.orgId) {
+      res.status(400).json({ error: 'userId, roleId, and orgId are required' });
+      return;
+    }
+    await assignRole(adapter, {
+      userId: toUuid(body.userId),
+      roleId: toUuid(body.roleId),
+      orgId: toUuid(body.orgId),
+      departmentId: body.departmentId ? toUuid(body.departmentId) : null,
+    });
+    res.status(201).json({ assigned: true });
+  })
+);
+
 app.patch('/marketing-reports/:id', guard, (req, res) => {
   // Reaching here means accessMiddleware already allowed `digital_marketing: update`.
   res.json({ updated: req.params.id });
@@ -113,11 +149,22 @@ app.delete('/marketing-reports/:id', guard, (req, res) => {
   res.json({ deleted: req.params.id });
 });
 
-// Error-handling middleware: translates ForbiddenError into a 403.
-// This translation is the app's job, never the library's (see README step 4).
+// Error-handling middleware: translates the library's typed errors into
+// HTTP status codes. This translation is the app's job, never the
+// library's (see README step 4) — the admin-op errors below are the same
+// typed errors on every adapter (pg/mongo/memory), so this mapping doesn't
+// change if the backend does.
 app.use((err: unknown, _req: express.Request, res: express.Response, next: express.NextFunction) => {
   if (err instanceof ForbiddenError) {
     res.status(403).json({ error: 'forbidden', endpoint: err.endpointKey });
+    return;
+  }
+  if (err instanceof DuplicateAssignmentError) {
+    res.status(409).json({ error: 'duplicate assignment', assignment: err.assignment });
+    return;
+  }
+  if (err instanceof InvalidReferenceError) {
+    res.status(400).json({ error: 'invalid reference', field: err.field, value: err.value });
     return;
   }
   next(err);

@@ -247,6 +247,25 @@ await assignRole(repository, { userId, roleId, orgId, departmentId });
 await setGrants(repository, { roleId, departmentId, moduleId, actions: ['read', 'update'] });
 ```
 
+These are plain functions, not something `accessMiddleware`/`apolloAccessPlugin`
+expose or wrap for you — neither framework adapter assumes you want role
+management exposed as an endpoint at all. If you do, wire one up like any
+other route, gated by the same `accessMap`/`guard` as everything else:
+
+```ts
+// Express — see examples/basic-app/src/server.ts for the full version,
+// including translating DuplicateAssignmentError/InvalidReferenceError.
+app.post('/admin/assignments', guard, async (req, res) => {
+  await assignRole(repository, req.body);
+  res.status(201).json({ assigned: true });
+});
+```
+
+`'POST /admin/assignments'` just needs an entry in your `accessMap` like any
+other endpoint — see `examples/basic-app/src/config.ts` for how a whole-org
+admin role (`isAdmin: true`, `departmentId: null`) can gate it without a
+dedicated "admin" module.
+
 ### 6. Schema-wide coverage checks
 
 Catch an endpoint or table that was never wired up, in your own test suite:

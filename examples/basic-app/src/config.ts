@@ -51,6 +51,13 @@ export const accessMap: AccessMap = {
   'POST /marketing-reports': [MODULE_DIGITAL_MARKETING, 'create'],
   'PATCH /marketing-reports/:id': [MODULE_DIGITAL_MARKETING, 'update'],
   'DELETE /marketing-reports/:id': [MODULE_DIGITAL_MARKETING, 'delete'],
+  // 'manage' is never granted to any non-admin role in seed.ts — only a
+  // whole-org admin role (isAdmin: true, departmentId: null) passes check()
+  // for it, per src/adapters/backends/pg.ts's buildCheckQuery: an admin
+  // assignment bypasses the grants table entirely for any existing module,
+  // so this reuses MODULE_DIGITAL_MARKETING instead of needing a dedicated
+  // "admin" module just to demonstrate the pattern.
+  'POST /admin/assignments': [MODULE_DIGITAL_MARKETING, 'manage'],
 };
 
 export const publicFields = ['GET /health'];
