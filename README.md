@@ -35,6 +35,36 @@ function below works identically whether or not you ever run `init`. Run
 `npx zap-grant doctor` any time to check whether the matching dependency is
 actually installed.
 
+## Wiring up a new project
+
+Six steps end-to-end — this is the whole integration surface, there's
+nothing else to configure:
+
+1. **Install** (above) — the package plus whichever peer dependency your
+   backend needs.
+2. **Apply the schema** (Postgres only) — run `migrations/0000_init.sql`
+   against your database once. Mongo/memory need no migration. If you
+   already have tables under different names, don't rename anything — pass
+   a `schemaMapping` instead (see "Pre-existing tables?" below).
+3. **Construct one adapter at startup** — `createPgAdapter(pool)` /
+   `createMongoAdapter(db)` / `createMemoryAdapter(seed)`. Do this once and
+   inject the result everywhere; it's not meant to be constructed per request.
+   Already have a `pg.Pool`/MongoDB `Db` elsewhere in your app? Reuse it —
+   the adapter doesn't open its own connection or care what else uses the
+   same pool/db.
+4. **Populate your data** — roles, grants, assignments, via direct inserts or
+   the admin functions (`assignRole`, `setGrants`, `revokeRole`, `copyAssignments`).
+5. **Define once**: an `accessMap` (which endpoint needs which
+   `[module, action]`) and `publicFields` (which ones skip the check).
+6. **Call `enforce(...)` per request** with your adapter, the map, and the
+   caller's `{ userId, orgId }`. Throws `ForbiddenError` on deny; returns a
+   `Scope` on allow — feed it to `scopeWhere()` for row-level filtering.
+
+Steps 3–6 are exactly what `npx zap-grant init --scaffold` generates for you
+as a starter file — see "CLI" below. Steps 2 and 4 are deliberately left
+manual: this library never touches your database schema or data without you
+explicitly running something yourself (see the design principles at the top).
+
 ## Quickstart
 
 ### 1. Choosing a backend
@@ -335,6 +365,31 @@ anything. `src/cli/` is the one place in this codebase allowed to use
 `console.*`/`process.exit` — everything under `src/engine`, `src/admin`,
 `src/adapters`, etc. never does, so importing the library produces no
 surprise console output.
+
+### `init --scaffold`
+
+Generates a starter file so you don't have to write steps 3–6 of "Wiring up
+a new project" from scratch:
+
+```sh
+npx zap-grant init --db=pg --scaffold
+# writes ./access-control.ts:
+#   - the right create*Adapter import for your backend
+#   - a TODO-marked adapter construction line
+#   - an empty accessMap / publicFields pair
+#   - enforceAccess = enforce(accessMap, publicFields, accessRepository)
+```
+
+| Flag | Effect |
+| --- | --- |
+| `--scaffold` | Also write the starter file (default `access-control.ts`). |
+| `--scaffold-path=<file>` | Write it somewhere else, relative to your project root. |
+| `--force` | Overwrite an existing scaffold file instead of refusing. |
+| `--pool-import=<path>:<exportName>` | Already know where your real pool/db export lives? Writes a real `import` and wires it directly into `create*Adapter(...)` instead of a `TODO` placeholder — e.g. `--pool-import=./src/db.js:pool`. Only ever writes that exact string into an `import` statement; never resolves, loads, or executes it. Not applicable to `--db=memory` (its adapter takes an inline seed object, not an existing resource). |
+
+Like `init` itself, `--scaffold` never touches your database, routes, or
+dependencies — it only ever writes the one file you asked for, and refuses
+to overwrite an existing one unless you pass `--force`.
 
 ## Sample app
 
