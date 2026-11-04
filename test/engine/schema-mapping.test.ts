@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'vitest';
+import { ConfigError } from '#shared/errors.js';
+import { DEFAULT_SCHEMA_MAPPING, quoteIdent, resolveSchemaMapping } from '#engine/schema-mapping.js';
+
+describe('resolveSchemaMapping', () => {
+  it('returns the defaults when no partial is given', () => {
+    expect(resolveSchemaMapping()).toEqual(DEFAULT_SCHEMA_MAPPING);
+    expect(resolveSchemaMapping(undefined)).toEqual(DEFAULT_SCHEMA_MAPPING);
+  });
+
+  it('deep-merges a partial override, leaving unspecified tables/columns at their default', () => {
+    const resolved = resolveSchemaMapping({
+      orgs: { table: 'companies', name: 'company_name' },
+    });
+
+    expect(resolved.orgs).toEqual({ table: 'companies', id: 'id', name: 'company_name' });
+    expect(resolved.departments).toEqual(DEFAULT_SCHEMA_MAPPING.departments);
+    expect(resolved.assignments).toEqual(DEFAULT_SCHEMA_MAPPING.assignments);
+  });
+
+  it('merges overrides across multiple tables independently', () => {
+    const resolved = resolveSchemaMapping({
+      orgs: { table: 'companies' },
+      assignments: { table: 'role_assignments', userId: 'account_id' },
+    });
+
+    expect(resolved.orgs.table).toBe('companies');
+    expect(resolved.assignments.table).toBe('role_assignments');
+    expect(resolved.assignments.userId).toBe('account_id');
+    expect(resolved.assignments.roleId).toBe('role_id'); // untouched, still default
+  });
+
+  it('rejects an identifier with special characters, naming the offending field', () => {
+    expect(() => resolveSchemaMapping({ orgs: { table: 'companies; DROP TABLE orgs;--' } })).toThrow(
+      ConfigError
+    );
+    try {
+      resolveSchemaMapping({ orgs: { table: 'bad name' } });
+      expect.unreachable();
+    } catch (err) {
+      expect(err).toBeInstanceOf(ConfigError);
+      expect((err as ConfigError).field).toContain('orgs.table');
+    }
+  });
+
+  it('rejects an identifier starting with a digit', () => {
+    expect(() => resolveSchemaMapping({ modules: { table: '1modules' } })).toThrow(ConfigError);
+  });
+
+  it('accepts identifiers with letters, digits, and underscores', () => {
+    expect(() => resolveSchemaMapping({ orgs: { table: 'org_v2', id: 'org_id_2' } })).not.toThrow();
+  });
+});
+
+describe('quoteIdent', () => {
+  it('wraps an identifier in double quotes', () => {
+    expect(quoteIdent('orgs')).toBe('"orgs"');
+  });
+
+  it('escapes an embedded double quote', () => {
+    expect(quoteIdent('weird"name')).toBe('"weird""name"');
+  });
+});
