@@ -67,6 +67,16 @@ All notable changes to this project are documented here. This project follows
 
 ### Fixed
 
+- **`copyAssignments` hardcoded a `$3::uuid` cast on its optional `orgId`
+  filter**, throwing `invalid input syntax for type uuid` for any consumer
+  whose `assignments.org_id` column isn't a real `uuid` — e.g. a
+  `schemaMapping` pointing at a `text` column storing an external id
+  directly (a real downstream case: Clerk org ids like `"org_2NxLk..."`).
+  Only `orgId: null` (copy across the whole org) ever worked before the fix.
+  Found by tracing a real consumer's schema, not by static review; fixed by
+  casting both sides of the comparison to `::text` instead of hardcoding a
+  column type, and pinned by `test/adapters/pg.text-ids.test.ts` against a
+  real `text`-typed `org_id` column.
 - **`err instanceof ForbiddenError`/`ConfigError` could fail across entry
   points.** `tsup.config.ts` bundled each entry point (`index.js`,
   `adapters/*.js`) with its own independent copy of shared code instead of a

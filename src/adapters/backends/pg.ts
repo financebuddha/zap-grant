@@ -116,12 +116,21 @@ WHERE ${q(a.userId)} = $1 AND ${q(a.roleId)} = $2 AND ${q(a.orgId)} = $3
 function buildCopyAssignmentsQuery(mapping: SchemaMapping): string {
   const a = mapping.assignments;
   const q = quoteIdent;
+  // $3 (the optional orgId filter) needs an explicit cast for Postgres to
+  // infer its type at all in this "$3 IS NULL OR column = $3" shape — but
+  // hardcoding ::uuid (as a prior version of this query did) broke any
+  // consumer whose orgId column isn't uuid (e.g. a schemaMapping pointing at
+  // a `text` column storing an external id like a Clerk org id): comparing
+  // `text_col = $3::uuid` fails outright, and even when $3 is null the cast
+  // itself throws on a non-uuid-shaped string before NULL-ness is ever
+  // checked. Casting both sides to ::text works for any column type the
+  // mapping could reasonably point orgId at.
   return `
 INSERT INTO ${q(a.table)} (${q(a.userId)}, ${q(a.roleId)}, ${q(a.orgId)}, ${q(a.departmentId)})
 SELECT $2, ${q(a.roleId)}, ${q(a.orgId)}, ${q(a.departmentId)}
 FROM ${q(a.table)}
 WHERE ${q(a.userId)} = $1
-  AND ($3::uuid IS NULL OR ${q(a.orgId)} = $3)
+  AND ($3::text IS NULL OR ${q(a.orgId)}::text = $3::text)
 ON CONFLICT DO NOTHING
 `;
 }
