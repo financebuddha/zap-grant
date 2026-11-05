@@ -67,6 +67,16 @@ All notable changes to this project are documented here. This project follows
 
 ### Fixed
 
+- **`copyAssignments` on the Postgres adapter leaked a raw `pg` `DatabaseError`
+  instead of the typed `InvalidReferenceError`** when `toUserId` doesn't exist
+  — unlike `assignRole`/`setGrants`, which both normalize this exact
+  foreign-key-violation case on the same adapter. Found during a code review
+  of the whole check/admin flow, confirmed by reproducing it live against
+  Postgres; the shared contract suite's only `copyAssignments` test always
+  used a pre-seeded valid `toUserId`, so this path was never exercised.
+  Fixed by wrapping the query in the same `try`/`catch`/
+  `isForeignKeyViolation` pattern already used elsewhere in this adapter;
+  pinned by a new regression test.
 - **`copyAssignments` hardcoded a `$3::uuid` cast on its optional `orgId`
   filter**, throwing `invalid input syntax for type uuid` for any consumer
   whose `assignments.org_id` column isn't a real `uuid` — e.g. a

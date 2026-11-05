@@ -236,11 +236,19 @@ export function createPgAdapter(pool: PgQueryable, schemaMapping?: PartialSchema
     },
 
     async copyAssignments(input: CopyAssignmentsInput): Promise<void> {
-      await pool.query(buildCopyAssignmentsQuery(mapping), [
-        input.fromUserId,
-        input.toUserId,
-        input.orgId ?? null,
-      ]);
+      try {
+        await pool.query(buildCopyAssignmentsQuery(mapping), [
+          input.fromUserId,
+          input.toUserId,
+          input.orgId ?? null,
+        ]);
+      } catch (err) {
+        if (isForeignKeyViolation(err)) {
+          const detail = parseForeignKeyDetail(err);
+          throw new InvalidReferenceError(detail?.field ?? '(unknown)', detail?.value, err);
+        }
+        throw err;
+      }
     },
 
     async setGrants(input: SetGrantsInput): Promise<void> {
