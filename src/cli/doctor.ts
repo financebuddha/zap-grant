@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { PEER_DEPENDENCY, readZapGrantConfig } from './config.js';
+import { PEER_DEPENDENCY, readZapGrantConfig } from '@/cli/config.js';
 
 export interface DoctorResult {
   ok: boolean;

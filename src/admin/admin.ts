@@ -1,5 +1,10 @@
 import type { AccessRepository } from '@/engine/repository.js';
-import type { AssignRoleInput, CopyAssignmentsInput, RevokeRoleInput, SetGrantsInput } from './types.js';
+import type {
+  AssignRoleInput,
+  CopyAssignmentsInput,
+  RevokeRoleInput,
+  SetGrantsInput,
+} from '@/admin/types.js';
 
 /**
  * Assigns a role to a user in an org (and optionally a department).

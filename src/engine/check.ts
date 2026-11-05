@@ -1,5 +1,5 @@
-import type { AccessRepository } from './repository.js';
-import type { CheckInput, CheckResult, Scope } from './types.js';
+import type { AccessRepository } from '@/engine/repository.js';
+import type { CheckInput, CheckResult, Scope } from '@/engine/types.js';
 
 /**
  * Checks whether a user may perform an action on a module in an org, and

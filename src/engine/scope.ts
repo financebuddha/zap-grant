@@ -1,4 +1,4 @@
-import type { Scope, TableScopeDeclaration, ScopeWhereResult } from './types.js';
+import type { Scope, TableScopeDeclaration, ScopeWhereResult } from '@/engine/types.js';
 
 /**
  * Builds the row-filter condition for a protected table from its scoping

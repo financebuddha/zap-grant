@@ -1,7 +1,7 @@
 import * as p from '@clack/prompts';
-import { PEER_DEPENDENCY, writeZapGrantConfig, ZAP_GRANT_DBS } from './config.js';
-import type { ZapGrantDb } from './config.js';
-import { parseResourceImport, writeScaffold } from './scaffold.js';
+import { PEER_DEPENDENCY, writeZapGrantConfig, ZAP_GRANT_DBS } from '@/cli/config.js';
+import type { ZapGrantDb } from '@/cli/config.js';
+import { parseResourceImport, writeScaffold } from '@/cli/scaffold.js';
 
 export interface InitOptions {
   /** Skips the interactive prompt when given. */

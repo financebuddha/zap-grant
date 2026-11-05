@@ -1,5 +1,5 @@
-import type { AccessRepository } from './repository.js';
-import type { CheckInput, ExplainResult, Scope } from './types.js';
+import type { AccessRepository } from '@/engine/repository.js';
+import type { CheckInput, ExplainResult, Scope } from '@/engine/types.js';
 
 /**
  * Same inputs as {@link check}, but on deny reports which rule failed:

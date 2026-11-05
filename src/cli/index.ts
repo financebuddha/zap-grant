@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-import { runDoctor } from './doctor.js';
-import { runInit } from './init.js';
+import { runDoctor } from '@/cli/doctor.js';
+import { runInit } from '@/cli/init.js';
 
 function parseFlag(argv: string[], name: string): string | undefined {
   const prefix = `--${name}=`;

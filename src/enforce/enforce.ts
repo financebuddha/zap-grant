@@ -3,7 +3,7 @@ import type { AccessRepository } from '@/engine/repository.js';
 import type { Scope } from '@/engine/types.js';
 import { ForbiddenError } from '@/shared/errors.js';
 import { noopLogger } from '@/shared/types.js';
-import type { AccessMap, EnforceContext, EnforceOptions } from './types.js';
+import type { AccessMap, EnforceContext, EnforceOptions } from '@/enforce/types.js';
 
 /**
  * Builds a framework-agnostic enforcement function from a plain access map.
