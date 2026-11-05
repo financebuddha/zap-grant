@@ -1,9 +1,9 @@
 import { MongoClient } from 'mongodb';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createMongoAdapter } from '#adapters/backends/mongo.js';
-import { assignRole, setGrants } from '#admin/admin.js';
-import { InvalidInputError } from '#shared/errors.js';
+import { createMongoAdapter } from '@/adapters/backends/mongo.js';
+import { assignRole, setGrants } from '@/admin/admin.js';
+import { InvalidInputError } from '@/shared/errors.js';
 
 /**
  * Regression test for a real NoSQL operator-injection bypass: TypeScript's

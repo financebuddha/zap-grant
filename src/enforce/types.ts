@@ -1,4 +1,4 @@
-import type { Logger } from '#shared/types.js';
+import type { Logger } from '@/shared/types.js';
 
 /**
  * The plain data an app passes into {@link enforce}. The library reads only

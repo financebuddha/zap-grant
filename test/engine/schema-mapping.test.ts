@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ConfigError } from '#shared/errors.js';
-import { DEFAULT_SCHEMA_MAPPING, quoteIdent, resolveSchemaMapping } from '#engine/schema-mapping.js';
+import { ConfigError } from '@/shared/errors.js';
+import { DEFAULT_SCHEMA_MAPPING, quoteIdent, resolveSchemaMapping } from '@/engine/schema-mapping.js';
 
 describe('resolveSchemaMapping', () => {
   it('returns the defaults when no partial is given', () => {

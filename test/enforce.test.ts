@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { enforce } from '#enforce/enforce.js';
-import type { AccessMap } from '#enforce/types.js';
-import { ForbiddenError } from '#shared/errors.js';
-import type { AccessRepository } from '#engine/repository.js';
+import { enforce } from '@/enforce/enforce.js';
+import type { AccessMap } from '@/enforce/types.js';
+import { ForbiddenError } from '@/shared/errors.js';
+import type { AccessRepository } from '@/engine/repository.js';
 import {
   FakeAdapter,
   FakeDataset,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { explain } from '#engine/explain.js';
+import { explain } from '@/engine/explain.js';
 import {
   DEPT_MARKETING,
   FakeAdapter,

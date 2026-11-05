@@ -1,5 +1,5 @@
-import type { AccessMap } from '#enforce/types.js';
-import type { TableScopeDeclaration } from '#engine/types.js';
+import type { AccessMap } from '@/enforce/types.js';
+import type { TableScopeDeclaration } from '@/engine/types.js';
 
 /**
  * Asserts that every endpoint in `endpoints` is covered by `accessMap` or

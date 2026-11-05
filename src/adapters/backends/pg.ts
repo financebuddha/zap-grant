@@ -1,9 +1,14 @@
 import type { Pool, PoolClient } from 'pg';
-import type { AssignRoleInput, CopyAssignmentsInput, RevokeRoleInput, SetGrantsInput } from '#admin/types.js';
-import { quoteIdent, resolveSchemaMapping } from '#engine/schema-mapping.js';
-import type { PartialSchemaMapping, SchemaMapping } from '#engine/schema-mapping.js';
-import type { AccessRepository, CheckRow, ExplainRow } from '#engine/repository.js';
-import { ConfigError, DuplicateAssignmentError, InvalidReferenceError } from '#shared/errors.js';
+import type {
+  AssignRoleInput,
+  CopyAssignmentsInput,
+  RevokeRoleInput,
+  SetGrantsInput,
+} from '@/admin/types.js';
+import { quoteIdent, resolveSchemaMapping } from '@/engine/schema-mapping.js';
+import type { PartialSchemaMapping, SchemaMapping } from '@/engine/schema-mapping.js';
+import type { AccessRepository, CheckRow, ExplainRow } from '@/engine/repository.js';
+import { ConfigError, DuplicateAssignmentError, InvalidReferenceError } from '@/shared/errors.js';
 
 /** Either a `pg` Pool or a single Client/PoolClient — anything with a compatible `.query`. */
 export type PgQueryable = Pick<Pool, 'query'> | Pick<PoolClient, 'query'>;

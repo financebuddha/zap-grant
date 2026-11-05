@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { assignRole, copyAssignments, revokeRole, setGrants } from '#admin/admin.js';
-import { check } from '#engine/check.js';
-import { explain } from '#engine/explain.js';
-import type { AccessRepository } from '#engine/repository.js';
-import { DuplicateAssignmentError, InvalidReferenceError } from '#shared/errors.js';
+import { assignRole, copyAssignments, revokeRole, setGrants } from '@/admin/admin.js';
+import { check } from '@/engine/check.js';
+import { explain } from '@/engine/explain.js';
+import type { AccessRepository } from '@/engine/repository.js';
+import { DuplicateAssignmentError, InvalidReferenceError } from '@/shared/errors.js';
 
 /**
  * Opaque IDs for the blueprint scenario matrix (docs/RBAC Blueprint.md

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { assignRole, copyAssignments, revokeRole, setGrants } from '#admin/admin.js';
-import { check } from '#engine/check.js';
-import { DuplicateAssignmentError } from '#shared/errors.js';
+import { assignRole, copyAssignments, revokeRole, setGrants } from '@/admin/admin.js';
+import { check } from '@/engine/check.js';
+import { DuplicateAssignmentError } from '@/shared/errors.js';
 import {
   DEPT_MARKETING,
   DEPT_TECH,

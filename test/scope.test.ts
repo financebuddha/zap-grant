@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import pg from 'pg';
-import { scopeWhere } from '#engine/scope.js';
-import type { Scope, TableScopeDeclaration } from '#engine/types.js';
+import { scopeWhere } from '@/engine/scope.js';
+import type { Scope, TableScopeDeclaration } from '@/engine/types.js';
 import { testDatabaseUrl } from './helpers/test-db.js';
 
 const pool = new pg.Pool({ connectionString: testDatabaseUrl() });

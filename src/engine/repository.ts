@@ -1,4 +1,9 @@
-import type { AssignRoleInput, CopyAssignmentsInput, RevokeRoleInput, SetGrantsInput } from '#admin/types.js';
+import type {
+  AssignRoleInput,
+  CopyAssignmentsInput,
+  RevokeRoleInput,
+  SetGrantsInput,
+} from '@/admin/types.js';
 
 /** One matching assignment row for {@link check}: null department means whole-org. */
 export interface CheckRow {

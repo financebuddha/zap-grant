@@ -1,4 +1,4 @@
-import { ConfigError } from '#shared/errors.js';
+import { ConfigError } from '@/shared/errors.js';
 
 /**
  * Maps the library's own six core tables to a consumer's pre-existing

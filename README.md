@@ -371,9 +371,9 @@ npm run db:generate    # after changing src/adapters/backends/pg-schema.ts, rege
 npm run docs            # generates API reference (TypeDoc) from TSDoc comments into api-docs/ (gitignored, not published)
 ```
 
-`npm install` also installs a `pre-commit` hook (see `scripts/install-git-hooks.mjs`) that runs lint + format check + typecheck + tests before every commit in this repo. It won't overwrite a pre-commit hook you already have; it just warns if one exists. `npm run lint:fix` / `npm run format` fix most issues automatically.
+`npm run setup:hooks` installs a `pre-commit` hook (see `scripts/install-git-hooks.mjs`) that runs lint + format check + typecheck + tests before every commit in this repo — a manual, contributor-only step, not run automatically by `npm install` (that would also fire for anyone installing this package as a dependency, which has no use for it). It won't overwrite a pre-commit hook you already have; it just warns if one exists. `npm run lint:fix` / `npm run format` fix most issues automatically.
 
-Internal cross-folder imports (`src/engine`, `src/admin`, `src/enforce`, `src/shared`, `src/adapters`, `src/testing`, `src/cli`) use Node's native subpath imports (`#engine/*`, `#shared/*`, etc. — see `package.json`'s `imports` field) instead of relative `../../` paths.
+Internal cross-folder imports (`src/engine`, `src/admin`, `src/enforce`, `src/shared`, `src/adapters`, `src/testing`, `src/cli`) use a single `@/*` path alias (mapped to `src/*` in `tsconfig.json`, mirrored by one `resolve.alias` entry in `vitest.config.ts`) instead of relative `../../` paths or Node's `#`-prefixed subpath imports.
 
 ## CLI
 

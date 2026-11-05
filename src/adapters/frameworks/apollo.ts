@@ -1,9 +1,9 @@
 import type { GraphQLFieldResolver, GraphQLObjectType, GraphQLSchema } from 'graphql';
 import { defaultFieldResolver } from 'graphql';
-import { enforce } from '#enforce/enforce.js';
-import type { AccessMap, EnforceContext } from '#enforce/types.js';
-import type { Logger } from '#shared/types.js';
-import type { AccessRepository } from '#engine/repository.js';
+import { enforce } from '@/enforce/enforce.js';
+import type { AccessMap, EnforceContext } from '@/enforce/types.js';
+import type { Logger } from '@/shared/types.js';
+import type { AccessRepository } from '@/engine/repository.js';
 
 export interface ApolloAccessOptions {
   logger?: Logger;

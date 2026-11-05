@@ -1,4 +1,4 @@
-import { createMemoryAdapter } from '#adapters/backends/memory.js';
+import { createMemoryAdapter } from '@/adapters/backends/memory.js';
 import { runRepositoryContractTests } from './repository.contract.js';
 import type { ContractFixture } from './repository.contract.js';
 

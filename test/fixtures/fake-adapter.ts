@@ -1,6 +1,11 @@
-import { createMemoryAdapter } from '#adapters/backends/memory.js';
-import type { AssignRoleInput, CopyAssignmentsInput, RevokeRoleInput, SetGrantsInput } from '#admin/types.js';
-import type { AccessRepository, CheckRow, ExplainRow } from '#engine/repository.js';
+import { createMemoryAdapter } from '@/adapters/backends/memory.js';
+import type {
+  AssignRoleInput,
+  CopyAssignmentsInput,
+  RevokeRoleInput,
+  SetGrantsInput,
+} from '@/admin/types.js';
+import type { AccessRepository, CheckRow, ExplainRow } from '@/engine/repository.js';
 
 export interface FakeRole {
   id: string;

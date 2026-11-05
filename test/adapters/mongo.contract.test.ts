@@ -1,6 +1,6 @@
 import { MongoClient } from 'mongodb';
 import { MongoMemoryServer } from 'mongodb-memory-server';
-import { createMongoAdapter } from '#adapters/backends/mongo.js';
+import { createMongoAdapter } from '@/adapters/backends/mongo.js';
 import { runRepositoryContractTests } from './repository.contract.js';
 import type { ContractFixture } from './repository.contract.js';
 

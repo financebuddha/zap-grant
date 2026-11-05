@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { ConfigError } from '#shared/errors.js';
+import { ConfigError } from '@/shared/errors.js';
 import type { ZapGrantDb } from './config.js';
 
 const ADAPTER_IMPORT: Record<ZapGrantDb, string> = {

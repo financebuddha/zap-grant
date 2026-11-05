@@ -1,8 +1,8 @@
-import { check } from '#engine/check.js';
-import type { AccessRepository } from '#engine/repository.js';
-import type { Scope } from '#engine/types.js';
-import { ForbiddenError } from '#shared/errors.js';
-import { noopLogger } from '#shared/types.js';
+import { check } from '@/engine/check.js';
+import type { AccessRepository } from '@/engine/repository.js';
+import type { Scope } from '@/engine/types.js';
+import { ForbiddenError } from '@/shared/errors.js';
+import { noopLogger } from '@/shared/types.js';
 import type { AccessMap, EnforceContext, EnforceOptions } from './types.js';
 
 /**

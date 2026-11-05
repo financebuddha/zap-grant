@@ -1,4 +1,4 @@
-import type { AccessRepository } from '#engine/repository.js';
+import type { AccessRepository } from '@/engine/repository.js';
 import type { AssignRoleInput, CopyAssignmentsInput, RevokeRoleInput, SetGrantsInput } from './types.js';
 
 /**

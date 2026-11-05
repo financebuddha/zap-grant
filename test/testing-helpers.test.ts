@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { assertAllEndpointsMapped, assertAllTablesScoped } from '#testing/index.js';
-import type { AccessMap } from '#enforce/types.js';
-import type { TableScopeDeclaration } from '#engine/types.js';
+import { assertAllEndpointsMapped, assertAllTablesScoped } from '@/testing/index.js';
+import type { AccessMap } from '@/enforce/types.js';
+import type { TableScopeDeclaration } from '@/engine/types.js';
 
 describe('assertAllEndpointsMapped', () => {
   const accessMap: AccessMap = { 'Query.reports': ['reports', 'read'] };

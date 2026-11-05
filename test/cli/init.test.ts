@@ -24,8 +24,8 @@ vi.mock('node:child_process', () => ({
   spawn: spawnMock,
 }));
 
-const { readZapGrantConfig } = await import('#cli/config.js');
-const { runInit } = await import('#cli/init.js');
+const { readZapGrantConfig } = await import('@/cli/config.js');
+const { runInit } = await import('@/cli/init.js');
 
 let cwd: string;
 let logSpy: ReturnType<typeof vi.spyOn>;

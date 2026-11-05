@@ -62,15 +62,6 @@
       "require": "./dist/cjs/testing/index.cjs"
     }
   },
-  "imports": {
-    "#shared/*": "./src/shared/*",
-    "#engine/*": "./src/engine/*",
-    "#admin/*": "./src/admin/*",
-    "#enforce/*": "./src/enforce/*",
-    "#adapters/*": "./src/adapters/*",
-    "#testing/*": "./src/testing/*",
-    "#cli/*": "./src/cli/*"
-  },
   "files": [
     "dist",
     "migrations",

@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { ConfigError } from '#shared/errors.js';
+import { ConfigError } from '@/shared/errors.js';
 
 export type ZapGrantDb = 'pg' | 'mongo' | 'memory';
 

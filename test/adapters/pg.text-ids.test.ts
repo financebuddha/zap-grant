@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import pg from 'pg';
-import { createPgAdapter } from '#adapters/backends/pg.js';
-import { copyAssignments } from '#admin/admin.js';
-import { InvalidReferenceError } from '#shared/errors.js';
+import { createPgAdapter } from '@/adapters/backends/pg.js';
+import { copyAssignments } from '@/admin/admin.js';
+import { InvalidReferenceError } from '@/shared/errors.js';
 import { testDatabaseUrl } from '../helpers/test-db.js';
 
 /**

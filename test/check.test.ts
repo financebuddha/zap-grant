@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { check } from '#engine/check.js';
+import { check } from '@/engine/check.js';
 import {
   DEPT_MARKETING,
   FakeAdapter,

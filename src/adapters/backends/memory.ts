@@ -1,7 +1,12 @@
-import type { AssignRoleInput, CopyAssignmentsInput, RevokeRoleInput, SetGrantsInput } from '#admin/types.js';
-import type { AccessRepository, CheckRow, ExplainRow } from '#engine/repository.js';
-import { matchesCheckRow } from '#engine/repository.js';
-import { DuplicateAssignmentError, InvalidReferenceError } from '#shared/errors.js';
+import type {
+  AssignRoleInput,
+  CopyAssignmentsInput,
+  RevokeRoleInput,
+  SetGrantsInput,
+} from '@/admin/types.js';
+import type { AccessRepository, CheckRow, ExplainRow } from '@/engine/repository.js';
+import { matchesCheckRow } from '@/engine/repository.js';
+import { DuplicateAssignmentError, InvalidReferenceError } from '@/shared/errors.js';
 
 export interface MemoryRole {
   id: string;

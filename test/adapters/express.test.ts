@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { accessMiddleware } from '#adapters/frameworks/express.js';
-import { ForbiddenError } from '#shared/errors.js';
-import type { AccessMap } from '#enforce/types.js';
-import type { Scope } from '#engine/types.js';
-import type { AccessRepository } from '#engine/repository.js';
+import { accessMiddleware } from '@/adapters/frameworks/express.js';
+import { ForbiddenError } from '@/shared/errors.js';
+import type { AccessMap } from '@/enforce/types.js';
+import type { Scope } from '@/engine/types.js';
+import type { AccessRepository } from '@/engine/repository.js';
 import {
   FakeAdapter,
   FakeDataset,

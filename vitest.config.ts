@@ -1,4 +1,8 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
+
+const dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig({
   resolve: {
@@ -6,6 +10,13 @@ export default defineConfig({
     // separate module instances (one via our ESM import, one via @apollo/server's
     // internal require), and graphql's instanceof checks then fail across them.
     dedupe: ['graphql'],
+    // Mirrors tsconfig.json's "@/*" -> "src/*" path mapping — Vite doesn't read
+    // tsconfig "paths" on its own, so this one alias entry is the only extra
+    // config needed to run tests against the same `@/engine/...` imports the
+    // source and build already use.
+    alias: {
+      '@': path.resolve(dirname, 'src'),
+    },
   },
   test: {
     environment: 'node',

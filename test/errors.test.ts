@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ConfigError, ForbiddenError } from '#shared/errors.js';
-import { noopLogger } from '#shared/types.js';
+import { ConfigError, ForbiddenError } from '@/shared/errors.js';
+import { noopLogger } from '@/shared/types.js';
 
 describe('ConfigError', () => {
   it('extends Error only, carries the field name, and names it in the message', () => {

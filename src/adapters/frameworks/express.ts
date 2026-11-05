@@ -1,8 +1,8 @@
-import { enforce } from '#enforce/enforce.js';
-import type { AccessMap, EnforceContext } from '#enforce/types.js';
-import type { Scope } from '#engine/types.js';
-import type { Logger } from '#shared/types.js';
-import type { AccessRepository } from '#engine/repository.js';
+import { enforce } from '@/enforce/enforce.js';
+import type { AccessMap, EnforceContext } from '@/enforce/types.js';
+import type { Scope } from '@/engine/types.js';
+import type { Logger } from '@/shared/types.js';
+import type { AccessRepository } from '@/engine/repository.js';
 
 /** Structural shape the middleware needs — matches Express/Connect/Fastify request objects without importing any of them. */
 export interface MinimalRequest {
