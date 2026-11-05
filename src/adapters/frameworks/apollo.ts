@@ -4,6 +4,7 @@ import { enforce } from '@/enforce/enforce.js';
 import type { AccessMap, EnforceContext } from '@/enforce/types.js';
 import type { Logger } from '@/shared/types.js';
 import type { AccessRepository } from '@/engine/repository.js';
+import { assignRole, copyAssignments, revokeRole, setGrants } from '@/admin/admin.js';
 
 export interface ApolloAccessOptions {
   logger?: Logger;
@@ -71,4 +72,114 @@ function wrapRootType(
       return originalResolve(source, args, scopedContext, info);
     };
   }
+}
+
+/** The SDL and resolvers {@link adminMutations} generates. */
+export interface AdminMutations {
+  /** SDL fragment to merge into your schema's typeDefs — a `type Mutation` extension. */
+  typeDefs: string;
+  /** Resolver map to merge into your schema's resolvers, under `Mutation`. */
+  resolvers: {
+    Mutation: {
+      assignRole: GraphQLFieldResolver<unknown, unknown>;
+      revokeRole: GraphQLFieldResolver<unknown, unknown>;
+      setGrants: GraphQLFieldResolver<unknown, unknown>;
+      copyAssignments: GraphQLFieldResolver<unknown, unknown>;
+    };
+  };
+  /** `accessMap` entries gating each generated mutation behind the given `[module, action]`. */
+  accessMap: AccessMap;
+}
+
+interface AssignRoleArgs {
+  userId: string;
+  roleId: string;
+  orgId: string;
+  departmentId?: string | null;
+}
+
+interface CopyAssignmentsArgs {
+  fromUserId: string;
+  toUserId: string;
+  orgId?: string | null;
+}
+
+interface SetGrantsArgs {
+  roleId: string;
+  departmentId: string;
+  moduleId: string;
+  actions: string[];
+}
+
+/**
+ * Generates the GraphQL wiring (SDL, resolvers, `accessMap` entries) for
+ * `assignRole`, `revokeRole`, `setGrants`, and `copyAssignments` — the four
+ * admin operations the library ships — so you don't have to hand-write a
+ * resolver file plus a schema line plus an `accessMap` entry for each one.
+ * Every generated mutation is gated behind the same `[module, action]`, same
+ * as any other admin surface (see the README's "Admin operations" section).
+ *
+ * This only covers the library's four built-in admin functions — any
+ * app-specific operation (e.g. syncing a user record from an external
+ * identity provider) is a concept the library has no way to generate,
+ * and stays something you wire up by hand, same as today.
+ *
+ * `typeDefs` is an `extend type Mutation { ... }` fragment — your schema's
+ * own typeDefs must already declare a (possibly empty) `type Mutation`
+ * before merging this in, same requirement as any other GraphQL SDL
+ * extension.
+ *
+ * @param repository Backend access, injected by the app.
+ * @param moduleAction The `[module, action]` every generated mutation requires.
+ * @returns `typeDefs`/`resolvers` to merge into your schema, and `accessMap` entries to merge into yours.
+ * @example
+ * const admin = adminMutations(repository, ['admin', 'manage']);
+ * const schema = makeExecutableSchema({
+ *   typeDefs: [typeDefs, admin.typeDefs],
+ *   resolvers: { ...resolvers, Mutation: { ...resolvers.Mutation, ...admin.resolvers.Mutation } },
+ * });
+ * const protectedSchema = apolloAccessPlugin(
+ *   schema,
+ *   { ...accessMap, ...admin.accessMap },
+ *   publicFields,
+ *   repository
+ * );
+ */
+export function adminMutations(repository: AccessRepository, moduleAction: [string, string]): AdminMutations {
+  return {
+    typeDefs: `
+extend type Mutation {
+  assignRole(userId: ID!, roleId: ID!, orgId: ID!, departmentId: ID): Boolean!
+  revokeRole(userId: ID!, roleId: ID!, orgId: ID!, departmentId: ID): Boolean!
+  setGrants(roleId: ID!, departmentId: ID!, moduleId: ID!, actions: [String!]!): Boolean!
+  copyAssignments(fromUserId: ID!, toUserId: ID!, orgId: ID): Boolean!
+}
+`,
+    resolvers: {
+      Mutation: {
+        assignRole: async (_source: unknown, args: AssignRoleArgs) => {
+          await assignRole(repository, { ...args, departmentId: args.departmentId ?? null });
+          return true;
+        },
+        revokeRole: async (_source: unknown, args: AssignRoleArgs) => {
+          await revokeRole(repository, { ...args, departmentId: args.departmentId ?? null });
+          return true;
+        },
+        setGrants: async (_source: unknown, args: SetGrantsArgs) => {
+          await setGrants(repository, args);
+          return true;
+        },
+        copyAssignments: async (_source: unknown, args: CopyAssignmentsArgs) => {
+          await copyAssignments(repository, { ...args, orgId: args.orgId ?? undefined });
+          return true;
+        },
+      },
+    },
+    accessMap: {
+      'Mutation.assignRole': moduleAction,
+      'Mutation.revokeRole': moduleAction,
+      'Mutation.setGrants': moduleAction,
+      'Mutation.copyAssignments': moduleAction,
+    },
+  };
 }

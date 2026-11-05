@@ -266,6 +266,34 @@ other endpoint — see `examples/basic-app/src/config.ts` for how a whole-org
 admin role (`isAdmin: true`, `departmentId: null`) can gate it without a
 dedicated "admin" module.
 
+**Using Apollo?** `adminMutations` generates the resolver/schema/`accessMap`
+wiring for all four admin operations in one call, instead of hand-writing a
+resolver file plus a schema line plus an `accessMap` entry for each one:
+
+```ts
+import { makeExecutableSchema } from '@graphql-tools/schema';
+import { adminMutations, apolloAccessPlugin } from 'zap-grant/adapters/frameworks/apollo';
+
+const admin = adminMutations(repository, ['admin', 'manage']);
+
+const schema = makeExecutableSchema({
+  typeDefs: [typeDefs, admin.typeDefs], // your schema's typeDefs must already declare `type Mutation`
+  resolvers: { ...resolvers, Mutation: { ...resolvers.Mutation, ...admin.resolvers.Mutation } },
+});
+
+const protectedSchema = apolloAccessPlugin(
+  schema,
+  { ...accessMap, ...admin.accessMap },
+  publicFields,
+  repository
+);
+new ApolloServer({ schema: protectedSchema });
+```
+
+Only covers the library's four built-in admin functions — an app-specific
+operation (syncing a user from an external identity provider, say) is a
+concept the library can't generate and stays something you wire up by hand.
+
 ### 6. Schema-wide coverage checks
 
 Catch an endpoint or table that was never wired up, in your own test suite:

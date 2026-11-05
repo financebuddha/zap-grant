@@ -7,6 +7,15 @@ All notable changes to this project are documented here. This project follows
 
 ### Added
 
+- `adminMutations(repository, [module, action])` on
+  `zap-grant/adapters/frameworks/apollo` — generates the SDL (`extend type
+  Mutation`), resolvers, and `accessMap` entries for all four built-in admin
+  operations (`assignRole`, `revokeRole`, `setGrants`, `copyAssignments`) in
+  one call, instead of hand-writing a resolver file plus a schema line plus
+  an `accessMap` entry for each one. Only covers the library's own admin
+  functions — app-specific operations stay manual, same as today. Verified
+  against both `buildSchema` and the more common `@graphql-tools/schema`
+  `makeExecutableSchema` merge pattern.
 - `npx zap-grant init --scaffold` (`--scaffold-path=<file>`, `--force`) —
   writes a starter file (default `access-control.ts`) with the right
   `create*Adapter` import for the chosen backend, a `TODO`-marked adapter
