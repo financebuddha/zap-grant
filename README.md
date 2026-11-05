@@ -405,6 +405,7 @@ npx zap-grant init --db=pg --scaffold
 | `--scaffold-path=<file>` | Write it somewhere else, relative to your project root. |
 | `--force` | Overwrite an existing scaffold file instead of refusing. |
 | `--pool-import=<path>:<exportName>` | Already know where your real pool/db export lives? Writes a real `import` and wires it directly into `create*Adapter(...)` instead of a `TODO` placeholder — e.g. `--pool-import=./src/db.js:pool`. Only ever writes that exact string into an `import` statement; never resolves, loads, or executes it. Not applicable to `--db=memory` (its adapter takes an inline seed object, not an existing resource). |
+| `--framework=apollo\|express` | Generates the actual `apolloAccessPlugin`/`accessMiddleware` wiring instead of the bare `enforce()` factory — e.g. `--framework=apollo` writes a `withAccessControl(schema)` function ready to wrap your executable schema before passing it to `ApolloServer`. Omit for a framework-agnostic file. |
 
 Like `init` itself, `--scaffold` never touches your database, routes, or
 dependencies — it only ever writes the one file you asked for, and refuses

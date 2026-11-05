@@ -21,7 +21,8 @@ async function main(): Promise<void> {
     const scaffoldPath = parseFlag(rest, 'scaffold-path');
     const force = hasFlag(rest, 'force');
     const poolImport = parseFlag(rest, 'pool-import');
-    await runInit({ db, scaffold, scaffoldPath, force, poolImport });
+    const framework = parseFlag(rest, 'framework');
+    await runInit({ db, scaffold, scaffoldPath, force, poolImport, framework });
     return;
   }
 

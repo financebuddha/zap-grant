@@ -22,6 +22,16 @@ All notable changes to this project are documented here. This project follows
   to the `memory` backend (`createMemoryAdapter` takes an inline seed
   object, not an existing resource to import); throws a named `ConfigError`
   if combined with `--db=memory`, or if the value isn't `<path>:<exportName>`.
+- `--framework=apollo|express` on `init --scaffold` — generates the actual
+  `apolloAccessPlugin`/`accessMiddleware` wiring (a ready-to-use
+  `withAccessControl(schema)` function for Apollo, or a `guard` middleware
+  for Express) instead of the bare `enforce()` factory, and an
+  HTTP-method-shaped `accessMap` example for Express vs. a GraphQL-field-shaped
+  one for Apollo. Closes the gap between what the scaffold produced and what
+  a real framework-specific app (e.g. an Apollo-based GraphQL API) actually
+  needs — found to be the main remaining friction point in initial setup
+  after shipping `--scaffold`/`--pool-import`. Omitting it keeps today's
+  framework-agnostic output exactly as before.
 - `npm run release:local` (`node scripts/release.mjs --local`) — runs every
   quality gate, then a real `npm pack` into `.local-releases/`, printing the
   `npm install <tarball>` command to test it in another project. Gives the

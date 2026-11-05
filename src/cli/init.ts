@@ -1,7 +1,8 @@
 import * as p from '@clack/prompts';
 import { PEER_DEPENDENCY, writeZapGrantConfig, ZAP_GRANT_DBS } from '@/cli/config.js';
 import type { ZapGrantDb } from '@/cli/config.js';
-import { parseResourceImport, writeScaffold } from '@/cli/scaffold.js';
+import { parseResourceImport, SCAFFOLD_FRAMEWORKS, writeScaffold } from '@/cli/scaffold.js';
+import type { ScaffoldFramework } from '@/cli/scaffold.js';
 
 export interface InitOptions {
   /** Skips the interactive prompt when given. */
@@ -20,6 +21,12 @@ export interface InitOptions {
    * the `memory` backend.
    */
   poolImport?: string;
+  /**
+   * Generates actual framework wiring (`apolloAccessPlugin`/`accessMiddleware`)
+   * instead of the bare `enforce()` factory. `"apollo"` or `"express"`. Only
+   * used with `scaffold`.
+   */
+  framework?: string;
 }
 
 export interface InitResult {
@@ -31,6 +38,10 @@ export interface InitResult {
 
 function isZapGrantDb(value: string): value is ZapGrantDb {
   return (ZAP_GRANT_DBS as readonly string[]).includes(value);
+}
+
+function isScaffoldFramework(value: string): value is ScaffoldFramework {
+  return (SCAFFOLD_FRAMEWORKS as readonly string[]).includes(value);
 }
 
 /**
@@ -76,7 +87,22 @@ export async function runInit(opts: InitOptions = {}): Promise<InitResult> {
   }
 
   const poolImport = opts.poolImport !== undefined ? parseResourceImport(opts.poolImport) : undefined;
-  const scaffoldedTo = writeScaffold(db, { cwd, path: opts.scaffoldPath, force: opts.force, poolImport });
+  let framework: ScaffoldFramework | undefined;
+  if (opts.framework !== undefined) {
+    if (!isScaffoldFramework(opts.framework)) {
+      throw new Error(
+        `Unknown --framework value: "${opts.framework}". Choose one of: ${SCAFFOLD_FRAMEWORKS.join(', ')}`
+      );
+    }
+    framework = opts.framework;
+  }
+  const scaffoldedTo = writeScaffold(db, {
+    cwd,
+    path: opts.scaffoldPath,
+    force: opts.force,
+    poolImport,
+    framework,
+  });
   console.log(
     `Scaffold written to ${scaffoldedTo} — fill in the TODOs to wire up your pool/db and endpoints.`
   );

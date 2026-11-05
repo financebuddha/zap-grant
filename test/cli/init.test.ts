@@ -144,5 +144,41 @@ describe('runInit', () => {
         expect(existsSync(path.join(cwd, 'access-control.ts'))).toBe(false);
       });
     });
+
+    describe('--framework', () => {
+      it('generates apolloAccessPlugin wiring instead of the bare enforce() factory', async () => {
+        await runInit({ db: 'pg', cwd, scaffold: true, framework: 'apollo' });
+        const content = readFileSync(path.join(cwd, 'access-control.ts'), 'utf8');
+        expect(content).toContain(
+          "import { apolloAccessPlugin } from 'zap-grant/adapters/frameworks/apollo';"
+        );
+        expect(content).toContain('apolloAccessPlugin(schema, accessMap, publicFields, accessRepository)');
+        expect(content).not.toContain("import { enforce } from 'zap-grant';");
+      });
+
+      it('generates accessMiddleware wiring instead of the bare enforce() factory', async () => {
+        await runInit({ db: 'pg', cwd, scaffold: true, framework: 'express' });
+        const content = readFileSync(path.join(cwd, 'access-control.ts'), 'utf8');
+        expect(content).toContain(
+          "import { accessMiddleware } from 'zap-grant/adapters/frameworks/express';"
+        );
+        expect(content).toContain('accessMiddleware(accessMap, publicFields, accessRepository');
+        expect(content).toContain("'GET /marketing-reports'"); // HTTP-shaped example, not GraphQL
+      });
+
+      it('falls back to the bare enforce() factory when omitted', async () => {
+        await runInit({ db: 'pg', cwd, scaffold: true });
+        const content = readFileSync(path.join(cwd, 'access-control.ts'), 'utf8');
+        expect(content).toContain("import { enforce } from 'zap-grant';");
+        expect(content).toContain('enforce(accessMap, publicFields, accessRepository)');
+      });
+
+      it('rejects an unknown framework without writing anything', async () => {
+        await expect(runInit({ db: 'pg', cwd, scaffold: true, framework: 'fastify' })).rejects.toThrow(
+          /Unknown --framework value: "fastify"/
+        );
+        expect(existsSync(path.join(cwd, 'access-control.ts'))).toBe(false);
+      });
+    });
   });
 });
