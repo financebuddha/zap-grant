@@ -1,27 +1,27 @@
 import { describe, expect, it } from 'vitest';
-import { ConfigError, ForbiddenError } from '@/shared/errors.js';
+import { createConfigError, createForbiddenError, isConfigError, isForbiddenError } from '@/shared/errors.js';
 import { noopLogger } from '@/shared/types.js';
 
-describe('ConfigError', () => {
+describe('createConfigError', () => {
   it('extends Error only, carries the field name, and names it in the message', () => {
-    const err = new ConfigError('pool');
+    const err = createConfigError('pool');
     expect(err).toBeInstanceOf(Error);
-    expect(err.constructor).toBe(ConfigError);
+    expect(isConfigError(err)).toBe(true);
     expect(err.field).toBe('pool');
     expect(err.message).toContain('pool');
   });
 });
 
-describe('ForbiddenError', () => {
+describe('createForbiddenError', () => {
   it('extends Error only and carries the endpoint key when given', () => {
-    const err = new ForbiddenError('Mutation.updateCampaign');
+    const err = createForbiddenError('Mutation.updateCampaign');
     expect(err).toBeInstanceOf(Error);
-    expect(err.constructor).toBe(ForbiddenError);
+    expect(isForbiddenError(err)).toBe(true);
     expect(err.endpointKey).toBe('Mutation.updateCampaign');
   });
 
   it('works without an endpoint key', () => {
-    const err = new ForbiddenError();
+    const err = createForbiddenError();
     expect(err.endpointKey).toBeUndefined();
     expect(err.message).toBe('Forbidden');
   });

@@ -1,4 +1,5 @@
 import type { AccessRepository } from '@/engine/repository.js';
+import type { AdminRepository, AdminUser } from '@/engine/admin-repository.js';
 import type {
   AssignRoleInput,
   CopyAssignmentsInput,
@@ -49,4 +50,33 @@ export async function copyAssignments(
  */
 export async function setGrants(repository: AccessRepository, input: SetGrantsInput): Promise<void> {
   await repository.setGrants(input);
+}
+
+/** The subset of a user's data an external identity provider (Clerk, Auth0, etc.) hands you, for {@link syncUsers}. */
+export interface ExternalUser {
+  id: string;
+  email: string | null;
+  name: string | null;
+}
+
+/**
+ * Upserts a batch of users from an external identity provider into
+ * {@link AdminRepository}'s `users` table — the "write to our tables" half
+ * of syncing from Clerk/Auth0/whatever. Fetching the users themselves is
+ * necessarily provider-specific and stays your code; this is just the
+ * "loop and upsert" boilerplate that's otherwise identical across apps.
+ *
+ * @param admin Admin access, injected by the app.
+ * @param users Already-fetched users from your identity provider.
+ * @returns The upserted {@link AdminUser} rows, in the same order as `users`.
+ * @example
+ * const clerkUsers = await fetchFromClerk(orgId); // your own provider-specific code
+ * await syncUsers(admin, clerkUsers.map((u) => ({ id: u.id, email: u.primaryEmail, name: u.fullName })));
+ */
+export async function syncUsers(admin: AdminRepository, users: ExternalUser[]): Promise<AdminUser[]> {
+  const results: AdminUser[] = [];
+  for (const u of users) {
+    results.push(await admin.upsertUser(u.id, u.email, u.name));
+  }
+  return results;
 }

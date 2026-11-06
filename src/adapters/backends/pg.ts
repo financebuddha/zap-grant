@@ -8,7 +8,11 @@ import type {
 import { quoteIdent, resolveSchemaMapping } from '@/engine/schema-mapping.js';
 import type { PartialSchemaMapping, SchemaMapping } from '@/engine/schema-mapping.js';
 import type { AccessRepository, CheckRow, ExplainRow } from '@/engine/repository.js';
-import { ConfigError, DuplicateAssignmentError, InvalidReferenceError } from '@/shared/errors.js';
+import {
+  createConfigError,
+  createDuplicateAssignmentError,
+  createInvalidReferenceError,
+} from '@/shared/errors.js';
 
 /** Either a `pg` Pool or a single Client/PoolClient — anything with a compatible `.query`. */
 export type PgQueryable = Pick<Pool, 'query'> | Pick<PoolClient, 'query'>;
@@ -173,7 +177,7 @@ export function createPgAdapter(pool: PgQueryable, schemaMapping?: PartialSchema
   // undefined/null at runtime — this guard is for them, per Requirement 2.3.
   // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
   if (!pool) {
-    throw new ConfigError('pool');
+    throw createConfigError('pool');
   }
 
   const mapping = resolveSchemaMapping(schemaMapping);
@@ -213,7 +217,7 @@ export function createPgAdapter(pool: PgQueryable, schemaMapping?: PartialSchema
         ]);
       } catch (err) {
         if (isUniqueViolation(err)) {
-          throw new DuplicateAssignmentError(
+          throw createDuplicateAssignmentError(
             {
               userId: input.userId,
               roleId: input.roleId,
@@ -225,7 +229,7 @@ export function createPgAdapter(pool: PgQueryable, schemaMapping?: PartialSchema
         }
         if (isForeignKeyViolation(err)) {
           const detail = parseForeignKeyDetail(err);
-          throw new InvalidReferenceError(detail?.field ?? '(unknown)', detail?.value, err);
+          throw createInvalidReferenceError(detail?.field ?? '(unknown)', detail?.value, err);
         }
         throw err;
       }
@@ -250,7 +254,7 @@ export function createPgAdapter(pool: PgQueryable, schemaMapping?: PartialSchema
       } catch (err) {
         if (isForeignKeyViolation(err)) {
           const detail = parseForeignKeyDetail(err);
-          throw new InvalidReferenceError(detail?.field ?? '(unknown)', detail?.value, err);
+          throw createInvalidReferenceError(detail?.field ?? '(unknown)', detail?.value, err);
         }
         throw err;
       }
@@ -267,10 +271,12 @@ export function createPgAdapter(pool: PgQueryable, schemaMapping?: PartialSchema
       } catch (err) {
         if (isForeignKeyViolation(err)) {
           const detail = parseForeignKeyDetail(err);
-          throw new InvalidReferenceError(detail?.field ?? '(unknown)', detail?.value, err);
+          throw createInvalidReferenceError(detail?.field ?? '(unknown)', detail?.value, err);
         }
         throw err;
       }
     },
   };
 }
+
+export { createPgAdminRepository } from '@/adapters/backends/pg-admin.js';

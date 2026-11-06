@@ -1,9 +1,15 @@
-import { ConfigError } from '@/shared/errors.js';
+import { createConfigError } from '@/shared/errors.js';
 
 /**
- * Maps the library's own six core tables to a consumer's pre-existing
+ * Maps the library's own core tables to a consumer's pre-existing
  * table/column names. Lets an app adopt this library against tables it
  * already has, with no renaming required.
+ *
+ * `users` is only consulted by {@link AdminRepository} (listing/upserting
+ * users for display, or before `assignRole` for a user it's never seen) —
+ * `AccessRepository`'s `check`/`explain`/`assignRole`/etc. never read a
+ * user's email/name, only the `userId` string already in `assignments`, so
+ * this mapping has no effect on them.
  */
 export interface SchemaMapping {
   orgs: { table: string; id: string; name: string };
@@ -12,6 +18,7 @@ export interface SchemaMapping {
   roles: { table: string; id: string; name: string; isAdmin: string };
   grants: { table: string; roleId: string; departmentId: string; moduleId: string; actions: string };
   assignments: { table: string; userId: string; roleId: string; orgId: string; departmentId: string };
+  users: { table: string; id: string; email: string; name: string };
 }
 
 /** Only the tables/columns that differ from {@link DEFAULT_SCHEMA_MAPPING} need to be given. */
@@ -38,13 +45,14 @@ export const DEFAULT_SCHEMA_MAPPING: SchemaMapping = {
     orgId: 'org_id',
     departmentId: 'department_id',
   },
+  users: { table: 'users', id: 'id', email: 'email', name: 'name' },
 };
 
 const IDENTIFIER_PATTERN = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 
 function assertValidIdentifier(fieldPath: string, value: string): void {
   if (!IDENTIFIER_PATTERN.test(value)) {
-    throw new ConfigError(`schemaMapping.${fieldPath} (${JSON.stringify(value)})`);
+    throw createConfigError(`schemaMapping.${fieldPath} (${JSON.stringify(value)})`);
   }
 }
 
@@ -65,6 +73,7 @@ export function resolveSchemaMapping(partial: PartialSchemaMapping = {}): Schema
     roles: { ...DEFAULT_SCHEMA_MAPPING.roles, ...partial.roles },
     grants: { ...DEFAULT_SCHEMA_MAPPING.grants, ...partial.grants },
     assignments: { ...DEFAULT_SCHEMA_MAPPING.assignments, ...partial.assignments },
+    users: { ...DEFAULT_SCHEMA_MAPPING.users, ...partial.users },
   };
 
   // Every property of every table shape in SchemaMapping is a string; the cast reflects

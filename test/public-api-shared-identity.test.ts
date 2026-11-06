@@ -2,40 +2,39 @@ import { describe, expect, it } from 'vitest';
 
 /**
  * Regression test: tsup bundles multiple entry points (index.js,
- * adapters/**\/*.js). Without chunk splitting, each entry gets its own
- * independent copy of shared code (ConfigError, ForbiddenError), so an
- * error thrown by e.g. adapters/frameworks/express.js would fail
- * `instanceof` checks against the class imported from the main entry point
- * — two different class identities despite identical source. This caught a
- * real bug in tsup.config.ts (`splitting: false`); this test pins the fix.
+ * adapters/backends/pg.js). Without chunk splitting, each entry gets its
+ * own independent copy of shared code (createConfigError, createInvalidReferenceError),
+ * so an error thrown by e.g. adapters/backends/pg.js would fail an `isXError`
+ * guard (which checks `err.name`, set by the factory imported from the main
+ * entry point) — two different module instances despite identical source.
+ * This caught a real bug in tsup.config.ts (`splitting: false`); this test
+ * pins the fix.
  */
-describe('shared error class identity across built entry points', () => {
-  it("ForbiddenError thrown by adapters/frameworks/express.js is instanceof the main entry point's ForbiddenError", async () => {
+describe('shared error identity across built entry points', () => {
+  it("InvalidReferenceError thrown by adapters/backends/pg.js is recognized by the main entry point's isInvalidReferenceError", async () => {
     // @ts-expect-error — dist/ is excluded from the typecheck project; resolved only after `npm run build`.
-    const core = (await import('../dist/esm/index.js')) as { ForbiddenError: new (key?: string) => Error };
+    const core = (await import('../dist/esm/index.js')) as {
+      isInvalidReferenceError: (err: unknown) => boolean;
+    };
     // @ts-expect-error — same as above.
-    const expressAdapter = (await import('../dist/esm/adapters/frameworks/express.js')) as {
-      accessMiddleware: (
-        accessMap: Record<string, [string, string]>,
-        publicFields: string[],
-        repository: unknown,
-        opts: { ctxFromRequest: (req: unknown) => { userId: string; orgId: string } }
-      ) => (req: unknown, res: unknown, next: (err?: unknown) => void) => void;
+    const pgAdapter = (await import('../dist/esm/adapters/backends/pg.js')) as {
+      createPgAdapter: (pool: unknown) => { setGrants: (input: unknown) => Promise<void> };
     };
 
-    const middleware = expressAdapter.accessMiddleware(
-      {},
-      [],
-      // never called — 'GET /unmapped' isn't in accessMap/publicFields, so
-      // enforce() denies before touching the repository.
-      {},
-      { ctxFromRequest: () => ({ userId: 'u', orgId: 'o' }) }
-    );
+    const pool = {
+      query: () => {
+        const err = new Error('foreign key violation') as Error & { code: string; detail: string };
+        err.code = '23503';
+        err.detail = 'Key (role_id)=(nonexistent) is not present in table "roles".';
+        throw err;
+      },
+    };
 
-    const thrown = await new Promise<unknown>((resolve) => {
-      middleware({ method: 'GET', path: '/unmapped' }, {}, resolve);
-    });
+    const repository = pgAdapter.createPgAdapter(pool);
+    const thrown = await repository
+      .setGrants({ roleId: 'nonexistent', departmentId: 'd', moduleId: 'm', actions: ['read'] })
+      .catch((err: unknown) => err);
 
-    expect(thrown).toBeInstanceOf(core.ForbiddenError);
+    expect(core.isInvalidReferenceError(thrown)).toBe(true);
   });
 });

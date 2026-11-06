@@ -1,4 +1,3 @@
-import { createMemoryAdapter } from '@/adapters/backends/memory.js';
 import type {
   AssignRoleInput,
   CopyAssignmentsInput,
@@ -6,6 +5,8 @@ import type {
   SetGrantsInput,
 } from '@/admin/types.js';
 import type { AccessRepository, CheckRow, ExplainRow } from '@/engine/repository.js';
+import { matchesCheckRow } from '@/engine/repository.js';
+import { createDuplicateAssignmentError, createInvalidReferenceError } from '@/shared/errors.js';
 
 export interface FakeRole {
   id: string;
@@ -34,46 +35,130 @@ export interface FakeDataset {
   modules: string[];
 }
 
+function assignmentKey(a: FakeAssignment): string {
+  return `${a.userId}|${a.roleId}|${a.orgId}|${a.departmentId ?? 'null'}`;
+}
+
 /**
- * A thin test-only wrapper around {@link createMemoryAdapter} — same
- * in-memory `AccessRepository` the library ships, just named for backwards
- * compatibility with this test suite's existing `FakeAdapter`/`FakeDataset`
- * vocabulary. Delegates rather than reimplementing the same logic twice
- * (see specs/pluggable-adapters/tasks.md task 6.4).
+ * A standalone in-process {@link AccessRepository} test double — same logic
+ * the library's own `pg` adapter implements against SQL, reimplemented in
+ * plain JS for fast, dependency-free unit tests (not a public export of the
+ * library; test-only).
  */
 export class FakeAdapter implements AccessRepository {
-  private readonly repository: AccessRepository;
+  constructor(private readonly data: FakeDataset) {}
 
-  constructor(private readonly data: FakeDataset) {
-    this.repository = createMemoryAdapter(data);
+  private findGrant(roleId: string, departmentId: string | null, moduleKey: string): FakeGrant | undefined {
+    if (departmentId === null) return undefined;
+    return this.data.grants.find(
+      (g) => g.roleId === roleId && g.departmentId === departmentId && g.moduleKey === moduleKey
+    );
   }
 
-  findCheckRows(userId: string, orgId: string, moduleKey: string, action: string): Promise<CheckRow[]> {
-    return this.repository.findCheckRows(userId, orgId, moduleKey, action);
+  // eslint-disable-next-line @typescript-eslint/require-await -- synchronous store implementing an async interface
+  async findCheckRows(userId: string, orgId: string, moduleKey: string, action: string): Promise<CheckRow[]> {
+    if (!this.data.modules.includes(moduleKey)) return [];
+
+    const rows: CheckRow[] = [];
+    for (const a of this.data.assignments) {
+      if (a.userId !== userId || a.orgId !== orgId) continue;
+      const role = this.data.roles.find((r) => r.id === a.roleId);
+      if (!role) continue;
+
+      const grant = this.findGrant(a.roleId, a.departmentId, moduleKey);
+      if (matchesCheckRow({ isAdmin: role.isAdmin, departmentId: a.departmentId }, grant, action)) {
+        rows.push({ departmentId: a.departmentId, isAdmin: role.isAdmin });
+      }
+    }
+    return rows;
   }
 
-  findExplainRows(userId: string, orgId: string, moduleKey: string): Promise<ExplainRow[]> {
-    return this.repository.findExplainRows(userId, orgId, moduleKey);
+  // eslint-disable-next-line @typescript-eslint/require-await -- synchronous store implementing an async interface
+  async findExplainRows(userId: string, orgId: string, moduleKey: string): Promise<ExplainRow[]> {
+    const rows: ExplainRow[] = [];
+    for (const a of this.data.assignments) {
+      if (a.userId !== userId || a.orgId !== orgId) continue;
+      const role = this.data.roles.find((r) => r.id === a.roleId);
+      if (!role) continue;
+      const grant = this.findGrant(a.roleId, a.departmentId, moduleKey);
+      rows.push({ departmentId: a.departmentId, isAdmin: role.isAdmin, actions: grant?.actions ?? null });
+    }
+    return rows;
   }
 
-  moduleExists(moduleKey: string): Promise<boolean> {
-    return this.repository.moduleExists(moduleKey);
+  // eslint-disable-next-line @typescript-eslint/require-await -- synchronous store implementing an async interface
+  async moduleExists(moduleKey: string): Promise<boolean> {
+    return this.data.modules.includes(moduleKey);
   }
 
-  assignRole(input: AssignRoleInput): Promise<void> {
-    return this.repository.assignRole(input);
+  // eslint-disable-next-line @typescript-eslint/require-await -- synchronous store implementing an async interface
+  async assignRole(input: AssignRoleInput): Promise<void> {
+    if (!this.data.roles.some((r) => r.id === input.roleId)) {
+      throw createInvalidReferenceError('roleId', input.roleId);
+    }
+    const next: FakeAssignment = {
+      userId: input.userId,
+      roleId: input.roleId,
+      orgId: input.orgId,
+      departmentId: input.departmentId ?? null,
+    };
+    if (this.data.assignments.some((a) => assignmentKey(a) === assignmentKey(next))) {
+      throw createDuplicateAssignmentError(next);
+    }
+    this.data.assignments.push(next);
   }
 
-  revokeRole(input: RevokeRoleInput): Promise<void> {
-    return this.repository.revokeRole(input);
+  // eslint-disable-next-line @typescript-eslint/require-await -- synchronous store implementing an async interface
+  async revokeRole(input: RevokeRoleInput): Promise<void> {
+    const departmentId = input.departmentId ?? null;
+    for (let i = this.data.assignments.length - 1; i >= 0; i -= 1) {
+      const a = this.data.assignments[i];
+      if (
+        a?.userId === input.userId &&
+        a.roleId === input.roleId &&
+        a.orgId === input.orgId &&
+        a.departmentId === departmentId
+      ) {
+        this.data.assignments.splice(i, 1);
+      }
+    }
   }
 
-  copyAssignments(input: CopyAssignmentsInput): Promise<void> {
-    return this.repository.copyAssignments(input);
+  // eslint-disable-next-line @typescript-eslint/require-await -- synchronous store implementing an async interface
+  async copyAssignments(input: CopyAssignmentsInput): Promise<void> {
+    const orgId = input.orgId ?? null;
+    for (const a of this.data.assignments.filter(
+      (a) => a.userId === input.fromUserId && (orgId === null || a.orgId === orgId)
+    )) {
+      const next: FakeAssignment = { ...a, userId: input.toUserId };
+      if (!this.data.assignments.some((x) => assignmentKey(x) === assignmentKey(next))) {
+        this.data.assignments.push(next);
+      }
+    }
   }
 
-  setGrants(input: SetGrantsInput): Promise<void> {
-    return this.repository.setGrants(input);
+  // eslint-disable-next-line @typescript-eslint/require-await -- synchronous store implementing an async interface
+  async setGrants(input: SetGrantsInput): Promise<void> {
+    if (!this.data.roles.some((r) => r.id === input.roleId)) {
+      throw createInvalidReferenceError('roleId', input.roleId);
+    }
+    if (!this.data.modules.includes(input.moduleId)) {
+      throw createInvalidReferenceError('moduleId', input.moduleId);
+    }
+    const existing = this.data.grants.find(
+      (g) =>
+        g.roleId === input.roleId && g.departmentId === input.departmentId && g.moduleKey === input.moduleId
+    );
+    if (existing) {
+      existing.actions = input.actions;
+    } else {
+      this.data.grants.push({
+        roleId: input.roleId,
+        departmentId: input.departmentId,
+        moduleKey: input.moduleId,
+        actions: input.actions,
+      });
+    }
   }
 }
 

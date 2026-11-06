@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 
 /** Minimal shape of the built entry point, just enough to type-check this test without `any`. */
 interface AccessControlModule {
-  ConfigError: new (field: string) => Error;
-  ForbiddenError: new (endpointKey?: string) => Error;
+  createConfigError: (field: string) => Error;
+  isConfigError: (err: unknown) => boolean;
+  createForbiddenError: (endpointKey?: string) => Error;
+  isForbiddenError: (err: unknown) => boolean;
   noopLogger: unknown;
   [exportName: string]: unknown;
 }
@@ -27,6 +29,7 @@ describe('public API surface (dist/esm/index.js)', () => {
       'revokeRole',
       'copyAssignments',
       'setGrants',
+      'syncUsers',
     ];
     for (const name of expectedFunctionExports) {
       expect(typeof mod[name], `expected ${name} to be exported`).toBe('function');
@@ -35,12 +38,16 @@ describe('public API surface (dist/esm/index.js)', () => {
     expect(mod.assertAllEndpointsMapped).toBeUndefined();
     expect(mod.assertAllTablesScoped).toBeUndefined();
 
-    expect(mod.ConfigError).toBeTypeOf('function');
-    expect(mod.ForbiddenError).toBeTypeOf('function');
+    expect(mod.createConfigError).toBeTypeOf('function');
+    expect(mod.isConfigError).toBeTypeOf('function');
+    expect(mod.createForbiddenError).toBeTypeOf('function');
+    expect(mod.isForbiddenError).toBeTypeOf('function');
     expect(mod.noopLogger).toBeTypeOf('object');
 
-    expect(new mod.ConfigError('field')).toBeInstanceOf(Error);
-    expect(new mod.ForbiddenError('key')).toBeInstanceOf(Error);
+    expect(mod.createConfigError('field')).toBeInstanceOf(Error);
+    expect(mod.isConfigError(mod.createConfigError('field'))).toBe(true);
+    expect(mod.createForbiddenError('key')).toBeInstanceOf(Error);
+    expect(mod.isForbiddenError(mod.createForbiddenError('key'))).toBe(true);
   });
 });
 
@@ -51,5 +58,25 @@ describe('public API surface (dist/esm/testing/index.js)', () => {
 
     expect(typeof mod.assertAllEndpointsMapped).toBe('function');
     expect(typeof mod.assertAllTablesScoped).toBe('function');
+  });
+});
+
+/**
+ * Regression test for a tsup/esbuild bug where `createPgAdminRepository` — a bare
+ * `export { x } from './y.js'` re-export in adapters/backends/pg.ts — silently vanished from
+ * the built dist/esm, dist/cjs, AND dist/types output under tsup's default concurrent build of
+ * the multi-config array in tsup.config.ts, despite being correctly exported from source and
+ * covered by test/adapters/pg.admin-repository.test.ts (which imports from source, not dist).
+ * Fixed by building configs sequentially (see scripts/build.mjs); this test guards the dist
+ * output directly so a future build-tooling change can't reintroduce the same silent drop.
+ */
+describe('public API surface (dist/esm/adapters/backends/*.js — AdminRepository factories)', () => {
+  it('exports createPgAdminRepository alongside createPgAdapter', async () => {
+    // @ts-expect-error — dist/ is excluded from the typecheck project; this import is only resolved at runtime, after `npm run build`.
+    const mod = (await import('../dist/esm/adapters/backends/pg.js')) as Record<string, unknown>;
+    expect(typeof mod.createPgAdapter, 'expected createPgAdapter to be exported').toBe('function');
+    expect(typeof mod.createPgAdminRepository, 'expected createPgAdminRepository to be exported').toBe(
+      'function'
+    );
   });
 });

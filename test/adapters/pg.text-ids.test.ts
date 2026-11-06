@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import pg from 'pg';
 import { createPgAdapter } from '@/adapters/backends/pg.js';
 import { copyAssignments } from '@/admin/admin.js';
-import { InvalidReferenceError } from '@/shared/errors.js';
+import { isInvalidReferenceError } from '@/shared/errors.js';
 import { testDatabaseUrl } from '../helpers/test-db.js';
 
 /**
@@ -72,8 +72,10 @@ describe('copyAssignments against text-typed userId/orgId columns', () => {
 
   it('throws InvalidReferenceError, not a raw driver error, when toUserId does not exist', async () => {
     const repository = createPgAdapter(pool);
-    await expect(
-      copyAssignments(repository, { fromUserId: userA, toUserId: 'user_does_not_exist' })
-    ).rejects.toThrow(InvalidReferenceError);
+    const err = await copyAssignments(repository, {
+      fromUserId: userA,
+      toUserId: 'user_does_not_exist',
+    }).catch((e: unknown) => e);
+    expect(isInvalidReferenceError(err)).toBe(true);
   });
 });

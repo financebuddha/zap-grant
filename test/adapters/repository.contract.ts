@@ -3,7 +3,11 @@ import { assignRole, copyAssignments, revokeRole, setGrants } from '@/admin/admi
 import { check } from '@/engine/check.js';
 import { explain } from '@/engine/explain.js';
 import type { AccessRepository } from '@/engine/repository.js';
-import { DuplicateAssignmentError, InvalidReferenceError } from '@/shared/errors.js';
+import {
+  isDuplicateAssignmentError,
+  isInvalidReferenceError,
+  type DuplicateAssignmentError,
+} from '@/shared/errors.js';
 
 /**
  * Opaque IDs for the blueprint scenario matrix (docs/RBAC Blueprint.md
@@ -311,8 +315,8 @@ export function runRepositoryContractTests(
         } catch (err) {
           caught = err;
         }
-        expect(caught).toBeInstanceOf(DuplicateAssignmentError);
-        expect((caught as InstanceType<typeof DuplicateAssignmentError>).assignment).toEqual({
+        expect(isDuplicateAssignmentError(caught)).toBe(true);
+        expect((caught as DuplicateAssignmentError).assignment).toEqual({
           userId: ids.userNew,
           roleId: ids.roleHead,
           orgId: ids.orgApple,
@@ -329,7 +333,7 @@ export function runRepositoryContractTests(
             orgId: ids.orgApple,
             departmentId: ids.deptMarketing,
           })
-        ).rejects.toThrow(InvalidReferenceError);
+        ).rejects.toSatisfy(isInvalidReferenceError);
       });
 
       it('setGrants: rejects a nonexistent roleId with InvalidReferenceError', async () => {
@@ -341,7 +345,7 @@ export function runRepositoryContractTests(
             moduleId: ids.moduleIdDigitalMarketing,
             actions: ['read'],
           })
-        ).rejects.toThrow(InvalidReferenceError);
+        ).rejects.toSatisfy(isInvalidReferenceError);
       });
 
       it('setGrants: rejects a nonexistent moduleId with InvalidReferenceError', async () => {
@@ -353,7 +357,7 @@ export function runRepositoryContractTests(
             moduleId: ids.moduleIdUnknown,
             actions: ['read'],
           })
-        ).rejects.toThrow(InvalidReferenceError);
+        ).rejects.toSatisfy(isInvalidReferenceError);
       });
 
       it('revokeRole: removes the assignment', async () => {

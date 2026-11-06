@@ -1,33 +1,63 @@
 /**
+ * This module exports only functions — no classes/constructors — per the
+ * library's "export only functions" convention. Each error is still a real
+ * `Error` instance (preserves `.stack`, works with `console.error`, passes
+ * `instanceof Error`), built by a `createXError(...)` factory and
+ * identified by a matching `isXError(err)` type guard instead of
+ * `instanceof SomeErrorClass`. Every guard checks `err.name`, which is set
+ * once by the factory and never reassigned — so forging a false positive
+ * requires deliberately constructing an object with a matching `name`, the
+ * same trust model `instanceof` has against a hand-rolled fake class.
+ */
+
+/**
  * Thrown when a required piece of configuration is missing or invalid, e.g.
  * constructing the Postgres adapter without a pool.
- *
- * Extends only the built-in `Error` — never a framework-specific error base
- * (not `GraphQLError`, not an Express error-handler shape). Translating this
- * into a transport-specific response is the consumer's or an adapter's job.
- *
- * @example
- * throw new ConfigError('pool');
  */
-export class ConfigError extends Error {
-  constructor(public readonly field: string) {
-    super(`Missing or invalid config: ${field}`);
-    this.name = 'ConfigError';
-  }
+export interface ConfigError extends Error {
+  name: 'ConfigError';
+  field: string;
 }
 
 /**
- * Thrown by {@link enforce} when access is denied or an endpoint is not
- * mapped. Extends only the built-in `Error`.
+ * Creates a {@link ConfigError}. Never a framework-specific error base (not
+ * `GraphQLError`, not an Express error-handler shape) — translating this
+ * into a transport-specific response is the consumer's or an adapter's job.
  *
  * @example
- * throw new ForbiddenError('Mutation.updateCampaign');
+ * throw createConfigError('pool');
  */
-export class ForbiddenError extends Error {
-  constructor(public readonly endpointKey?: string) {
-    super(endpointKey ? `Forbidden: ${endpointKey}` : 'Forbidden');
-    this.name = 'ForbiddenError';
-  }
+export function createConfigError(field: string): ConfigError {
+  const err = new Error(`Missing or invalid config: ${field}`) as ConfigError;
+  err.name = 'ConfigError';
+  err.field = field;
+  return err;
+}
+
+export function isConfigError(err: unknown): err is ConfigError {
+  return err instanceof Error && err.name === 'ConfigError';
+}
+
+/** Thrown by {@link enforce} when access is denied or an endpoint is not mapped. */
+export interface ForbiddenError extends Error {
+  name: 'ForbiddenError';
+  endpointKey?: string;
+}
+
+/**
+ * Creates a {@link ForbiddenError}.
+ * @example
+ * throw createForbiddenError('Mutation.updateCampaign');
+ */
+export function createForbiddenError(endpointKey?: string): ForbiddenError {
+  const err = new Error(endpointKey ? `Forbidden: ${endpointKey}` : 'Forbidden') as ForbiddenError;
+  err.name = 'ForbiddenError';
+  err.endpointKey = endpointKey;
+  return err;
+}
+
+export function isForbiddenError(err: unknown): err is ForbiddenError {
+  return err instanceof Error && err.name === 'ForbiddenError';
 }
 
 /** The (user, role, org, department) tuple that already existed, carried on {@link DuplicateAssignmentError}. */
@@ -39,98 +69,92 @@ export interface DuplicateAssignment {
 }
 
 /**
- * Thrown by an {@link AccessRepository}'s `assignRole` when the exact
+ * Thrown by an `AccessRepository`'s `assignRole` when the exact
  * (user, role, org, department) assignment already exists. Every shipped
  * adapter normalizes its backend's native uniqueness error to this, so
  * consuming code can catch one error type regardless of backend. Names the
  * specific assignment that collided — same discipline as {@link ConfigError}
  * naming its field — so a caller doesn't have to re-derive it from their own
  * call site to log or report it usefully.
- *
+ */
+export interface DuplicateAssignmentError extends Error {
+  name: 'DuplicateAssignmentError';
+  assignment: DuplicateAssignment;
+  cause?: unknown;
+}
+
+/**
+ * Creates a {@link DuplicateAssignmentError}.
  * @example
  * try {
  *   await assignRole(repository, { userId, roleId, orgId, departmentId });
  * } catch (err) {
- *   if (err instanceof DuplicateAssignmentError) {
+ *   if (isDuplicateAssignmentError(err)) {
  *     console.log(err.assignment.userId, err.assignment.roleId);
  *   }
  * }
  */
-export class DuplicateAssignmentError extends Error {
-  constructor(
-    public readonly assignment: DuplicateAssignment,
-    public readonly cause?: unknown
-  ) {
-    super(
-      `Assignment already exists for user ${assignment.userId}, role ${assignment.roleId}, ` +
-        `org ${assignment.orgId}, department ${assignment.departmentId ?? '(whole org)'}`
-    );
-    this.name = 'DuplicateAssignmentError';
-  }
+export function createDuplicateAssignmentError(
+  assignment: DuplicateAssignment,
+  cause?: unknown
+): DuplicateAssignmentError {
+  const err = new Error(
+    `Assignment already exists for user ${assignment.userId}, role ${assignment.roleId}, ` +
+      `org ${assignment.orgId}, department ${assignment.departmentId ?? '(whole org)'}`,
+    cause !== undefined ? { cause } : undefined
+  ) as DuplicateAssignmentError;
+  err.name = 'DuplicateAssignmentError';
+  err.assignment = assignment;
+  err.cause = cause;
+  return err;
 }
 
-/**
- * Thrown when a value that must be a primitive string (or, for nullable
- * fields, `null`) is anything else — most importantly an object. TypeScript
- * types like `CheckInput`'s `userId: string` are compile-time only; if a
- * consuming app forwards unvalidated input (e.g. a raw JSON request body)
- * straight into `check()`/`explain()`/the admin functions, an attacker who
- * sends an object instead of a string (e.g. `{ "userId": { "$ne": null } }`)
- * can turn a query-language-based backend's filter into an operator
- * injection, matching far more than intended — a real authorization bypass,
- * not a theoretical one. The Mongo adapter checks every value it would
- * otherwise place into a filter and throws this instead of ever handing an
- * attacker-controlled object to the driver.
- *
- * @example
- * // userId came straight from req.body with no validation:
- * await check(repository, { userId: req.body.userId, orgId, module, action });
- * // throws InvalidInputError('userId', { $ne: null }) instead of matching
- * // every assignment regardless of the real userId.
- */
-export class InvalidInputError extends Error {
-  constructor(
-    public readonly field: string,
-    public readonly received: unknown
-  ) {
-    super(
-      `Invalid input for "${field}": expected a string, got ${received === null ? 'null' : typeof received}`
-    );
-    this.name = 'InvalidInputError';
-  }
+export function isDuplicateAssignmentError(err: unknown): err is DuplicateAssignmentError {
+  return err instanceof Error && err.name === 'DuplicateAssignmentError';
 }
 
 /**
  * Thrown by `assignRole`/`setGrants` when a referenced id doesn't exist —
- * e.g. a `roleId` nobody ever created, or (Postgres only) an `orgId`/
- * `departmentId` with no matching row. Postgres enforces this via foreign
- * keys and this normalizes the raw constraint-violation driver error into
- * one typed error, same discipline as {@link DuplicateAssignmentError}
- * normalizing unique-violation errors. The Mongo and in-memory adapters
- * have no database-level foreign keys, so they run an explicit existence
- * check and throw this directly — but they can only check what they
- * actually track as an entity (roles, modules); they don't model orgs or
- * departments as separate collections at all, so an unknown `orgId`/
- * `departmentId` is accepted on those two adapters (same as any other
- * never-before-seen org/department id would be — this library doesn't
- * require pre-registering orgs/departments, only roles and modules).
- *
+ * e.g. a `roleId` nobody ever created, or an `orgId`/`departmentId` with no
+ * matching row. Postgres enforces this via foreign keys; this normalizes
+ * the raw constraint-violation driver error into one typed error, same
+ * discipline as {@link DuplicateAssignmentError} normalizing unique-violation
+ * errors.
+ */
+export interface InvalidReferenceError extends Error {
+  name: 'InvalidReferenceError';
+  field: string;
+  value: unknown;
+  cause?: unknown;
+}
+
+/**
+ * Creates an {@link InvalidReferenceError}.
  * @example
  * try {
  *   await assignRole(repository, { userId, roleId: 'role-does-not-exist', orgId, departmentId });
  * } catch (err) {
- *   if (err instanceof InvalidReferenceError) {
+ *   if (isInvalidReferenceError(err)) {
  *     console.log(err.field, err.value); // 'roleId', 'role-does-not-exist'
  *   }
  * }
  */
-export class InvalidReferenceError extends Error {
-  constructor(
-    public readonly field: string,
-    public readonly value: unknown,
-    public readonly cause?: unknown
-  ) {
-    super(`Invalid reference for "${field}": ${String(value)} does not exist`);
-    this.name = 'InvalidReferenceError';
-  }
+export function createInvalidReferenceError(
+  field: string,
+  value: unknown,
+  cause?: unknown
+): InvalidReferenceError {
+  const err = new Error(
+    `Invalid reference for "${field}": ${String(value)} does not exist`,
+    cause !== undefined ? { cause } : undefined
+  ) as InvalidReferenceError;
+  err.name = 'InvalidReferenceError';
+  err.field = field;
+  err.value = value;
+  err.cause = cause;
+  return err;
+}
+
+export function isInvalidReferenceError(err: unknown): err is InvalidReferenceError {
+  return err instanceof Error && err.name === 'InvalidReferenceError';
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ConfigError } from '@/shared/errors.js';
+import { isConfigError, type ConfigError } from '@/shared/errors.js';
 import { DEFAULT_SCHEMA_MAPPING, quoteIdent, resolveSchemaMapping } from '@/engine/schema-mapping.js';
 
 describe('resolveSchemaMapping', () => {
@@ -32,19 +32,21 @@ describe('resolveSchemaMapping', () => {
 
   it('rejects an identifier with special characters, naming the offending field', () => {
     expect(() => resolveSchemaMapping({ orgs: { table: 'companies; DROP TABLE orgs;--' } })).toThrow(
-      ConfigError
+      /Missing or invalid config/
     );
     try {
       resolveSchemaMapping({ orgs: { table: 'bad name' } });
       expect.unreachable();
     } catch (err) {
-      expect(err).toBeInstanceOf(ConfigError);
+      expect(isConfigError(err)).toBe(true);
       expect((err as ConfigError).field).toContain('orgs.table');
     }
   });
 
   it('rejects an identifier starting with a digit', () => {
-    expect(() => resolveSchemaMapping({ modules: { table: '1modules' } })).toThrow(ConfigError);
+    expect(() => resolveSchemaMapping({ modules: { table: '1modules' } })).toThrow(
+      /Missing or invalid config/
+    );
   });
 
   it('accepts identifiers with letters, digits, and underscores', () => {

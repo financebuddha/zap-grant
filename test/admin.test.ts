@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { assignRole, copyAssignments, revokeRole, setGrants } from '@/admin/admin.js';
 import { check } from '@/engine/check.js';
-import { DuplicateAssignmentError } from '@/shared/errors.js';
+import { isDuplicateAssignmentError } from '@/shared/errors.js';
 import {
   DEPT_MARKETING,
   DEPT_TECH,
@@ -43,14 +43,13 @@ describe('assignRole', () => {
       orgId: ORG_APPLE,
       departmentId: DEPT_MARKETING,
     });
-    await expect(
-      assignRole(adapter, {
-        userId: USER_Z,
-        roleId: ROLE_HEAD,
-        orgId: ORG_APPLE,
-        departmentId: DEPT_MARKETING,
-      })
-    ).rejects.toThrow(DuplicateAssignmentError);
+    const err = await assignRole(adapter, {
+      userId: USER_Z,
+      roleId: ROLE_HEAD,
+      orgId: ORG_APPLE,
+      departmentId: DEPT_MARKETING,
+    }).catch((e: unknown) => e);
+    expect(isDuplicateAssignmentError(err)).toBe(true);
   });
 });
 

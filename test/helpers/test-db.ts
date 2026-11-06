@@ -21,8 +21,9 @@ export async function freshTestPool(): Promise<pg.Pool> {
   await pool.query(
     'DROP TABLE IF EXISTS assignments, grants, roles, modules, departments, orgs, users CASCADE'
   );
-  // App-owned users table — the library only references users(id).
-  await pool.query('CREATE TABLE users (id uuid PRIMARY KEY)');
+  // App-owned users table — the library's AccessRepository only references
+  // users(id); email/name are nullable and only used by AdminRepository tests.
+  await pool.query('CREATE TABLE users (id uuid PRIMARY KEY, email text, name text)');
   for (const fileName of migrationFilesInOrder()) {
     const migrationSql = readFileSync(path.join(migrationsDir, fileName), 'utf8');
     await pool.query(migrationSql);

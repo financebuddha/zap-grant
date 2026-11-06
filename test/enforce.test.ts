@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { enforce } from '@/enforce/enforce.js';
 import type { AccessMap } from '@/enforce/types.js';
-import { ForbiddenError } from '@/shared/errors.js';
+import { isForbiddenError } from '@/shared/errors.js';
 import type { AccessRepository } from '@/engine/repository.js';
 import {
   FakeAdapter,
@@ -80,9 +80,10 @@ describe('enforce', () => {
   it('throws ForbiddenError for a mapped endpoint that denies', async () => {
     const adapter = new FakeAdapter(scenarioDataset());
     const enforceAccess = enforce(accessMap, publicFields, adapter);
-    await expect(
-      enforceAccess('Mutation.updateCampaign', { userId: USER_Z, orgId: ORG_APPLE })
-    ).rejects.toBeInstanceOf(ForbiddenError);
+    const err = await enforceAccess('Mutation.updateCampaign', { userId: USER_Z, orgId: ORG_APPLE }).catch(
+      (e: unknown) => e
+    );
+    expect(isForbiddenError(err)).toBe(true);
   });
 
   it('bypasses the check entirely for a public field, without querying the adapter', async () => {
@@ -98,17 +99,19 @@ describe('enforce', () => {
     const spy = new QuerySpyAdapter(scenarioDataset());
     const enforceAccess = enforce(accessMap, publicFields, spy);
 
-    await expect(
-      enforceAccess('Query.unlisted', { userId: USER_A, orgId: ORG_APPLE })
-    ).rejects.toBeInstanceOf(ForbiddenError);
+    const err = await enforceAccess('Query.unlisted', { userId: USER_A, orgId: ORG_APPLE }).catch(
+      (e: unknown) => e
+    );
+    expect(isForbiddenError(err)).toBe(true);
     expect(spy.calls).toBe(0);
   });
 
   it("denies when ctx.orgId does not match any of the user's assignments", async () => {
     const adapter = new FakeAdapter(scenarioDataset());
     const enforceAccess = enforce(accessMap, publicFields, adapter);
-    await expect(
-      enforceAccess('Query.marketingReports', { userId: USER_A, orgId: ORG_BANANA })
-    ).rejects.toBeInstanceOf(ForbiddenError);
+    const err = await enforceAccess('Query.marketingReports', { userId: USER_A, orgId: ORG_BANANA }).catch(
+      (e: unknown) => e
+    );
+    expect(isForbiddenError(err)).toBe(true);
   });
 });

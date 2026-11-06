@@ -1,7 +1,7 @@
 import { check } from '@/engine/check.js';
 import type { AccessRepository } from '@/engine/repository.js';
 import type { Scope } from '@/engine/types.js';
-import { ForbiddenError } from '@/shared/errors.js';
+import { createForbiddenError } from '@/shared/errors.js';
 import { noopLogger } from '@/shared/types.js';
 import type { AccessMap, EnforceContext, EnforceOptions } from '@/enforce/types.js';
 
@@ -41,14 +41,14 @@ export function enforce(
     const mapped = map.get(endpointKey);
     if (!mapped) {
       logger.warn('enforce: endpoint not in accessMap or publicFields, denying', { endpointKey });
-      throw new ForbiddenError(endpointKey);
+      throw createForbiddenError(endpointKey);
     }
 
     const [module, action] = mapped;
     const result = await check(repository, { userId: ctx.userId, orgId: ctx.orgId, module, action });
     if (!result.allowed) {
       logger.debug('enforce: denied', { endpointKey, module, action });
-      throw new ForbiddenError(endpointKey);
+      throw createForbiddenError(endpointKey);
     }
 
     logger.debug('enforce: allowed', { endpointKey, module, action });

@@ -22,9 +22,6 @@
   "main": "./dist/cjs/index.cjs",
   "module": "./dist/esm/index.js",
   "types": "./dist/types/index.d.ts",
-  "bin": {
-    "zap-grant": "./dist/cli/index.cjs"
-  },
   "exports": {
     ".": {
       "types": "./dist/types/index.d.ts",
@@ -35,26 +32,6 @@
       "types": "./dist/types/adapters/backends/pg.d.ts",
       "import": "./dist/esm/adapters/backends/pg.js",
       "require": "./dist/cjs/adapters/backends/pg.cjs"
-    },
-    "./adapters/backends/mongo": {
-      "types": "./dist/types/adapters/backends/mongo.d.ts",
-      "import": "./dist/esm/adapters/backends/mongo.js",
-      "require": "./dist/cjs/adapters/backends/mongo.cjs"
-    },
-    "./adapters/backends/memory": {
-      "types": "./dist/types/adapters/backends/memory.d.ts",
-      "import": "./dist/esm/adapters/backends/memory.js",
-      "require": "./dist/cjs/adapters/backends/memory.cjs"
-    },
-    "./adapters/frameworks/apollo": {
-      "types": "./dist/types/adapters/frameworks/apollo.d.ts",
-      "import": "./dist/esm/adapters/frameworks/apollo.js",
-      "require": "./dist/cjs/adapters/frameworks/apollo.cjs"
-    },
-    "./adapters/frameworks/express": {
-      "types": "./dist/types/adapters/frameworks/express.d.ts",
-      "import": "./dist/esm/adapters/frameworks/express.js",
-      "require": "./dist/cjs/adapters/frameworks/express.cjs"
     },
     "./testing": {
       "types": "./dist/types/testing/index.d.ts",
@@ -70,7 +47,7 @@
     "CHANGELOG.md"
   ],
   "scripts": {
-    "build": "tsup",
+    "build": "tsx scripts/build.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -89,28 +66,14 @@
     "setup:hooks": "node scripts/install-git-hooks.mjs"
   },
   "peerDependencies": {
-    "@apollo/server": ">=4",
-    "graphql": ">=16",
-    "mongodb": ">=5",
     "pg": ">=8"
   },
   "peerDependenciesMeta": {
     "pg": {
       "optional": true
-    },
-    "mongodb": {
-      "optional": true
-    },
-    "graphql": {
-      "optional": true
-    },
-    "@apollo/server": {
-      "optional": true
     }
   },
   "devDependencies": {
-    "@apollo/server": "^4.11.0",
-    "@clack/prompts": "^1.8.1",
     "@eslint/js": "^10.0.1",
     "@types/node": "^22.0.0",
     "@types/pg": "^8.11.0",
@@ -120,9 +83,6 @@
     "eslint": "^10.13.0",
     "eslint-config-prettier": "^10.1.8",
     "globals": "^17.13.0",
-    "graphql": "^16.9.0",
-    "mongodb": "^7.7.0",
-    "mongodb-memory-server": "^11.3.0",
     "pg": "^8.13.0",
     "prettier": "^3.9.10",
     "tsup": "^8.3.0",
@@ -132,8 +92,5 @@
     "typescript-eslint": "^8.72.1",
     "vite": "^5.4.21",
     "vitest": "^2.1.0"
-  },
-  "allowScripts": {
-    "mongodb-memory-server@11.3.0": true
   }
 }
