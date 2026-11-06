@@ -12,7 +12,7 @@ This is a small library that answers one question for any backend app: may this 
 - **Token carries only `user_id`.** The org comes from the request, and the database decides everything else
 - **Default deny.** No matching row means no access
 - **Reusable.** Apps own their module names and actions; the library only needs the seven tables and a database connection
-- **The check stays out of the resolvers.** One Apollo middleware, driven by a plain access map, checks every root field; resolvers contain no access code
+- **The check stays out of the resolvers.** One framework-agnostic `enforce` function, driven by a plain access map, checks every endpoint; resolvers/handlers contain no access code
 - **Row filtering is mandatory and explicit.** Each protected table declares how it is scoped, and queries go through functions that require the scope, so a query cannot be written without it
 
 ## 2. Data model
@@ -90,23 +90,42 @@ WHERE a.user_id = $user
 
 ## 4. Library layout
 
-One package in the monorepo, with every SQL string in a single file so the rules can be read in one place.
+Published as `zap-grant`, a standalone npm package (not a monorepo package) with every
+SQL string confined to the Postgres adapter so the rules can be read in one place. Core
+logic talks to an `AccessRepository`/`AdminRepository` interface, not SQL directly — a
+backend adapter implements that interface; `pg` is currently the only shipped one.
 
 ```
-packages/access-control/          (the library)
-  migrations/001_init.sql
+zap-grant/                               (the library)
+  migrations/0000_init.sql
   src/
-    index.ts
-    types.ts
-    queries.ts
-    check.ts
-    explain.ts
-    middleware.ts
-    scope.ts
-    admin.ts
+    index.ts                             public exports only
+    engine/
+      types.ts                           Scope, TableScopeDeclaration, action names
+      repository.ts                      the AccessRepository interface
+      admin-repository.ts                the AdminRepository interface
+      check.ts
+      explain.ts
+      scope.ts                           scopeWhere
+      schema-mapping.ts                  table/column name overrides for pre-existing schemas
+    admin/
+      admin.ts                           assignRole, revokeRole, copyAssignments, setGrants, syncUsers
+      types.ts
+    enforce/
+      enforce.ts                         the framework-agnostic check-every-endpoint function
+      types.ts
+    adapters/backends/
+      pg.ts                              createPgAdapter — implements AccessRepository over `pg`
+      pg-admin.ts                        createPgAdminRepository — implements AdminRepository over `pg`
+      pg-schema.ts                       dev-time-only Drizzle schema, generates migrations/*.sql
+    shared/
+      errors.ts                          createXError(...) factories + isXError(...) guards
+      types.ts
+    testing/
+      index.ts                           assertAllEndpointsMapped, assertAllTablesScoped
   test/
 
-apps/<app>/                        (each app)
+<consuming app>/
   access-map.ts
   scoped-tables.ts
   *.repo.ts
@@ -114,23 +133,25 @@ apps/<app>/                        (each app)
 
 | File | What it does |
 | --- | --- |
-| `migrations/001_init.sql` | Creates the seven tables |
+| `migrations/0000_init.sql` | Creates the core tables (`orgs`, `departments`, `modules`, `roles`, `grants`, `assignments`, `users`) |
 | `src/index.ts` | Public exports only |
-| `src/types.ts` | Types such as `Scope`, `TableScope` and the action names |
-| `src/queries.ts` | The SQL for the access check, nowhere else |
-| `src/check.ts` | Runs the access query and returns a `Scope`, or nothing when denied |
-| `src/explain.ts` | Same inputs as `check`, but reports which rule failed: no assignment in the org, no grant for the role and department, or action not granted |
-| `src/middleware.ts` | Apollo middleware: reads the access map, runs `check` for each root field, throws Forbidden on a deny, and hands the scope to the resolver in a per-field copy of the context |
-| `src/scope.ts` | `scopeWhere`: builds the row filter from a table's declaration and the user's scope |
-| `src/admin.ts` | Plain functions to assign, revoke and copy assignments and to set a role's grants |
-| `test/` | One test per scenario in section 6, plus the two schema-wide tests below |
-| `access-map.ts` (app) | Maps each root field to a module and an action; a field not listed is denied |
+| `src/engine/repository.ts` | `AccessRepository` — the interface `check`/`explain`/the admin functions talk to, not SQL directly |
+| `src/engine/admin-repository.ts` | `AdminRepository` — list/create/upsert access to the reference data (roles, departments, modules, users, orgs) `AccessRepository` doesn't own |
+| `src/engine/check.ts` | Runs the access query (via the repository) and returns a `Scope`, or a deny |
+| `src/engine/explain.ts` | Same inputs as `check`, but reports which rule failed: no assignment in the org, no grant for the role and department, or action not granted |
+| `src/engine/scope.ts` | `scopeWhere`: builds the row filter from a table's declaration and the user's scope |
+| `src/engine/schema-mapping.ts` | Lets an app point the adapter at pre-existing table/column names instead of renaming anything |
+| `src/enforce/enforce.ts` | Framework-agnostic: reads the access map, runs `check` for an endpoint key, throws `ForbiddenError` on a deny, returns the `Scope` on allow |
+| `src/admin/admin.ts` | Plain functions to assign, revoke and copy assignments, set a role's grants, and sync users from an external identity provider |
+| `src/adapters/backends/pg.ts` / `pg-admin.ts` | The only files that import `pg`; the SQL for the access check and the admin CRUD, nowhere else |
+| `test/` | One test per scenario in section 6, a shared `AccessRepository`/`AdminRepository` contract suite, plus the two schema-wide tests below |
+| `access-map.ts` (app) | Maps each endpoint key to a module and an action; a field not listed is denied |
 | `scoped-tables.ts` (app) | Declares how each protected table is scoped |
 | `*.repo.ts` (app) | The only place SQL touches protected tables; every function takes a scope |
 
-The two schema-wide tests: every root field is either in the access map or in an explicit public list, and every protected table has an entry in `scoped-tables.ts`.
+The two schema-wide tests: every endpoint is either in the access map or in an explicit public list, and every protected table has an entry in `scoped-tables.ts`.
 
-The library does not open its own database connection. The app passes in its pool or query function, so there is no global state and tests can use a throwaway database.
+The library does not open its own database connection. The app passes in its pool, so there is no global state and tests can use a throwaway database.
 
 ## 5. Using it in an app
 
@@ -148,11 +169,13 @@ export const accessMap = {
 };
 export const publicFields = ['Query.health'];
 
-// server setup, once
-const schema = applyMiddleware(baseSchema, accessMiddleware(accessMap, publicFields));
+// server setup, once — enforce is plain and framework-agnostic; call it from
+// any transport's "before the handler runs" hook
+const enforceAccess = enforce(accessMap, publicFields, repository);
+const scope = await enforceAccess('Query.marketingReports', { userId, orgId });
 ```
 
-For each root field, the middleware looks up its module and action, runs the check for the user and org, and throws Forbidden on a deny before the resolver runs. On an allow it passes a copy of the context with `scope` attached, shaped as `{ orgId, wholeOrg, departmentIds }`. A field that is in neither the map nor the public list is denied.
+For each endpoint key, `enforce` looks up its module and action, runs the check for the user and org, and throws `ForbiddenError` on a deny before the handler runs. On an allow it returns the `Scope`, shaped as `{ orgId, wholeOrg, departmentIds }`. An endpoint that is in neither the map nor the public list is denied.
 
 **3. Register modules.** Each module is one row in `modules` with a stable key such as `marketing_report`. Admin roles get new modules automatically; other roles get access only when a grant row is added.
 
