@@ -84,6 +84,15 @@ breaks a shipped consumer — the package has never been published.
   allow). Masking is value-level (`NULL`), not column omission — see
   `specs/column-level-security/requirements.md`'s "Out of scope" for why.
   See `specs/column-level-security/`.
+- `assertColumnsWritable(db, { tableName, columns })` — checks the existing
+  `canWrite` column-policy flag for exactly the columns an app is about to
+  write, then throws `ForbiddenError` naming any denied column; the app's
+  own `INSERT`/`UPDATE` against the base table is otherwise completely
+  unmodified. Deliberately not a write-interception layer — an earlier
+  `INSTEAD OF` trigger design that routed writes through `<table>_secured`
+  was implemented, found to silently null out unrelated columns on
+  `UPDATE` and break `RETURNING`, and discarded; see
+  `specs/column-level-crud/requirements.md`'s "Status" section.
 - `createPgAdminRepository(pool, schemaMapping?)` — the admin-backoffice half
   `AccessRepository` deliberately doesn't own: list/create roles,
   departments, modules; list/upsert users, orgs; joined assignment/grant

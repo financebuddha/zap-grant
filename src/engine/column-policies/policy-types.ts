@@ -1,16 +1,20 @@
-/** A single stored column-level masking permission (Req 2). */
+/** A single stored column-level permission (read masking and/or write, per D2/D3). */
 export interface ColumnPolicy {
   id: string;
   /** Protected table name (validated identifier). */
   tableName: string;
   /** Protected column name (validated identifier). */
   columnName: string;
-  /** Role id granted visibility into this column. */
+  /** Role id granted permissions on this column. */
   roleId: string;
   /** Optional org scope; null means any org. */
   orgId: string | null;
   /** Optional department scope; null means any department. */
   departmentId: string | null;
+  /** Whether this policy grants read visibility for the column. */
+  canRead: boolean;
+  /** Whether this policy grants write (INSERT/UPDATE set) permission for the column. */
+  canWrite: boolean;
 }
 
 export interface CreateColumnPolicyInput {
@@ -19,6 +23,10 @@ export interface CreateColumnPolicyInput {
   roleId: string;
   orgId?: string | null;
   departmentId?: string | null;
+  /** Defaults to true (backward-compatible read grant). */
+  canRead?: boolean;
+  /** Defaults to false (fail closed for writes). */
+  canWrite?: boolean;
 }
 
 export interface UpdateColumnPolicyInput {
@@ -26,6 +34,8 @@ export interface UpdateColumnPolicyInput {
   roleId?: string;
   orgId?: string | null;
   departmentId?: string | null;
+  canRead?: boolean;
+  canWrite?: boolean;
 }
 
 export interface ListColumnPoliciesFilter {

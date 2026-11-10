@@ -352,6 +352,32 @@ the app threat model). See `specs/column-level-security/requirements.md`,
 `specs/column-level-security/design.md`, and `specs/column-level-security/progress.md`
 for details and evolving semantics.
 
+**Write permission check** (`specs/column-level-crud/`): `canWrite` on a
+column policy is checked, not enforced by a generated write surface — call
+`assertColumnsWritable` immediately before your own ordinary `INSERT`/
+`UPDATE`, passing exactly the columns that statement sets. There is no
+second write path to bypass, and no new behavior around defaults,
+`RETURNING`, or `ON CONFLICT` — Postgres handles your unmodified statement
+exactly as it always has.
+
+```ts
+import { assertColumnsWritable } from 'zap-grant';
+
+await withCallerIdentity({ userId, orgId }, async () => {
+  await assertColumnsWritable(pool, { tableName: 'processing_emails', columns: ['lender_code'] });
+  // throws ForbiddenError naming the denied column(s) if not writable; otherwise:
+  await pool.query('UPDATE processing_emails SET lender_code = $1 WHERE id = $2', [value, id]);
+
+  // optional: read the row back through the masked view for a masked result
+  const { rows } = await pool.query('SELECT * FROM processing_emails_secured WHERE id = $1', [id]);
+});
+```
+
+(An earlier `INSTEAD OF` trigger design that wrote through `<table>_secured`
+directly was implemented, found to have confirmed data-loss and `RETURNING`
+bugs, and discarded — see `specs/column-level-crud/requirements.md`'s
+"Status" section.)
+
 ## Config reference
 
 | Concept | Shape |

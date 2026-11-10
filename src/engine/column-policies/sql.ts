@@ -82,20 +82,26 @@ export function generateColumnPolicyBaseSql(opts: ColumnPolicyBaseSqlOptions = {
   const a = core.assignments;
   const qualifiedAssignments = `${q(a.schema)}.${q(a.table)}`;
 
-  const sql = `-- zap-grant column-level masking: shared/base objects (review and apply manually)
+  const sql = `-- zap-grant column-level masking/write policies: shared/base objects (review and apply manually)
 CREATE TABLE IF NOT EXISTS ${qualifiedTable} (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   table_name text NOT NULL,
   column_name text NOT NULL,
   role_id uuid NOT NULL,
   org_id uuid NULL,
-  department_id uuid NULL
+  department_id uuid NULL,
+  can_read boolean NOT NULL DEFAULT true,
+  can_write boolean NOT NULL DEFAULT false
 );
+
+-- Backward-compatible evolution for deployments created before read/write split (D2).
+ALTER TABLE ${qualifiedTable} ADD COLUMN IF NOT EXISTS can_read boolean NOT NULL DEFAULT true;
+ALTER TABLE ${qualifiedTable} ADD COLUMN IF NOT EXISTS can_write boolean NOT NULL DEFAULT false;
 
 CREATE INDEX IF NOT EXISTS ${q(`${policyTable}_table_column_role_idx`)}
   ON ${qualifiedTable} (table_name, column_name, role_id);
 
--- Returns true if the given column of target_table is visible to the
+-- Returns true if the given column of target_table is visible (read) to the
 -- current session identity, based on stored column-policy rows. Fails closed.
 -- Security/privileges: runs as INVOKER by default; callers evaluating the secured view
 -- must be able to read the policy table and core assignment/role data referenced here.
@@ -125,6 +131,48 @@ AS $fn$
     JOIN ctx_uuid c ON c.user_id IS NOT NULL AND c.org_id IS NOT NULL
     WHERE p.table_name = target_table
       AND p.column_name = target_column
+      AND p.can_read
+      AND (p.org_id IS NULL OR p.org_id = c.org_id)
+      AND EXISTS (
+        SELECT 1
+        FROM ${qualifiedAssignments} a
+        WHERE a.${q(a.userId)} = c.user_id
+          AND a.${q(a.orgId)} = c.org_id
+          AND a.${q(a.roleId)} = p.role_id
+          AND (p.department_id IS NULL OR a.${q(a.departmentId)} = p.department_id)
+      )
+  );
+$fn$;
+
+-- Returns true if the given column of target_table is writable (INSERT/UPDATE set, D3)
+-- for the current session identity, based on stored column-policy rows. Fails closed.
+-- Security/privileges: runs as INVOKER by default; callers evaluating write paths must be
+-- able to read the policy table and core assignment/role data referenced here.
+CREATE OR REPLACE FUNCTION ${q(schema)}.${q('zg_column_writable')}(
+  target_table text,
+  target_column text
+) RETURNS boolean
+LANGUAGE sql
+STABLE
+AS $fn$
+  WITH ctx AS (
+    SELECT
+      NULLIF(current_setting(${l(session.userIdGuc)}, true), '') AS user_id_text,
+      NULLIF(current_setting(${l(session.orgIdGuc)}, true), '') AS org_id_text
+  ),
+  ctx_uuid AS (
+    SELECT
+      CASE WHEN user_id_text ~* '^[0-9a-f-]{36}$' THEN user_id_text::uuid END AS user_id,
+      CASE WHEN org_id_text ~* '^[0-9a-f-]{36}$' THEN org_id_text::uuid END AS org_id
+    FROM ctx
+  )
+  SELECT EXISTS (
+    SELECT 1
+    FROM ${qualifiedTable} p
+    JOIN ctx_uuid c ON c.user_id IS NOT NULL AND c.org_id IS NOT NULL
+    WHERE p.table_name = target_table
+      AND p.column_name = target_column
+      AND p.can_write
       AND (p.org_id IS NULL OR p.org_id = c.org_id)
       AND EXISTS (
         SELECT 1

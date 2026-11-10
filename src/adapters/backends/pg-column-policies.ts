@@ -35,6 +35,8 @@ interface ColumnPolicyRow {
   role_id: string;
   org_id: string | null;
   department_id: string | null;
+  can_read: boolean;
+  can_write: boolean;
 }
 
 function toPolicy(row: ColumnPolicyRow): ColumnPolicy {
@@ -45,6 +47,8 @@ function toPolicy(row: ColumnPolicyRow): ColumnPolicy {
     roleId: row.role_id,
     orgId: row.org_id,
     departmentId: row.department_id,
+    canRead: row.can_read,
+    canWrite: row.can_write,
   };
 }
 
@@ -69,12 +73,14 @@ export function createPgColumnPolicyRepository(
       const roleId = assertUuidLike(input.roleId, 'columnPolicy.roleId');
       const orgId = input.orgId ?? null;
       const departmentId = input.departmentId ?? null;
+      const canRead = input.canRead ?? true;
+      const canWrite = input.canWrite ?? false;
       const id = randomUUID();
       const { rows } = await db.query<ColumnPolicyRow>(
-        `INSERT INTO ${table} (id, table_name, column_name, role_id, org_id, department_id)
-         VALUES ($1, $2, $3, $4, $5, $6)
-         RETURNING id, table_name, column_name, role_id, org_id, department_id`,
-        [id, tableName, columnName, roleId, orgId, departmentId]
+        `INSERT INTO ${table} (id, table_name, column_name, role_id, org_id, department_id, can_read, can_write)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         RETURNING id, table_name, column_name, role_id, org_id, department_id, can_read, can_write`,
+        [id, tableName, columnName, roleId, orgId, departmentId, canRead, canWrite]
       );
       const row = rows[0];
       if (!row) throw createConfigError('columnPolicy.create returned no row');
@@ -89,12 +95,14 @@ export function createPgColumnPolicyRepository(
         input.roleId !== undefined ? assertUuidLike(input.roleId, 'columnPolicy.roleId') : existing.roleId;
       const orgId = input.orgId !== undefined ? input.orgId : existing.orgId;
       const departmentId = input.departmentId !== undefined ? input.departmentId : existing.departmentId;
+      const canRead = input.canRead ?? existing.canRead;
+      const canWrite = input.canWrite ?? existing.canWrite;
       const { rows } = await db.query<ColumnPolicyRow>(
         `UPDATE ${table}
-         SET role_id = $2, org_id = $3, department_id = $4
+         SET role_id = $2, org_id = $3, department_id = $4, can_read = $5, can_write = $6
          WHERE id = $1
-         RETURNING id, table_name, column_name, role_id, org_id, department_id`,
-        [id, roleId, orgId ?? null, departmentId ?? null]
+         RETURNING id, table_name, column_name, role_id, org_id, department_id, can_read, can_write`,
+        [id, roleId, orgId ?? null, departmentId ?? null, canRead, canWrite]
       );
       return rows[0] ? toPolicy(rows[0]) : null;
     },
@@ -108,7 +116,7 @@ export function createPgColumnPolicyRepository(
     async getPolicy(id: string): Promise<ColumnPolicy | null> {
       const pid = assertUuidLike(id, 'columnPolicy.id');
       const { rows } = await db.query<ColumnPolicyRow>(
-        `SELECT id, table_name, column_name, role_id, org_id, department_id FROM ${table} WHERE id = $1`,
+        `SELECT id, table_name, column_name, role_id, org_id, department_id, can_read, can_write FROM ${table} WHERE id = $1`,
         [pid]
       );
       return rows[0] ? toPolicy(rows[0]) : null;
@@ -147,7 +155,7 @@ export function createPgColumnPolicyRepository(
       }
       const where = conds.length > 0 ? `WHERE ${conds.join(' AND ')}` : '';
       const { rows } = await db.query<ColumnPolicyRow>(
-        `SELECT id, table_name, column_name, role_id, org_id, department_id FROM ${table} ${where} ORDER BY table_name, column_name`,
+        `SELECT id, table_name, column_name, role_id, org_id, department_id, can_read, can_write FROM ${table} ${where} ORDER BY table_name, column_name`,
         params
       );
       return rows.map(toPolicy);

@@ -48,6 +48,8 @@ describe('pg column policy repository (data-only CRUD)', () => {
     expect(created.roleId).toBe(ROLE_A);
     expect(created.orgId).toBe(ORG_1);
     expect(created.departmentId).toBeNull();
+    expect(created.canRead).toBe(true);
+    expect(created.canWrite).toBe(false);
 
     const fetched = await getColumnPolicy(repo, created.id);
     expect(fetched).toEqual(created);
@@ -55,10 +57,16 @@ describe('pg column policy repository (data-only CRUD)', () => {
     const listed = await listColumnPolicies(repo, { tableName: 'processing_emails' });
     expect(listed.map((p) => p.id)).toContain(created.id);
 
-    const updated = await updateColumnPolicy(repo, { id: created.id, departmentId: DEPT_1 });
+    const updated = await updateColumnPolicy(repo, {
+      id: created.id,
+      departmentId: DEPT_1,
+      canWrite: true,
+    });
     expect(updated).not.toBeNull();
     expect(updated?.departmentId).toBe(DEPT_1);
     expect(updated?.roleId).toBe(ROLE_A); // unchanged
+    expect(updated?.canRead).toBe(true);
+    expect(updated?.canWrite).toBe(true);
 
     const deleted = await deleteColumnPolicy(repo, created.id);
     expect(deleted).toBe(true);
@@ -77,6 +85,38 @@ describe('pg column policy repository (data-only CRUD)', () => {
 
     await deleteColumnPolicy(repo, p1.id);
     await deleteColumnPolicy(repo, p2.id);
+  });
+
+  it('supports explicit read/write permissions (D2/D3) with safe defaults', async () => {
+    const repo = createPgColumnPolicyRepository(pool);
+    const readOnly = await createColumnPolicy(repo, {
+      tableName: 't_perm',
+      columnName: 'c_read',
+      roleId: ROLE_A,
+    });
+    expect(readOnly.canRead).toBe(true);
+    expect(readOnly.canWrite).toBe(false);
+
+    const writeGranted = await createColumnPolicy(repo, {
+      tableName: 't_perm',
+      columnName: 'c_write',
+      roleId: ROLE_A,
+      canRead: true,
+      canWrite: true,
+    });
+    expect(writeGranted.canRead).toBe(true);
+    expect(writeGranted.canWrite).toBe(true);
+
+    const writeOnly = await updateColumnPolicy(repo, {
+      id: readOnly.id,
+      canRead: false,
+      canWrite: true,
+    });
+    expect(writeOnly?.canRead).toBe(false);
+    expect(writeOnly?.canWrite).toBe(true);
+
+    await deleteColumnPolicy(repo, readOnly.id);
+    await deleteColumnPolicy(repo, writeGranted.id);
   });
 
   it('validates identifiers at write time (Req 2.3)', async () => {

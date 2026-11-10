@@ -58,7 +58,7 @@ export type {
 } from '@/engine/row-policies/policy-types.js';
 export type { RowPolicyIdentity } from '@/engine/row-policies/session.js';
 
-// Column-level masking (Postgres shared view), experimental / in-progress API
+// Column-level masking (Postgres secured view), experimental / in-progress API
 export { generateColumnPolicyBaseSql, generateColumnMaskViewSql } from '@/engine/column-policies/sql.js';
 export {
   createColumnPolicy,
@@ -67,7 +67,9 @@ export {
   listColumnPolicies,
   updateColumnPolicy,
 } from '@/engine/column-policies/admin.js';
+export { assertColumnsWritable } from '@/engine/column-policies/write-guard.js';
 export type { ColumnMaskViewSqlOptions, ColumnPolicyBaseSqlOptions } from '@/engine/column-policies/sql.js';
+export type { AssertColumnsWritableOptions } from '@/engine/column-policies/write-guard.js';
 export type {
   ColumnPolicy,
   ColumnPolicyRepository,

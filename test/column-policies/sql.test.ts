@@ -3,13 +3,20 @@ import { generateColumnMaskViewSql, generateColumnPolicyBaseSql } from '@/engine
 import { isConfigError } from '@/shared/errors.js';
 
 describe('generateColumnPolicyBaseSql', () => {
-  it('generates base table and evaluation function with defaults', () => {
+  it('generates base table and evaluation functions with defaults', () => {
     const { sql } = generateColumnPolicyBaseSql();
     expect(sql).toContain('CREATE TABLE IF NOT EXISTS "public"."zg_column_policies"');
     expect(sql).toContain('table_name text NOT NULL');
     expect(sql).toContain('column_name text NOT NULL');
     expect(sql).toContain('role_id uuid NOT NULL');
+    expect(sql).toContain('can_read boolean NOT NULL DEFAULT true');
+    expect(sql).toContain('can_write boolean NOT NULL DEFAULT false');
+    expect(sql).toContain('ADD COLUMN IF NOT EXISTS can_read boolean NOT NULL DEFAULT true');
+    expect(sql).toContain('ADD COLUMN IF NOT EXISTS can_write boolean NOT NULL DEFAULT false');
     expect(sql).toContain('CREATE OR REPLACE FUNCTION "public"."zg_column_visible"');
+    expect(sql).toContain('p.can_read');
+    expect(sql).toContain('CREATE OR REPLACE FUNCTION "public"."zg_column_writable"');
+    expect(sql).toContain('p.can_write');
     expect(sql).toContain("current_setting('zapgrant.user_id', true)");
     expect(sql).toContain("current_setting('zapgrant.org_id', true)");
     expect(sql).toContain('FROM "public"."assignments" a');
