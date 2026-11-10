@@ -1,7 +1,10 @@
 # Row-Level Policies (RLS) — Integration & Use Cases
 
 **Status:** Draft / in progress (implementation tracked in `progress.md`).  
-**Spec:** `specs/row-level-policies/requirements.md`
+**Spec:** `specs/row-level-policies/requirements.md`  
+**See also:** `docs/Row & Column Security Integration.md` for a
+worked-example guide covering this feature together with column-level
+masking and the column write-permission check.
 
 This document describes how the Postgres RLS row-level policy feature is intended to be integrated and used. It will evolve alongside implementation.
 
@@ -77,6 +80,15 @@ This document describes how the Postgres RLS row-level policy feature is intende
      `generateRowPolicyBaseSql({ session })`, pass the same `session` config
      to runtime identity helpers/wrappers so evaluation reads the correct
      settings.
+   - **Custom `schemaMapping` (different `assignments`/`roles`
+     table/column names):** `generateRowPolicyBaseSql`'s `core` option is a
+     separate config shape from `SchemaMapping` — nothing keeps them in
+     sync automatically. Use `toRowPolicyCoreMapping(schemaMapping)` to
+     derive `core` from the same `schemaMapping` already passed to
+     `createPgAdapter`, rather than re-typing the mapping. See
+     `specs/rbac/integration.md`'s "How this relates to row-level
+     policies..." section for the full explanation of why this isn't
+     automatic.
 
 4. **Manage policies as data (admin operations)** — **implemented & exported (initial slice)**
    - Create/update/delete/list/get policy rows via plain functions (no DDL) against a `RowPolicyRepository`.

@@ -149,6 +149,15 @@ $fn$;
  *
  * The returned SQL is intended for developer review and manual application; it is
  * never executed by the library.
+ *
+ * @remarks
+ * **Rollout safety:** this is a default-deny system. The moment the generated
+ * `FORCE ROW LEVEL SECURITY` SQL is applied to a table that already has live
+ * traffic, every caller with no matching {@link createRowPolicy} row becomes
+ * unable to see any row in that table — instantly, for everyone, until policies
+ * are seeded. Seed row policies matching your current intended access
+ * *before* applying this SQL in production; this library does not (and
+ * structurally cannot) prevent the ordering mistake for you.
  */
 export function generateRowPolicyTableSql(opts: RowPolicyTableSqlOptions): RowPolicySqlResult {
   const rawOpts = opts as RowPolicyTableSqlOptions | undefined;

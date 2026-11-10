@@ -7,7 +7,8 @@ export interface AssertColumnsWritableOptions {
   policySchema?: string;
 }
 
-interface WritableQueryExecutor {
+/** Narrowest query shape `assertColumnsWritable` needs — a `pg.Pool`/`pg.PoolClient` both satisfy it. */
+export interface WritableQueryExecutor {
   query(text: string, values?: unknown[]): Promise<{ rows: { col: string; ok: boolean }[] }>;
 }
 

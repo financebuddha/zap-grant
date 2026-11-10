@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest';
+import { resolveSchemaMapping } from '@/engine/schema-mapping.js';
+import { toRowPolicyCoreMapping } from '@/engine/row-policies/schema-mapping-bridge.js';
+import { generateRowPolicyBaseSql } from '@/engine/row-policies/sql.js';
+import { generateColumnPolicyBaseSql } from '@/engine/column-policies/sql.js';
+
+describe('toRowPolicyCoreMapping', () => {
+  it('derives assignments/roles mapping from the default schemaMapping', () => {
+    const schemaMapping = resolveSchemaMapping();
+    const core = toRowPolicyCoreMapping(schemaMapping);
+    expect(core.assignments).toEqual({
+      schema: undefined,
+      table: 'assignments',
+      userId: 'user_id',
+      roleId: 'role_id',
+      orgId: 'org_id',
+      departmentId: 'department_id',
+    });
+    expect(core.roles).toEqual({ schema: undefined, table: 'roles', id: 'id' });
+  });
+
+  it('derives from a custom schemaMapping — configured once, not twice', () => {
+    const schemaMapping = resolveSchemaMapping({
+      assignments: { table: 'role_assignments', userId: 'uid', orgId: 'oid', departmentId: 'did' },
+      roles: { table: 'custom_roles' },
+    });
+    const core = toRowPolicyCoreMapping(schemaMapping);
+    expect(core.assignments.table).toBe('role_assignments');
+    expect(core.assignments.userId).toBe('uid');
+    expect(core.assignments.orgId).toBe('oid');
+    expect(core.assignments.departmentId).toBe('did');
+    expect(core.roles.table).toBe('custom_roles');
+
+    // Round-trips straight into the base SQL generators, no further config needed.
+    const { sql: rowSql } = generateRowPolicyBaseSql({ core });
+    expect(rowSql).toContain('FROM "public"."role_assignments" a');
+    expect(rowSql).toContain('a."uid"');
+
+    const { sql: colSql } = generateColumnPolicyBaseSql({ core });
+    expect(colSql).toContain('FROM "public"."role_assignments" a');
+    expect(colSql).toContain('a."uid"');
+  });
+
+  it('applies an explicit schema to both assignments and roles', () => {
+    const schemaMapping = resolveSchemaMapping();
+    const core = toRowPolicyCoreMapping(schemaMapping, { schema: 'authz' });
+    expect(core.assignments.schema).toBe('authz');
+    expect(core.roles.schema).toBe('authz');
+
+    const { sql } = generateRowPolicyBaseSql({ core });
+    expect(sql).toContain('FROM "authz"."assignments" a');
+  });
+});

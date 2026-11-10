@@ -2,7 +2,10 @@
 
 Org/department/role access control for backend apps: a plain data model, one
 SQL check you can paste into psql, and a framework-agnostic enforcement
-function. See `docs/RBAC Blueprint.md` for the full design rationale.
+function. See `docs/RBAC Blueprint.md` for the full design rationale, and
+`docs/Row & Column Security Integration.md` for a worked-example guide to
+row-level policies, column-level masking, and column write-permission
+checks (sections 8–9 below).
 
 - **Plain code, no magic.** No ORM, no decorators, no generated code.
 - **Minimal runtime surface.** Core has zero runtime dependencies. `check`/
@@ -249,6 +252,8 @@ import {
 import { createPgRowPolicyRepository } from 'zap-grant/adapters/backends/pg';
 
 // 1) One-time (review & apply generated SQL yourself): shared objects + per-table RLS
+// Rollout safety: seed row policies matching current access BEFORE applying this on a
+// live table — default deny means zero matching policies = zero rows for everyone.
 await pool.query(generateRowPolicyBaseSql().sql);
 await pool.query(generateRowPolicyTableSql({ table: 'marketing_reports' }).sql);
 
@@ -284,7 +289,9 @@ using this form do need to run through it explicitly, unlike
 `createIdentityAwarePool`/`withCallerIdentity` above.
 
 Notes: generated base SQL can be configured for core `assignments` schema/mapping
-and session GUC names; policy identifiers are validated. **Privileges/threat model:** the
+and session GUC names — use `toRowPolicyCoreMapping(schemaMapping)` if you already
+pass a custom `schemaMapping` to `createPgAdapter`, rather than configuring it twice;
+policy identifiers are validated. **Privileges/threat model:** the
 evaluation function runs as invoker by default, so the querying role needs read access to
 the policy table and core assignment data it consults; grant least privilege. The app role
 should be `NOBYPASSRLS` and must not have unintended direct access paths that bypass RLS.
@@ -314,6 +321,8 @@ import {
 import { createPgColumnPolicyRepository } from 'zap-grant/adapters/backends/pg';
 
 // 1) One-time (review & apply generated SQL yourself): shared objects + masked view
+// Rollout safety: seed column policies matching current visibility BEFORE pointing app
+// queries at the view — a column with zero matching policies is NULL for everyone.
 await pool.query(generateColumnPolicyBaseSql().sql);
 await pool.query(
   generateColumnMaskViewSql({

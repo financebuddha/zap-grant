@@ -93,6 +93,19 @@ breaks a shipped consumer — the package has never been published.
   was implemented, found to silently null out unrelated columns on
   `UPDATE` and break `RETURNING`, and discarded; see
   `specs/column-level-crud/requirements.md`'s "Status" section.
+- `toRowPolicyCoreMapping(schemaMapping, opts?)` — derives
+  `generateRowPolicyBaseSql`/`generateColumnPolicyBaseSql`'s `core` option
+  from an existing `SchemaMapping` (the same one already passed to
+  `createPgAdapter`), so a consumer with a custom `assignments`/`roles`
+  mapping configures it once instead of re-typing it for the row/column
+  policy base-SQL generators, which previously had no automatic link to
+  `schemaMapping` at all.
+- `specs/rbac/integration.md`, `specs/column-level-security/integration.md`,
+  `specs/column-level-crud/integration.md`, and
+  `docs/Row & Column Security Integration.md` — the base access-control
+  system and the two newer column features previously had no dedicated
+  integration guide, unlike row-level policies; now all four (base + three
+  features) have one, plus a single cross-linking entry point.
 - `createPgAdminRepository(pool, schemaMapping?)` — the admin-backoffice half
   `AccessRepository` deliberately doesn't own: list/create roles,
   departments, modules; list/upsert users, orgs; joined assignment/grant

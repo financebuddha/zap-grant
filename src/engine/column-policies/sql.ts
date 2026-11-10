@@ -216,6 +216,14 @@ export interface ColumnMaskViewSqlOptions {
  *
  * The returned SQL is intended for developer review and manual application;
  * it is never executed by the library.
+ *
+ * @remarks
+ * **Rollout safety:** masking is default-deny — a column with zero matching
+ * {@link createColumnPolicy} rows is `NULL` for every caller, not just
+ * unmatched ones. If application code switches from querying the base table
+ * to this view before policies are seeded, every non-exempt column goes
+ * `NULL` for everyone at once. Seed column policies matching current
+ * intended visibility *before* pointing app queries at the generated view.
  */
 export function generateColumnMaskViewSql(opts: ColumnMaskViewSqlOptions): RowPolicySqlResult {
   const rawOpts = opts as ColumnMaskViewSqlOptions | undefined;
