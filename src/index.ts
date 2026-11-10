@@ -26,3 +26,34 @@ export type {
   RevokeRoleInput,
   SetGrantsInput,
 } from '@/admin/types.js';
+
+// Row-level policies (Postgres RLS), experimental / in-progress API
+export { generateRowPolicyBaseSql, generateRowPolicyTableSql } from '@/engine/row-policies/sql.js';
+export {
+  createRowPolicy,
+  deleteRowPolicy,
+  getRowPolicy,
+  listRowPolicies,
+  updateRowPolicy,
+} from '@/engine/row-policies/admin.js';
+export { setRowPolicyIdentity, withRowPolicyIdentity } from '@/engine/row-policies/session.js';
+export { createIdentityAwarePool, withCallerIdentity } from '@/engine/row-policies/async-pool.js';
+export type { IdentityAwarePoolOptions } from '@/engine/row-policies/async-pool.js';
+export type {
+  RowPolicyBaseSqlOptions,
+  RowPolicyCoreMapping,
+  RowPolicySessionConfig,
+  RowPolicySqlResult,
+  RowPolicyTableSqlOptions,
+} from '@/engine/row-policies/types.js';
+export type {
+  CreateRowPolicyInput,
+  ListRowPoliciesFilter,
+  RowPolicy,
+  RowPolicyConstraintValue,
+  RowPolicyConstraints,
+  RowPolicyRepository,
+  RowPolicyStoreOptions,
+  UpdateRowPolicyInput,
+} from '@/engine/row-policies/policy-types.js';
+export type { RowPolicyIdentity } from '@/engine/row-policies/session.js';

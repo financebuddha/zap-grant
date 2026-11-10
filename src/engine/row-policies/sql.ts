@@ -1,0 +1,179 @@
+import { createConfigError } from '@/shared/errors.js';
+import type {
+  RowPolicyBaseSqlOptions,
+  RowPolicySessionConfig,
+  RowPolicySqlResult,
+  RowPolicyTableSqlOptions,
+} from '@/engine/row-policies/types.js';
+import { DEFAULT_CORE, DEFAULT_SESSION } from '@/engine/row-policies/sql-defaults.js';
+
+const IDENTIFIER_PATTERN = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
+
+function assertIdentifier(value: string, label: string): string {
+  if (!IDENTIFIER_PATTERN.test(value)) {
+    throw createConfigError(label);
+  }
+  return value;
+}
+
+function quoteIdent(identifier: string): string {
+  // identifier must already be validated; escape " as defense in depth
+  return `"${identifier.replace(/"/g, '""')}"`;
+}
+
+function quoteLiteral(value: string): string {
+  // safe literal for use in generated SQL (GUC names, fixed strings)
+  return `'${value.replace(/'/g, "''")}'`;
+}
+
+function resolveBaseOptions(opts: RowPolicyBaseSqlOptions = {}) {
+  const schema = assertIdentifier(opts.schema ?? 'public', 'rowPolicy.base.schema');
+  const policyTable = assertIdentifier(opts.policyTable ?? 'zg_row_policies', 'rowPolicy.base.policyTable');
+  const core = opts.core ?? DEFAULT_CORE;
+  const assignments = {
+    schema: assertIdentifier(core.assignments.schema ?? 'public', 'rowPolicy.core.assignments.schema'),
+    table: assertIdentifier(core.assignments.table, 'rowPolicy.core.assignments.table'),
+    userId: assertIdentifier(core.assignments.userId, 'rowPolicy.core.assignments.userId'),
+    roleId: assertIdentifier(core.assignments.roleId, 'rowPolicy.core.assignments.roleId'),
+    orgId: assertIdentifier(core.assignments.orgId, 'rowPolicy.core.assignments.orgId'),
+    departmentId: assertIdentifier(core.assignments.departmentId, 'rowPolicy.core.assignments.departmentId'),
+  };
+  const roles = {
+    schema: assertIdentifier(core.roles.schema ?? 'public', 'rowPolicy.core.roles.schema'),
+    table: assertIdentifier(core.roles.table, 'rowPolicy.core.roles.table'),
+    id: assertIdentifier(core.roles.id, 'rowPolicy.core.roles.id'),
+  };
+  return { schema, policyTable, core: { assignments, roles } };
+}
+
+function resolveSession(opts?: RowPolicySessionConfig): Required<RowPolicySessionConfig> {
+  const session = { ...DEFAULT_SESSION, ...opts };
+  // GUC names: allow dotted names like zapgrant.user_id (letters/digits/_ and single dots)
+  const gucPattern = /^[a-zA-Z_][a-zA-Z0-9_]*(\.[a-zA-Z_][a-zA-Z0-9_]*)*$/;
+  if (!gucPattern.test(session.userIdGuc)) throw createConfigError('rowPolicy.session.userIdGuc');
+  if (!gucPattern.test(session.orgIdGuc)) throw createConfigError('rowPolicy.session.orgIdGuc');
+  return session;
+}
+
+/**
+ * Generates SQL for shared/base row-policy objects: the policy storage table and
+ * helper functions used to evaluate policies against session identity.
+ *
+ * The returned SQL is intended for developer review and manual application; it is
+ * never executed by the library.
+ */
+export function generateRowPolicyBaseSql(opts: RowPolicyBaseSqlOptions = {}): RowPolicySqlResult {
+  const { schema, policyTable, core } = resolveBaseOptions(opts);
+  const session = resolveSession(opts.session);
+  const q = quoteIdent;
+  const l = quoteLiteral;
+
+  const qualifiedTable = `${q(schema)}.${q(policyTable)}`;
+  const a = core.assignments;
+  const qualifiedAssignments = `${q(a.schema)}.${q(a.table)}`;
+  const sql = `-- zap-grant row-level policies: shared/base objects (review and apply manually)
+CREATE TABLE IF NOT EXISTS ${qualifiedTable} (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  table_name text NOT NULL,
+  role_id uuid NOT NULL,
+  org_id uuid NULL,
+  department_id uuid NULL,
+  constraints jsonb NOT NULL DEFAULT '{}'::jsonb
+);
+
+CREATE INDEX IF NOT EXISTS ${q(`${policyTable}_table_role_idx`)}
+  ON ${qualifiedTable} (table_name, role_id);
+
+-- Returns true if a row (as jsonb) is visible to the current session identity
+-- for the given target table, based on stored policy rows. Fails closed.
+CREATE OR REPLACE FUNCTION ${q(schema)}.${q('zg_row_visible')}(
+  target_table text,
+  row_data jsonb
+) RETURNS boolean
+LANGUAGE sql
+STABLE
+AS $fn$
+  WITH ctx AS (
+    SELECT
+      NULLIF(current_setting(${l(session.userIdGuc)}, true), '') AS user_id_text,
+      NULLIF(current_setting(${l(session.orgIdGuc)}, true), '') AS org_id_text
+  ),
+  ctx_uuid AS (
+    SELECT
+      CASE WHEN user_id_text ~* '^[0-9a-f-]{36}$' THEN user_id_text::uuid END AS user_id,
+      CASE WHEN org_id_text ~* '^[0-9a-f-]{36}$' THEN org_id_text::uuid END AS org_id
+    FROM ctx
+  ),
+  matching AS (
+    SELECT p.constraints
+    FROM ${qualifiedTable} p
+    JOIN ctx_uuid c ON c.user_id IS NOT NULL AND c.org_id IS NOT NULL
+    WHERE p.table_name = target_table
+      AND (p.org_id IS NULL OR p.org_id = c.org_id)
+      AND EXISTS (
+        SELECT 1
+        FROM ${qualifiedAssignments} a
+        WHERE a.${q(a.userId)} = c.user_id
+          AND a.${q(a.orgId)} = c.org_id
+          AND a.${q(a.roleId)} = p.role_id
+          AND (p.department_id IS NULL OR a.${q(a.departmentId)} = p.department_id)
+      )
+  )
+  SELECT EXISTS (
+    SELECT 1
+    FROM matching m
+    WHERE NOT EXISTS (
+      -- for each constrained column, row value must be in allowed values
+      SELECT 1
+      FROM jsonb_each(m.constraints) AS c(col, allowed)
+      WHERE NOT (
+        jsonb_typeof(allowed) = 'array'
+        AND (row_data -> c.col) IN (
+          SELECT value FROM jsonb_array_elements(allowed) AS value
+        )
+      )
+    )
+  );
+$fn$;
+`;
+
+  return { sql };
+}
+
+/**
+ * Generates per-table SQL to enable/force RLS and create a generic SELECT policy
+ * that delegates visibility decisions to stored row-policy data and session identity.
+ *
+ * The returned SQL is intended for developer review and manual application; it is
+ * never executed by the library.
+ */
+export function generateRowPolicyTableSql(opts: RowPolicyTableSqlOptions): RowPolicySqlResult {
+  const rawOpts = opts as RowPolicyTableSqlOptions | undefined;
+  if (rawOpts == null || typeof rawOpts.table !== 'string') {
+    throw createConfigError('rowPolicy.table.table');
+  }
+  const schema = assertIdentifier(rawOpts.schema ?? 'public', 'rowPolicy.table.schema');
+  const table = assertIdentifier(rawOpts.table, 'rowPolicy.table.table');
+  const policySchema = assertIdentifier(rawOpts.policySchema ?? 'public', 'rowPolicy.table.policySchema');
+  assertIdentifier(rawOpts.policyTable ?? 'zg_row_policies', 'rowPolicy.table.policyTable');
+  const policyName = assertIdentifier(rawOpts.policyName ?? 'zg_row_access', 'rowPolicy.table.policyName');
+  // Validate session options for API consistency even if per-table SQL does not embed GUC names.
+  resolveSession(rawOpts.session);
+
+  const q = quoteIdent;
+  const l = quoteLiteral;
+  const qualifiedTarget = `${q(schema)}.${q(table)}`;
+  const qualifiedFn = `${q(policySchema)}.${q('zg_row_visible')}`;
+
+  const sql = `-- zap-grant row-level policies: enable RLS for ${qualifiedTarget} (review and apply manually)
+ALTER TABLE ${qualifiedTarget} ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ${qualifiedTarget} FORCE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS ${q(policyName)} ON ${qualifiedTarget};
+CREATE POLICY ${q(policyName)} ON ${qualifiedTarget}
+  FOR SELECT
+  USING (${qualifiedFn}(${l(table)}, to_jsonb(${q(table)})));
+`;
+
+  return { sql };
+}

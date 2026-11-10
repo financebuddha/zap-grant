@@ -55,6 +55,20 @@ breaks a shipped consumer — the package has never been published.
 
 ### Added
 
+- **Row-level policies (Postgres RLS, experimental, read-only):** DDL generators
+  `generateRowPolicyBaseSql`/`generateRowPolicyTableSql` (review/apply, no
+  auto-exec), data-only policy CRUD (`createRowPolicy`/`updateRowPolicy`/
+  `deleteRowPolicy`/`listRowPolicies`/`getRowPolicy`) with pg repository
+  `createPgRowPolicyRepository`, and session identity binding
+  `setRowPolicyIdentity`/`withRowPolicyIdentity` (transaction-local), and
+  `createIdentityAwarePool`/`withCallerIdentity` — wraps a `pg.Pool` so every
+  existing `pool.query(...)` call site keeps working unchanged; identity is
+  bound once per request/unit of work via `AsyncLocalStorage` instead of
+  requiring every call touching a protected table to be rewritten against an
+  explicit client. Policies are stored as data (no DDL per change) and
+  evaluated via generated RLS policies/functions (default deny, including
+  missing identity). Configurable core assignments schema and session GUC
+  names in base SQL generation. See `specs/row-level-policies/`.
 - `createPgAdminRepository(pool, schemaMapping?)` — the admin-backoffice half
   `AccessRepository` deliberately doesn't own: list/create roles,
   departments, modules; list/upsert users, orgs; joined assignment/grant

@@ -230,6 +230,66 @@ mapping only; it has no effect on `src/adapters/backends/pg-schema.ts`/
 default-named tables — if you're using `schemaMapping` for pre-existing
 tables, you don't need that migration at all.
 
+### 8. Row-level policies (Postgres RLS, experimental)
+
+In addition to app-applied `scopeWhere()`, `zap-grant` can generate
+Postgres RLS setup so reads are filtered by the database (default deny,
+no per-query app changes). Admin-defined policies are stored as data (no DDL
+per policy change). Current implementation is **read-only (`SELECT`)** and
+Postgres-only.
+
+```ts
+import {
+  generateRowPolicyBaseSql,
+  generateRowPolicyTableSql,
+  createIdentityAwarePool,
+  withCallerIdentity,
+  createRowPolicy,
+} from 'zap-grant';
+import { createPgRowPolicyRepository } from 'zap-grant/adapters/backends/pg';
+
+// 1) One-time (review & apply generated SQL yourself): shared objects + per-table RLS
+await pool.query(generateRowPolicyBaseSql().sql);
+await pool.query(generateRowPolicyTableSql({ table: 'marketing_reports' }).sql);
+
+// 2) Manage policies as data (no DDL)
+const policyRepo = createPgRowPolicyRepository(pool);
+await createRowPolicy(policyRepo, {
+  tableName: 'marketing_reports',
+  roleId,
+  orgId,
+  constraints: { lender_code: ['X'] }, // column -> allowed values
+});
+
+// 3) Wrap the pool once at startup — every existing pool.query(...) call
+// elsewhere in the app keeps working completely unchanged.
+const pool = createIdentityAwarePool(rawPgPool);
+
+// Bind caller identity once per request (or other logical unit of work).
+// A query run with no enclosing withCallerIdentity passes through unchanged.
+app.use((req, res, next) => {
+  withCallerIdentity({ userId: req.user.id, orgId: req.user.orgId }, () => next()).catch(next);
+});
+
+// ...anywhere else in the app, no call-site changes at all:
+const { rows } = await pool.query('SELECT * FROM marketing_reports');
+// rows are filtered by matching policies; no identity / no match => zero rows
+```
+
+For code that wants an explicit client/transaction handle instead (e.g. an
+isolated script rather than a whole app), `setRowPolicyIdentity(client, {
+userId, orgId })` and `withRowPolicyIdentity(pool, { userId, orgId }, work)`
+are also exported — `work` receives the `client` directly, so call sites
+using this form do need to run through it explicitly, unlike
+`createIdentityAwarePool`/`withCallerIdentity` above.
+
+Notes: generated base SQL can be configured for core `assignments` schema/mapping
+and session GUC names; policy/column identifiers are validated. The querying DB
+role must not bypass RLS (superusers/owner/bypass roles can bypass by Postgres
+rules), and required privileges/threat model should be reviewed for your setup.
+See `specs/row-level-policies/requirements.md` and
+`specs/row-level-policies/integration.md` for details and evolving semantics.
+
 ## Config reference
 
 | Concept | Shape |
