@@ -86,6 +86,9 @@ CREATE INDEX IF NOT EXISTS ${q(`${policyTable}_table_role_idx`)}
 
 -- Returns true if a row (as jsonb) is visible to the current session identity
 -- for the given target table, based on stored policy rows. Fails closed.
+-- Security/privileges: runs as INVOKER by default; callers evaluating RLS must be able to
+-- read the policy table and core assignment/role data referenced here. Review/grant the
+-- minimum required privileges and ensure the app role cannot bypass RLS or base-table access.
 CREATE OR REPLACE FUNCTION ${q(schema)}.${q('zg_row_visible')}(
   target_table text,
   row_data jsonb

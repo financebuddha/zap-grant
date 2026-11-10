@@ -281,3 +281,4 @@ export function createPgAdapter(pool: PgQueryable, schemaMapping?: PartialSchema
 
 export { createPgAdminRepository } from '@/adapters/backends/pg-admin.js';
 export { createPgRowPolicyRepository } from '@/adapters/backends/pg-row-policies.js';
+export { createPgColumnPolicyRepository } from '@/adapters/backends/pg-column-policies.js';

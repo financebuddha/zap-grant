@@ -73,6 +73,10 @@ This document describes how the Postgres RLS row-level policy feature is intende
      `zapgrant.user_id`/`zapgrant.org_id` by default) — identity never
      persists beyond the unit of work or leaks to a later pooled reuse of
      the same connection.
+   - **Config consistency:** if you override session GUC names in
+     `generateRowPolicyBaseSql({ session })`, pass the same `session` config
+     to runtime identity helpers/wrappers so evaluation reads the correct
+     settings.
 
 4. **Manage policies as data (admin operations)** — **implemented & exported (initial slice)**
    - Create/update/delete/list/get policy rows via plain functions (no DDL) against a `RowPolicyRepository`.

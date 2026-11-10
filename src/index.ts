@@ -57,3 +57,22 @@ export type {
   UpdateRowPolicyInput,
 } from '@/engine/row-policies/policy-types.js';
 export type { RowPolicyIdentity } from '@/engine/row-policies/session.js';
+
+// Column-level masking (Postgres shared view), experimental / in-progress API
+export { generateColumnPolicyBaseSql, generateColumnMaskViewSql } from '@/engine/column-policies/sql.js';
+export {
+  createColumnPolicy,
+  deleteColumnPolicy,
+  getColumnPolicy,
+  listColumnPolicies,
+  updateColumnPolicy,
+} from '@/engine/column-policies/admin.js';
+export type { ColumnMaskViewSqlOptions, ColumnPolicyBaseSqlOptions } from '@/engine/column-policies/sql.js';
+export type {
+  ColumnPolicy,
+  ColumnPolicyRepository,
+  ColumnPolicyStoreOptions,
+  CreateColumnPolicyInput,
+  ListColumnPoliciesFilter,
+  UpdateColumnPolicyInput,
+} from '@/engine/column-policies/policy-types.js';

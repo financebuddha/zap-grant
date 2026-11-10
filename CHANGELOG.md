@@ -69,6 +69,21 @@ breaks a shipped consumer — the package has never been published.
   evaluated via generated RLS policies/functions (default deny, including
   missing identity). Configurable core assignments schema and session GUC
   names in base SQL generation. See `specs/row-level-policies/`.
+- **Column-level masking (Postgres shared view, experimental, read-only):**
+  DDL generators `generateColumnPolicyBaseSql`/`generateColumnMaskViewSql`
+  (review/apply, no auto-exec) create a single `<table>_secured` view per
+  table that masks non-exempt columns to `NULL` unless an admin-defined
+  column policy grants the caller's role visibility; data-only policy CRUD
+  (`createColumnPolicy`/`updateColumnPolicy`/`deleteColumnPolicy`/
+  `listColumnPolicies`/`getColumnPolicy`) with pg repository
+  `createPgColumnPolicyRepository`. Reuses row-level-policies' identity
+  propagation (`createIdentityAwarePool`/`withCallerIdentity`/
+  `withRowPolicyIdentity`) rather than a second mechanism, and composes with
+  an active row-level policy on the same table via `security_invoker = true`.
+  Masks columns with zero policy rows by default (default deny, not default
+  allow). Masking is value-level (`NULL`), not column omission — see
+  `specs/column-level-security/requirements.md`'s "Out of scope" for why.
+  See `specs/column-level-security/`.
 - `createPgAdminRepository(pool, schemaMapping?)` — the admin-backoffice half
   `AccessRepository` deliberately doesn't own: list/create roles,
   departments, modules; list/upsert users, orgs; joined assignment/grant
