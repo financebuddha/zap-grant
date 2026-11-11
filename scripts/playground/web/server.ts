@@ -22,12 +22,25 @@ import {
   updateRole,
   type Result,
 } from '../store.js';
+import {
+  addColumnPolicy,
+  addRowPolicy,
+  checkColumnsWritable,
+  maskedRow,
+  removeColumnPolicy,
+  removeRowPolicy,
+  seedSecurityDataset,
+  visibleRows,
+  type ColumnPolicy,
+  type RowPolicy,
+} from '../row-column-security.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const clientRoot = path.join(__dirname, 'client');
 
 const data = playgroundDataset();
 const adapter = new FakeAdapter(data);
+const security = seedSecurityDataset(data);
 
 function sendJson(res: ServerResponse, status: number, body: unknown): void {
   res.statusCode = status;
@@ -98,6 +111,87 @@ const server = await createServer({
               sendJson(res, 400, { error: err instanceof Error ? err.message : String(err) });
             }
           })();
+        });
+
+        // ---------- Row-level policies / column-level masking / write-permission check ----------
+
+        viteServer.middlewares.use('/api/security/meta', (_req, res) => {
+          sendJson(res, 200, {
+            tables: Object.fromEntries(
+              Object.entries(security.tables).map(([name, rows]) => [
+                name,
+                rows[0] ? Object.keys(rows[0]) : [],
+              ])
+            ),
+            exemptColumns: security.exemptColumns,
+            rowPolicies: security.rowPolicies,
+            columnPolicies: security.columnPolicies,
+            users: describeUsers(data),
+          });
+        });
+
+        viteServer.middlewares.use('/api/security/query', (req, res) => {
+          const url = new URL(req.url ?? '', 'http://localhost');
+          const userId = url.searchParams.get('userId');
+          const orgId = url.searchParams.get('orgId');
+          const tableName = url.searchParams.get('tableName');
+          if (!userId || !orgId || !tableName) {
+            sendJson(res, 400, { error: 'userId, orgId, and tableName are all required' });
+            return;
+          }
+          const ctx = { userId, orgId };
+          const rawRows = security.tables[tableName] ?? [];
+          const visibleIds = new Set(visibleRows(data, security, ctx, tableName).map((r) => r.id));
+          const rows = rawRows.map((row) => ({
+            id: row.id,
+            visible: visibleIds.has(row.id),
+            masked: visibleIds.has(row.id) ? maskedRow(data, security, ctx, tableName, row) : null,
+            raw: row,
+          }));
+          sendJson(res, 200, { rows });
+        });
+
+        viteServer.middlewares.use('/api/security/write-check', (req, res) => {
+          void readJsonBody(req).then((body) => {
+            const { userId, orgId, tableName, columns } = body as {
+              userId?: string;
+              orgId?: string;
+              tableName?: string;
+              columns?: string[];
+            };
+            if (!userId || !orgId || !tableName || !Array.isArray(columns) || columns.length === 0) {
+              sendJson(res, 400, {
+                error: 'userId, orgId, tableName, and a non-empty columns array are required',
+              });
+              return;
+            }
+            const result = checkColumnsWritable(data, security, { userId, orgId }, tableName, columns);
+            sendJson(res, 200, result);
+          });
+        });
+
+        viteServer.middlewares.use('/api/security/row-policy/remove', (req, res) => {
+          void readJsonBody(req).then((body) => {
+            sendMutationResult(res, removeRowPolicy(security, (body as { id: string }).id));
+          });
+        });
+
+        viteServer.middlewares.use('/api/security/row-policy', (req, res) => {
+          void readJsonBody(req).then((body) => {
+            sendMutationResult(res, addRowPolicy(security, body as unknown as RowPolicy));
+          });
+        });
+
+        viteServer.middlewares.use('/api/security/column-policy/remove', (req, res) => {
+          void readJsonBody(req).then((body) => {
+            sendMutationResult(res, removeColumnPolicy(security, (body as { id: string }).id));
+          });
+        });
+
+        viteServer.middlewares.use('/api/security/column-policy', (req, res) => {
+          void readJsonBody(req).then((body) => {
+            sendMutationResult(res, addColumnPolicy(security, body as unknown as ColumnPolicy));
+          });
         });
 
         // Longer/more specific paths are registered before their shorter

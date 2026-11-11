@@ -44,8 +44,11 @@ for (const tab of document.querySelectorAll('.tab')) {
   tab.addEventListener('click', () => {
     for (const t of document.querySelectorAll('.tab')) t.classList.remove('active');
     for (const p of document.querySelectorAll('.pane')) p.classList.remove('active');
+    for (const c of document.querySelectorAll('.canvas-pane')) c.classList.remove('active');
     tab.classList.add('active');
     document.getElementById(tab.dataset.pane).classList.add('active');
+    document.getElementById(tab.dataset.canvas).classList.add('active');
+    if (tab.dataset.canvas === 'canvas-security') void runSecurityQuery();
   });
 }
 
@@ -181,7 +184,7 @@ for (const select of [userSelect, orgSelect, moduleSelect, actionSelect]) {
 }
 
 // ---------- Custom data forms ----------
-function wireForm(formId, endpoint, toBody) {
+function wireForm(formId, endpoint, toBody, refresh = () => Promise.all([loadMeta(), runScenario()])) {
   const form = document.getElementById(formId);
   const errorEl = document.querySelector(`.error-text[data-for="${formId}"]`);
   form.addEventListener('submit', (event) => {
@@ -203,7 +206,7 @@ function wireForm(formId, endpoint, toBody) {
         }
         logEvent('ok', `${endpoint}: added ${JSON.stringify(body)}`);
         form.reset();
-        return Promise.all([loadMeta(), runScenario()]);
+        return refresh();
       });
   });
 }
@@ -311,7 +314,221 @@ function renderDataLists() {
   );
 }
 
+// ---------- Row-level policies / column-level masking / write-permission check ----------
+const secUserSelect = document.getElementById('sec-user');
+const secOrgSelect = document.getElementById('sec-org');
+const secTableSelect = document.getElementById('sec-table');
+const secWriteColumnsEl = document.getElementById('sec-write-columns');
+const secWriteCheckBtn = document.getElementById('sec-write-check-btn');
+const secTableWrap = document.getElementById('sec-table-wrap');
+const secWriteResult = document.getElementById('sec-write-result');
+const secWriteStatus = document.getElementById('sec-write-status');
+const secWriteReason = document.getElementById('sec-write-reason');
+
+let secMeta = null;
+
+function secUserLabel(userId) {
+  const row = secMeta.users.find((u) => u.userId === userId);
+  return row ? `${userId} — ${row.roleName}, ${row.orgId}, ${row.departmentId ?? 'whole org'}` : userId;
+}
+
+async function loadSecurityMeta() {
+  const res = await fetch('/api/security/meta');
+  secMeta = await res.json();
+
+  const uniqueUserIds = Array.from(new Set(secMeta.users.map((u) => u.userId)));
+  fillSelect(secUserSelect, uniqueUserIds, secUserLabel);
+  fillSelect(secOrgSelect, Array.from(new Set(secMeta.users.map((u) => u.orgId))));
+  fillSelect(secTableSelect, Object.keys(secMeta.tables));
+  const defaultMatch = secMeta.users.find((u) => u.userId === secUserSelect.value);
+  if (defaultMatch) secOrgSelect.value = defaultMatch.orgId;
+  renderWriteColumnCheckboxes();
+  renderSecurityDataLists();
+}
+
+function renderWriteColumnCheckboxes() {
+  const tableName = secTableSelect.value;
+  const columns = secMeta.tables[tableName] ?? [];
+  secWriteColumnsEl.innerHTML = '';
+  for (const col of columns) {
+    const label = document.createElement('label');
+    label.className = 'checkbox-inline';
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.value = col;
+    input.name = 'sec-write-col';
+    label.appendChild(input);
+    label.appendChild(document.createTextNode(` ${col}`));
+    secWriteColumnsEl.appendChild(label);
+  }
+}
+
+function renderSecurityTable(rows) {
+  secTableWrap.innerHTML = '';
+  if (rows.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'empty';
+    empty.textContent = '(table has no rows)';
+    secTableWrap.appendChild(empty);
+    return;
+  }
+  const columns = Object.keys(rows[0].raw);
+  const table = document.createElement('table');
+  table.className = 'sec-table';
+  const thead = document.createElement('thead');
+  thead.innerHTML = `<tr>${columns.map((c) => `<th>${c}</th>`).join('')}</tr>`;
+  table.appendChild(thead);
+  const tbody = document.createElement('tbody');
+  for (const row of rows) {
+    const tr = document.createElement('tr');
+    tr.className = row.visible ? 'sec-row-visible' : 'sec-row-hidden';
+    for (const col of columns) {
+      const td = document.createElement('td');
+      if (!row.visible) {
+        td.className = 'sec-cell-hidden';
+        td.textContent = '—';
+      } else {
+        const value = row.masked[col];
+        td.textContent = value === null ? 'null' : String(value);
+        if (value === null) td.className = 'sec-cell-masked';
+      }
+      tr.appendChild(td);
+    }
+    tbody.appendChild(tr);
+  }
+  table.appendChild(tbody);
+  secTableWrap.appendChild(table);
+}
+
+async function runSecurityQuery() {
+  const userId = secUserSelect.value;
+  const orgId = secOrgSelect.value;
+  const tableName = secTableSelect.value;
+  if (!userId || !orgId || !tableName) return;
+
+  const params = new URLSearchParams({ userId, orgId, tableName });
+  const res = await fetch(`/api/security/query?${params}`);
+  const { rows } = await res.json();
+  renderSecurityTable(rows);
+  const visibleCount = rows.filter((r) => r.visible).length;
+  logEvent('info', `${userId} queried ${tableName}_secured → ${visibleCount}/${rows.length} row(s) visible`);
+}
+
+secWriteCheckBtn.addEventListener('click', () => {
+  void (async () => {
+    const userId = secUserSelect.value;
+    const orgId = secOrgSelect.value;
+    const tableName = secTableSelect.value;
+    const columns = Array.from(secWriteColumnsEl.querySelectorAll('input:checked')).map((el) => el.value);
+    if (!userId || !orgId || !tableName || columns.length === 0) {
+      secWriteStatus.textContent = 'pick at least one column';
+      return;
+    }
+    const res = await fetch('/api/security/write-check', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userId, orgId, tableName, columns }),
+    });
+    const result = await res.json();
+    secWriteResult.className = `result-card glass ${result.ok ? 'allowed' : 'denied'}`;
+    secWriteStatus.textContent = result.ok ? 'WRITE ALLOWED' : 'WRITE DENIED';
+    secWriteReason.textContent = result.ok
+      ? `every column (${columns.join(', ')}) is writable for this caller`
+      : `denied — not writable: ${result.deniedColumns.join(', ')}`;
+    logEvent(
+      result.ok ? 'ok' : 'error',
+      `write-check ${userId}/${tableName} [${columns.join(',')}] — ${secWriteReason.textContent}`
+    );
+  })();
+});
+
+secUserSelect.addEventListener('change', () => {
+  // auto-sync the org to one this user actually holds an assignment in,
+  // since a mismatched org always yields "no rows" with no obvious reason.
+  const match = secMeta.users.find((u) => u.userId === secUserSelect.value);
+  if (match) secOrgSelect.value = match.orgId;
+  void runSecurityQuery();
+});
+
+for (const select of [secOrgSelect, secTableSelect]) {
+  select.addEventListener('change', () => {
+    if (select === secTableSelect) renderWriteColumnCheckboxes();
+    void runSecurityQuery();
+  });
+}
+
+wireForm(
+  'row-policy-form',
+  '/api/security/row-policy',
+  (data) => {
+    const constraints = {};
+    const raw = String(data.get('constraints') ?? '').trim();
+    if (raw) {
+      for (const part of raw.split(';')) {
+        const [col, vals] = part.split('=');
+        if (col && vals) {
+          constraints[col.trim()] = vals.split(',').map((v) => v.trim());
+        }
+      }
+    }
+    return {
+      id: data.get('id'),
+      tableName: data.get('tableName'),
+      roleId: data.get('roleId'),
+      orgId: data.get('orgId') || null,
+      departmentId: data.get('departmentId') || null,
+      constraints,
+    };
+  },
+  () => Promise.all([loadSecurityMeta(), runSecurityQuery()])
+);
+
+wireForm(
+  'column-policy-form',
+  '/api/security/column-policy',
+  (data) => ({
+    id: data.get('id'),
+    tableName: data.get('tableName'),
+    columnName: data.get('columnName'),
+    roleId: data.get('roleId'),
+    orgId: data.get('orgId') || null,
+    departmentId: data.get('departmentId') || null,
+    canRead: data.get('canRead') === 'on',
+    canWrite: data.get('canWrite') === 'on',
+  }),
+  () => Promise.all([loadSecurityMeta(), runSecurityQuery()])
+);
+
+function renderSecurityDataLists() {
+  if (!secMeta) return;
+
+  renderList('row-policies-list', secMeta.rowPolicies, (p) =>
+    dataRow(
+      `${p.tableName} / ${p.roleId} / org:${p.orgId ?? 'any'} / dept:${p.departmentId ?? 'any'} — ${JSON.stringify(p.constraints)}`,
+      () => doSecurityRemove('/api/security/row-policy/remove', { id: p.id }, `row policy ${p.id}`)
+    )
+  );
+
+  renderList('column-policies-list', secMeta.columnPolicies, (p) =>
+    dataRow(
+      `${p.tableName}.${p.columnName} / ${p.roleId} / org:${p.orgId ?? 'any'} / dept:${p.departmentId ?? 'any'} — read:${p.canRead} write:${p.canWrite}`,
+      () => doSecurityRemove('/api/security/column-policy/remove', { id: p.id }, `column policy ${p.id}`)
+    )
+  );
+}
+
+async function doSecurityRemove(endpoint, body, description) {
+  const responseBody = await callApi(endpoint, body);
+  if (responseBody.error) {
+    logEvent('error', `${endpoint}: ${responseBody.error}`);
+    return;
+  }
+  logEvent('ok', `removed ${description}`);
+  await Promise.all([loadSecurityMeta(), runSecurityQuery()]);
+}
+
 // ---------- Boot ----------
 logEvent('info', 'playground loaded');
 await loadMeta();
 await runScenario();
+await loadSecurityMeta();

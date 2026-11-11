@@ -23,9 +23,12 @@
       <!-- Sidebar: scenario controls + custom data authoring -->
       <aside id="sidebar">
         <div class="tabs">
-          <div class="tab active" data-pane="scenario-pane">Scenario</div>
-          <div class="tab" data-pane="custom-pane">Add data</div>
-          <div class="tab" data-pane="data-pane">Manage data</div>
+          <div class="tab active" data-pane="scenario-pane" data-canvas="canvas-scenario">Scenario</div>
+          <div class="tab" data-pane="security-pane" data-canvas="canvas-security">
+            Row &amp; column security
+          </div>
+          <div class="tab" data-pane="custom-pane" data-canvas="canvas-scenario">Add data</div>
+          <div class="tab" data-pane="data-pane" data-canvas="canvas-scenario">Manage data</div>
         </div>
 
         <div class="pane active" id="scenario-pane">
@@ -49,6 +52,75 @@
 
           <p class="panel-title">Request config</p>
           <pre id="config-json" class="mono"></pre>
+        </div>
+
+        <div class="pane" id="security-pane">
+          <p class="panel-title">Query as…</p>
+          <p class="hint">
+            Simulates <code>SELECT * FROM &lt;table&gt;_secured</code>: row-level policies filter which rows
+            are visible; column policies mask the rest to <code>null</code>. Same assignments table as the
+            Scenario tab — pick any of the users below.
+          </p>
+          <div class="field">
+            <label for="sec-user">User</label>
+            <select id="sec-user"></select>
+          </div>
+          <div class="field">
+            <label for="sec-org">Acting as org</label>
+            <select id="sec-org"></select>
+          </div>
+          <div class="field">
+            <label for="sec-table">Table</label>
+            <select id="sec-table"></select>
+          </div>
+
+          <p class="panel-title">Check write permission</p>
+          <p class="hint">
+            Mirrors <code>assertColumnsWritable</code> — pick exactly the columns a write would set.
+          </p>
+          <div class="field" id="sec-write-columns"></div>
+          <button class="btn" id="sec-write-check-btn" type="button">Check write permission</button>
+
+          <p class="panel-title">Add row policy</p>
+          <form id="row-policy-form">
+            <div class="field"><label>Policy id</label><input name="id" required /></div>
+            <div class="field"><label>Table name</label><input name="tableName" required /></div>
+            <div class="field"><label>Role id</label><input name="roleId" required /></div>
+            <div class="field"><label>Org id (blank = any)</label><input name="orgId" /></div>
+            <div class="field"><label>Department id (blank = any)</label><input name="departmentId" /></div>
+            <div class="field">
+              <label
+                >Constraints — <code>column=val1,val2; column2=val3</code> (blank = dimension-only)</label
+              >
+              <input name="constraints" />
+            </div>
+            <button class="btn" type="submit">Add row policy</button>
+            <div class="error-text" data-for="row-policy-form"></div>
+          </form>
+
+          <p class="panel-title">Add column policy</p>
+          <form id="column-policy-form">
+            <div class="field"><label>Policy id</label><input name="id" required /></div>
+            <div class="field"><label>Table name</label><input name="tableName" required /></div>
+            <div class="field"><label>Column name</label><input name="columnName" required /></div>
+            <div class="field"><label>Role id</label><input name="roleId" required /></div>
+            <div class="field"><label>Org id (blank = any)</label><input name="orgId" /></div>
+            <div class="field"><label>Department id (blank = any)</label><input name="departmentId" /></div>
+            <div class="field">
+              <label><input type="checkbox" name="canRead" checked /> Can read</label>
+            </div>
+            <div class="field">
+              <label><input type="checkbox" name="canWrite" /> Can write</label>
+            </div>
+            <button class="btn" type="submit">Add column policy</button>
+            <div class="error-text" data-for="column-policy-form"></div>
+          </form>
+
+          <p class="panel-title">Row policies</p>
+          <div class="data-list" id="row-policies-list"></div>
+
+          <p class="panel-title">Column policies</p>
+          <div class="data-list" id="column-policies-list"></div>
         </div>
 
         <div class="pane" id="custom-pane">
@@ -112,21 +184,39 @@
 
       <!-- Canvas: live scenario result + metrics -->
       <main id="canvas" class="grid-bg">
-        <div class="metrics-bar">
-          <div class="metric glass">
-            <div class="value" id="metric-time">—</div>
-            <div class="label">Render time (ms)</div>
+        <div class="canvas-pane active" id="canvas-scenario">
+          <div class="metrics-bar">
+            <div class="metric glass">
+              <div class="value" id="metric-time">—</div>
+              <div class="label">Render time (ms)</div>
+            </div>
+            <div class="metric glass">
+              <div class="value" id="metric-status">—</div>
+              <div class="label">Status</div>
+            </div>
           </div>
-          <div class="metric glass">
-            <div class="value" id="metric-status">—</div>
-            <div class="label">Status</div>
+
+          <div class="result-card glass" id="result-card">
+            <span class="status" id="result-status">no scenario run yet</span>
+            <p class="reason" id="result-reason"></p>
+            <pre id="result-json" class="mono"></pre>
           </div>
         </div>
 
-        <div class="result-card glass" id="result-card">
-          <span class="status" id="result-status">no scenario run yet</span>
-          <p class="reason" id="result-reason"></p>
-          <pre id="result-json" class="mono"></pre>
+        <div class="canvas-pane" id="canvas-security">
+          <p class="panel-title">Secured view result</p>
+          <p class="hint" id="sec-legend">
+            <span class="legend-chip legend-visible">visible row</span>
+            <span class="legend-chip legend-hidden">filtered by row policy</span>
+            <span class="legend-chip legend-masked">null</span>
+          </p>
+          <div id="sec-table-wrap"></div>
+
+          <p class="panel-title">Write-check result</p>
+          <div class="result-card glass" id="sec-write-result">
+            <span class="status" id="sec-write-status">no check run yet</span>
+            <p class="reason" id="sec-write-reason"></p>
+          </div>
         </div>
       </main>
 
