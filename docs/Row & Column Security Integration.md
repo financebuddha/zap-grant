@@ -1,7 +1,7 @@
 # Row & Column Security — Integration Guide
 
 **This is the main entry point.** It's a single, worked-example-driven
-overview of `zap-grant`'s three composable Postgres security features,
+overview of `zap-grant`'s four composable Postgres security features,
 built on top of (not replacing) the core `check`/`enforce`/`scopeWhere`
 access-control model. For the full detail behind any one feature —
 requirements, design rationale, every use case, operational caveats — go
@@ -10,12 +10,14 @@ short on purpose and defers to them rather than duplicating their depth.
 
 | Feature | Governs | Full integration doc |
 |---|---|---|
-| **Base access control** (`check`/`enforce`/`assignments`) | *which endpoints/actions* a role may use (the foundation the other three sit on top of) | [`specs/rbac/integration.md`](../specs/rbac/integration.md) |
+| **Base access control** (`check`/`enforce`/`assignments`) | *which endpoints/actions* a role may use (the foundation the other four sit on top of) | [`specs/rbac/integration.md`](../specs/rbac/integration.md) |
 | **Row-level policies** | *which rows* a role sees | [`specs/row-level-policies/integration.md`](../specs/row-level-policies/integration.md) |
 | **Column-level masking** | *which columns* a role sees (`NULL` if not) | [`specs/column-level-security/integration.md`](../specs/column-level-security/integration.md) |
 | **Column write-permission check** | *which columns* a role may write | [`specs/column-level-crud/integration.md`](../specs/column-level-crud/integration.md) |
+| **Module field catalog** | bridges *modules* (which can span several tables) to row/column policies, without ever exposing a table/column name to an admin | [`specs/module-field-catalog/integration.md`](../specs/module-field-catalog/integration.md) |
 
-All three share one mental model: **a developer runs a one-time, reviewed
+Row-level policies, column-level masking, and the write-permission check
+share one mental model: **a developer runs a one-time, reviewed
 migration per table; after that, every admin-made rule change is a plain
 data write — no DDL, no deploy, ever again** for that table. All three
 reuse the *same* caller-identity mechanism — there is only one way to tell
@@ -215,6 +217,15 @@ and column policies are a database-level backstop for *within* an
 already-permitted table, so a forgotten `scopeWhere()` call can't expose
 unfiltered data the way it could before.
 
+### UC10 — A module spanning multiple tables, with no table name ever exposed to an admin
+`email_management` exposes `name`/`surname` on one table and `age`/
+`profession` on another — the admin UI only ever shows those four field
+names. One `grantModuleScope` call scopes a role to an org/department
+across both tables at once; `grantModuleColumnAccess`/
+`grantModuleRowConstraint` grant per-field access, resolved to the real
+table/column internally. See `specs/module-field-catalog/integration.md`
+for the full worked examples.
+
 ## 5. Rollout safety — read this before enabling on a live table
 
 Enabling `FORCE ROW LEVEL SECURITY` (or switching app code to query a new
@@ -249,4 +260,5 @@ Beyond those:
 - `specs/column-level-security/{requirements,design,progress}.md`
 - `specs/column-level-crud/{requirements,design,progress}.md` — includes
   the full account of the discarded `INSTEAD OF` trigger approach and why.
-- `README.md` sections 8–9 for copy-pasteable snippets.
+- `specs/module-field-catalog/{requirements,design,progress}.md`
+- `README.md` sections 8–10 for copy-pasteable snippets.

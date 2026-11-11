@@ -203,6 +203,23 @@ breaks a shipped consumer — the package has never been published.
   was implemented, found to silently null out unrelated columns on
   `UPDATE` and break `RETURNING`, and discarded; see
   `specs/column-level-crud/requirements.md`'s "Status" section.
+- **Module field catalog (experimental):** `createModuleFieldCatalog(entries)`
+  builds a developer-registered, in-process (not database-stored) mapping
+  from `(moduleKey, fieldKey)` to a real `(tableName, columnName)`.
+  `grantModuleColumnAccess`/`grantModuleRowConstraint`/`grantModuleScope`
+  are thin wrappers over `createColumnPolicy`/`createRowPolicy` that accept
+  only `moduleKey`/`fieldKey` — never a table or column name — bridging the
+  base access-control model's module abstraction (which can span several
+  tables) to row-level policies/column masking (which are always
+  table/column-based). `grantModuleScope` fans out into one dimension-only
+  row policy per distinct table a module's fields span, in one call. See
+  `specs/module-field-catalog/`.
+- Row-level policies now allow an empty `constraints` object — a
+  dimension-only policy, satisfied by every row (vacuous AND), meaning
+  "this role/org/department sees the whole table, no further value
+  filter." Previously rejected with a `ConfigError`; this was overly
+  conservative given the underlying SQL already handled it correctly, and
+  the module field catalog's `grantModuleScope` needs it directly.
 - `toRowPolicyCoreMapping(schemaMapping, opts?)` — derives
   `generateRowPolicyBaseSql`/`generateColumnPolicyBaseSql`'s `core` option
   from an existing `SchemaMapping` (the same one already passed to
