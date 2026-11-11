@@ -387,6 +387,61 @@ directly was implemented, found to have confirmed data-loss and `RETURNING`
 bugs, and discarded — see `specs/column-level-crud/requirements.md`'s
 "Status" section.)
 
+### 10. Module field catalog (bridging modules to RLS/CLSV, experimental)
+
+Row-level policies and column-level masking are always table/column-based
+— but the base access-control model's `modules` are an admin-facing
+abstraction with no fixed shape in the database (one module can span
+several tables, each with several columns). This bridges the two: a
+developer registers, once in reviewed code, a mapping from
+`(moduleKey, fieldKey)` to the real `(tableName, columnName)` it lives on.
+Admin-facing grant functions built on top accept only `moduleKey`/
+`fieldKey` — human-chosen names — and never a table or column name, at any
+point, in any request or response.
+
+```ts
+import {
+  createModuleFieldCatalog,
+  grantModuleColumnAccess,
+  grantModuleRowConstraint,
+  grantModuleScope,
+} from 'zap-grant';
+
+// Once, at startup, in your own reviewed code — never from a request handler:
+const catalog = createModuleFieldCatalog([
+  { moduleKey: 'email_management', fieldKey: 'name', tableName: 'contacts', columnName: 'name' },
+  { moduleKey: 'email_management', fieldKey: 'surname', tableName: 'contacts', columnName: 'surname' },
+  { moduleKey: 'email_management', fieldKey: 'age', tableName: 'profiles', columnName: 'age' },
+  { moduleKey: 'email_management', fieldKey: 'profession', tableName: 'profiles', columnName: 'profession' },
+]);
+
+// Admin-facing code only ever sees moduleKey/fieldKey — never 'contacts'/'profiles':
+await grantModuleColumnAccess(catalog, columnPolicyRepo, {
+  moduleKey: 'email_management', fieldKey: 'age', roleId, orgId, canRead: true,
+});
+
+await grantModuleRowConstraint(catalog, rowPolicyRepo, {
+  moduleKey: 'email_management',
+  fields: [{ fieldKey: 'age', allowedValues: [30, 40, 50] }],
+  roleId, orgId,
+});
+
+// Scopes a role to an org/department across every table the module spans,
+// in one call — creates one dimension-only row policy per distinct table
+// (here: one for `contacts`, one for `profiles`) without the caller ever
+// knowing there were two:
+await grantModuleScope(catalog, rowPolicyRepo, { moduleKey: 'email_management', roleId, orgId, departmentId });
+```
+
+Any registered field can be used for a column grant, a row constraint,
+both, or neither — registering it only makes it *eligible*, never
+*subject to*, either mechanism; RLS/CLSV adoption per field stays entirely
+optional. See `specs/module-field-catalog/requirements.md` and
+`specs/module-field-catalog/design.md` for the full model, including why
+the catalog is a plain in-process object (not a database table) and why
+that's what makes "never admin-writable" an actual guarantee rather than
+a convention.
+
 ## Config reference
 
 | Concept | Shape |

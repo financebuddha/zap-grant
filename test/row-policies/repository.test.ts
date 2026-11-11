@@ -109,14 +109,17 @@ describe('pg row policy repository (data-only CRUD)', () => {
         constraints: { 'bad-col': ['x'] },
       })
     ).rejects.toSatisfy(isConfigError);
+  });
 
-    await expect(
-      createRowPolicy(repo, {
-        tableName: 'ok_table',
-        roleId: ROLE_A,
-        constraints: {},
-      })
-    ).rejects.toSatisfy(isConfigError);
+  it('allows an empty constraints object — a dimension-only policy, satisfied by every row', async () => {
+    const repo = createPgRowPolicyRepository(pool);
+    const policy = await createRowPolicy(repo, {
+      tableName: 'ok_table',
+      roleId: ROLE_A,
+      constraints: {},
+    });
+    expect(policy.constraints).toEqual({});
+    await deleteRowPolicy(repo, policy.id);
   });
 
   it('update returns null for unknown id', async () => {
