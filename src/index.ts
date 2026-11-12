@@ -83,3 +83,21 @@ export type {
   ListColumnPoliciesFilter,
   UpdateColumnPolicyInput,
 } from '@/engine/column-policies/policy-types.js';
+
+// Module field catalog (bridges modules to row-level policies/column masking)
+export { createModuleFieldCatalog } from '@/engine/module-field-catalog/catalog.js';
+export type {
+  ModuleFieldCatalog,
+  ModuleFieldCatalogEntry,
+  ModuleFieldLocation,
+} from '@/engine/module-field-catalog/catalog.js';
+export {
+  grantModuleColumnAccess,
+  grantModuleRowConstraint,
+  grantModuleScope,
+} from '@/engine/module-field-catalog/admin.js';
+export type {
+  GrantModuleColumnAccessInput,
+  GrantModuleRowConstraintInput,
+  GrantModuleScopeInput,
+} from '@/engine/module-field-catalog/admin.js';
