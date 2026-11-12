@@ -56,6 +56,87 @@ function resolveSession(opts?: RowPolicySessionConfig): Required<RowPolicySessio
 }
 
 /**
+ * Renders the `zg_current_caller_id()` helper function definition
+ * (`specs/audit-metadata/design.md`): reads the `userIdGuc` session GUC
+ * `zg_row_visible` already reads, returning `NULL` for anything not
+ * UUID-shaped (unset, empty, garbage) instead of throwing. Shared by every
+ * table's audit columns' defaults and the `zg_set_audit_columns()` trigger
+ * function — rendered identically (and idempotently, via `CREATE OR
+ * REPLACE`) by both `generateRowPolicyBaseSql` and
+ * `generateColumnPolicyBaseSql` so neither generator depends on the other
+ * having run first.
+ */
+export function buildCurrentCallerIdFunctionSql(
+  schema: string,
+  session: Required<RowPolicySessionConfig>
+): string {
+  const q = quoteIdent;
+  const l = quoteLiteral;
+  return `CREATE OR REPLACE FUNCTION ${q(schema)}.${q('zg_current_caller_id')}() RETURNS uuid
+LANGUAGE sql
+STABLE
+AS $fn$
+  SELECT CASE
+    WHEN current_setting(${l(session.userIdGuc)}, true) ~* '^[0-9a-f-]{36}$'
+    THEN current_setting(${l(session.userIdGuc)}, true)::uuid
+  END;
+$fn$;
+`;
+}
+
+/**
+ * Renders the shared `zg_set_audit_columns()` `BEFORE UPDATE` trigger
+ * function definition (`specs/audit-metadata/design.md`): keeps
+ * `created_at`/`created_by` immutable (reasserted from `OLD`, overriding
+ * whatever the `UPDATE` statement itself supplied), and stamps
+ * `updated_at`/`updated_by` with the current time/caller on every update.
+ * Insert-time values are handled entirely by column defaults (see
+ * {@link buildAuditColumnsAndTriggerSql}), not this trigger — `OLD` doesn't
+ * exist on insert, so this function is wired to `BEFORE UPDATE` only.
+ * Reused by every table's trigger — one function body, not one per table.
+ */
+export function buildSetAuditColumnsFunctionSql(schema: string): string {
+  const q = quoteIdent;
+  return `CREATE OR REPLACE FUNCTION ${q(schema)}.${q('zg_set_audit_columns')}() RETURNS trigger
+LANGUAGE plpgsql
+AS $fn$
+BEGIN
+  NEW.created_at := OLD.created_at;
+  NEW.created_by := OLD.created_by;
+  NEW.updated_at := now();
+  NEW.updated_by := ${q(schema)}.${q('zg_current_caller_id')}();
+  RETURN NEW;
+END;
+$fn$;
+`;
+}
+
+/**
+ * Renders the four audit columns (`created_at`/`updated_at`/`created_by`/
+ * `updated_by`) and the `BEFORE UPDATE` trigger wiring them to
+ * {@link buildSetAuditColumnsFunctionSql}, for one table
+ * (`specs/audit-metadata/design.md`). Used both for the two
+ * manually-applied policy tables (`row_policies`/`column_policies`, via
+ * this function) and hand-appended to the Drizzle-generated migration for
+ * every Drizzle-managed table (core tables plus `role_parents`/
+ * `module_field_catalog`).
+ */
+export function buildAuditColumnsAndTriggerSql(schema: string, table: string): string {
+  const q = quoteIdent;
+  const qualifiedTable = `${q(schema)}.${q(table)}`;
+  return `ALTER TABLE ${qualifiedTable} ADD COLUMN IF NOT EXISTS "created_at" timestamptz NOT NULL DEFAULT now();
+ALTER TABLE ${qualifiedTable} ADD COLUMN IF NOT EXISTS "updated_at" timestamptz NOT NULL DEFAULT now();
+ALTER TABLE ${qualifiedTable} ADD COLUMN IF NOT EXISTS "created_by" uuid DEFAULT ${q(schema)}.${q('zg_current_caller_id')}();
+ALTER TABLE ${qualifiedTable} ADD COLUMN IF NOT EXISTS "updated_by" uuid DEFAULT ${q(schema)}.${q('zg_current_caller_id')}();
+
+DROP TRIGGER IF EXISTS ${q('zg_audit_columns')} ON ${qualifiedTable};
+CREATE TRIGGER ${q('zg_audit_columns')}
+  BEFORE UPDATE ON ${qualifiedTable}
+  FOR EACH ROW EXECUTE FUNCTION ${q(schema)}.${q('zg_set_audit_columns')}();
+`;
+}
+
+/**
  * Generates SQL for shared/base row-policy objects: the policy storage table and
  * helper functions used to evaluate policies against session identity.
  *
@@ -138,7 +219,15 @@ AS $fn$
     )
   );
 $fn$;
-`;
+
+-- Created/updated metadata (specs/audit-metadata/): same two shared functions
+-- generateColumnPolicyBaseSql also emits (idempotent CREATE OR REPLACE, so
+-- applying either or both generators' output, in either order, always leaves
+-- exactly one correct copy of each) plus the audit columns/trigger for this
+-- generator's own policy table.
+${buildCurrentCallerIdFunctionSql(schema, session)}
+${buildSetAuditColumnsFunctionSql(schema)}
+${buildAuditColumnsAndTriggerSql(schema, policyTable)}`;
 
   return { sql };
 }

@@ -16,7 +16,23 @@
  * migrations, entirely independent of this file.
  */
 import { sql } from 'drizzle-orm';
-import { boolean, check, pgTable, primaryKey, text, unique, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, pgTable, primaryKey, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
+
+/**
+ * Created/updated metadata (`specs/audit-metadata/`), spread onto every
+ * table below. `createdAt`/`updatedAt` are populated entirely by column
+ * defaults; `createdBy`/`updatedBy` default to the `zg_current_caller_id()`
+ * function (hand-appended to the generated migration, since drizzle-kit
+ * can't generate function/trigger DDL) and are kept immutable
+ * (`createdAt`/`createdBy`) or re-stamped (`updatedAt`/`updatedBy`) by the
+ * shared `zg_audit_columns` trigger, also hand-appended.
+ */
+const auditColumns = {
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  createdBy: uuid('created_by').default(sql`public.zg_current_caller_id()`),
+  updatedBy: uuid('updated_by').default(sql`public.zg_current_caller_id()`),
+};
 
 // Deliberately no `users` table here: the app owns that table, and Drizzle
 // has no way to reference a table without also generating its CREATE TABLE.
@@ -28,22 +44,26 @@ import { boolean, check, pgTable, primaryKey, text, unique, uuid } from 'drizzle
 export const orgs = pgTable('orgs', {
   id: uuid('id').primaryKey(),
   name: text('name').notNull(),
+  ...auditColumns,
 });
 
 export const departments = pgTable('departments', {
   id: uuid('id').primaryKey(),
   name: text('name').notNull().unique(),
+  ...auditColumns,
 });
 
 export const modules = pgTable('modules', {
   id: uuid('id').primaryKey(),
   key: text('key').notNull().unique(),
+  ...auditColumns,
 });
 
 export const roles = pgTable('roles', {
   id: uuid('id').primaryKey(),
   name: text('name').notNull().unique(),
   isAdmin: boolean('is_admin').notNull().default(false),
+  ...auditColumns,
 });
 
 export const grants = pgTable(
@@ -59,6 +79,7 @@ export const grants = pgTable(
       .notNull()
       .references(() => modules.id),
     actions: text('actions').array().notNull(),
+    ...auditColumns,
   },
   (table) => [primaryKey({ columns: [table.roleId, table.departmentId, table.moduleId] })]
 );
@@ -72,6 +93,7 @@ export const roleParents = pgTable(
     parentRoleId: uuid('parent_role_id')
       .notNull()
       .references(() => roles.id),
+    ...auditColumns,
   },
   (table) => [
     primaryKey({ columns: [table.childRoleId, table.parentRoleId] }),
@@ -89,6 +111,7 @@ export const moduleFieldCatalog = pgTable(
     fieldKey: text('field_key').notNull(),
     tableName: text('table_name').notNull(),
     columnName: text('column_name').notNull(),
+    ...auditColumns,
   },
   (table) => [unique().on(table.moduleKey, table.fieldKey)]
 );
@@ -104,6 +127,7 @@ export const assignments = pgTable(
       .notNull()
       .references(() => orgs.id),
     departmentId: uuid('department_id').references(() => departments.id),
+    ...auditColumns,
   },
   (table) => [unique().on(table.userId, table.roleId, table.orgId, table.departmentId).nullsNotDistinct()]
 );

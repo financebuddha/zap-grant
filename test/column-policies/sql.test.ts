@@ -20,6 +20,19 @@ describe('generateColumnPolicyBaseSql', () => {
     expect(sql).toContain("current_setting('zapgrant.user_id', true)");
     expect(sql).toContain("current_setting('zapgrant.org_id', true)");
     expect(sql).toContain('FROM "public"."assignments" a');
+    // Created/updated metadata (specs/audit-metadata/)
+    expect(sql).toContain('CREATE OR REPLACE FUNCTION "public"."zg_current_caller_id"');
+    expect(sql).toContain('CREATE OR REPLACE FUNCTION "public"."zg_set_audit_columns"');
+    expect(sql).toContain('ADD COLUMN IF NOT EXISTS "created_at" timestamptz NOT NULL DEFAULT now()');
+    expect(sql).toContain('ADD COLUMN IF NOT EXISTS "updated_at" timestamptz NOT NULL DEFAULT now()');
+    expect(sql).toContain(
+      'ADD COLUMN IF NOT EXISTS "created_by" uuid DEFAULT "public"."zg_current_caller_id"()'
+    );
+    expect(sql).toContain(
+      'ADD COLUMN IF NOT EXISTS "updated_by" uuid DEFAULT "public"."zg_current_caller_id"()'
+    );
+    expect(sql).toContain('CREATE TRIGGER "zg_audit_columns"');
+    expect(sql).toContain('BEFORE UPDATE ON "public"."column_policies"');
   });
 
   it('respects custom schema and policy table names', () => {

@@ -15,6 +15,13 @@
       "when": 1794477610390,
       "tag": "0001_gifted_proudstar",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1794485021158,
+      "tag": "0002_wooden_logan",
+      "breakpoints": true
     }
   ]
 }

@@ -5,6 +5,11 @@ import type {
   RowPolicySqlResult,
 } from '@/engine/row-policies/types.js';
 import { DEFAULT_CORE, DEFAULT_SESSION } from '@/engine/row-policies/sql-defaults.js';
+import {
+  buildAuditColumnsAndTriggerSql,
+  buildCurrentCallerIdFunctionSql,
+  buildSetAuditColumnsFunctionSql,
+} from '@/engine/row-policies/sql.js';
 
 const IDENTIFIER_PATTERN = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 
@@ -184,7 +189,15 @@ AS $fn$
       )
   );
 $fn$;
-`;
+
+-- Created/updated metadata (specs/audit-metadata/): same two shared functions
+-- generateRowPolicyBaseSql also emits (idempotent CREATE OR REPLACE, so
+-- applying either or both generators' output, in either order, always leaves
+-- exactly one correct copy of each) plus the audit columns/trigger for this
+-- generator's own policy table.
+${buildCurrentCallerIdFunctionSql(schema, session)}
+${buildSetAuditColumnsFunctionSql(schema)}
+${buildAuditColumnsAndTriggerSql(schema, policyTable)}`;
 
   return { sql };
 }
