@@ -1,5 +1,33 @@
 # zap-grant
 
+> ## ⚠️⚠️ READ BEFORE USING ROW-LEVEL POLICIES ⚠️⚠️
+>
+> If you use this library's **row-level policies** (Postgres RLS,
+> `generateRowPolicyTableSql`), **your application's own database
+> connection must use a dedicated, non-owner Postgres role** — not the
+> same role that owns the protected tables, not the same role your
+> migrations run as.
+>
+> Postgres never applies row-level security to a table's owner (or to a
+> superuser/`BYPASSRLS` role). If your app shares a role with pgAdmin,
+> migrations, cron jobs, or anything else that connects as the table
+> owner, row-level policies will have **zero effect on your app's own
+> queries** — `SELECT`/`INSERT`/`UPDATE`/`DELETE` will all silently bypass
+> every policy you create.
+>
+> **Create a new, dedicated Postgres role for your app before adopting
+> this feature:**
+> ```sql
+> CREATE ROLE app_user LOGIN PASSWORD '...';
+> GRANT USAGE ON SCHEMA public TO app_user;
+> GRANT SELECT, INSERT, UPDATE, DELETE ON <protected_table> TO app_user;
+> ```
+> Point **only** your application's connection pool at this role. Every
+> other system touching the database — pgAdmin, cron, migrations, exports
+> — keeps using whatever role it already does, completely unaffected, with
+> **zero code changes on their end.** See "Row-level policies (Postgres
+> RLS, experimental)" below for the full explanation.
+
 Org/department/role access control for backend apps: a plain data model, one
 SQL check you can paste into psql, and a framework-agnostic enforcement
 function. See `docs/RBAC Blueprint.md` for the full design rationale, and
@@ -352,10 +380,19 @@ throws `ConfigError` naming the path.
 ### 8. Row-level policies (Postgres RLS, experimental)
 
 In addition to app-applied `scopeWhere()`, `zap-grant` can generate
-Postgres RLS setup so reads are filtered by the database (default deny,
-no per-query app changes). Admin-defined policies are stored as data (no DDL
-per policy change). Current implementation is **read-only (`SELECT`)** and
-Postgres-only.
+Postgres RLS setup so both reads **and writes** are filtered by the
+database (default deny, no per-query app changes): a single generated
+policy covers `SELECT`/`INSERT`/`UPDATE`/`DELETE` against the same stored
+policy data. Admin-defined policies are stored as data (no DDL per policy
+change). Postgres-only.
+
+**⚠️ Requires a dedicated, non-owner app role — see the warning at the top
+of this README before applying this SQL.** The generated SQL uses plain
+`ENABLE ROW LEVEL SECURITY` (never `FORCE`) specifically so that pgAdmin,
+migrations, cron jobs, and anything else connecting as the table owner (or
+a superuser) stays completely unaffected with no code changes — but that
+also means your app's own connection must *not* share that role, or these
+policies will have no effect on it either.
 
 ```ts
 import {
@@ -410,10 +447,12 @@ pass a custom `schemaMapping` to `createPgAdapter`, rather than configuring it t
 policy identifiers are validated. **Privileges/threat model:** the
 evaluation function runs as invoker by default, so the querying role needs read access to
 the policy table and core assignment data it consults; grant least privilege. The app role
-should be `NOBYPASSRLS` and must not have unintended direct access paths that bypass RLS.
-Superusers/table owners/bypass roles can bypass RLS by Postgres rules. See
-`specs/row-level-policies/requirements.md` and `specs/row-level-policies/integration.md`
-for details and evolving semantics.
+must be a dedicated, non-owner role (`NOBYPASSRLS`, not the table owner, not a superuser) —
+see the warning at the top of this README. Superusers/table owners/`BYPASSRLS` roles
+always bypass RLS by Postgres rules; this is relied on intentionally so unaware systems
+(pgAdmin, migrations, cron) keep working, and is exactly why the app's own role must be
+different from theirs. See `specs/row-level-policies/requirements.md` and
+`specs/row-level-policies/integration.md` for details and evolving semantics.
 
 ### 9. Column-level masking (Postgres shared view, experimental)
 

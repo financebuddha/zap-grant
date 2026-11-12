@@ -178,7 +178,8 @@ breaks a shipped consumer — the package has never been published.
   `DuplicateCatalogEntryError`/`createDuplicateCatalogEntryError`/
   `isDuplicateCatalogEntryError` for the new repository's duplicate
   `(moduleKey, fieldKey)` case. See `specs/module-field-catalog-persistence/`.
-- **Row-level policies (Postgres RLS, experimental, read-only):** DDL generators
+- **Row-level policies (Postgres RLS, experimental, read + write — see
+  "Fixed" below for the write-path correction):** DDL generators
   `generateRowPolicyBaseSql`/`generateRowPolicyTableSql` (review/apply, no
   auto-exec), data-only policy CRUD (`createRowPolicy`/`updateRowPolicy`/
   `deleteRowPolicy`/`listRowPolicies`/`getRowPolicy`) with pg repository
@@ -306,6 +307,33 @@ breaks a shipped consumer — the package has never been published.
   script it ran isn't in the published `files` allowlist. Fixed by renaming
   it to `npm run setup:hooks` (not a lifecycle hook) and documenting it as a
   manual contributor-only step in `CONTRIBUTING.md`.
+- **Row-level policies: writes were silently broken, now enforced
+  consistently with reads.** `generateRowPolicyTableSql`'s generated SQL
+  previously applied `FORCE ROW LEVEL SECURITY` and created only a
+  `FOR SELECT` policy. Since Postgres treats "no applicable policy" for a
+  command as deny, this meant every `INSERT`/`UPDATE`/`DELETE` against a
+  table this SQL was applied to failed outright for every caller, including
+  the table owner, the moment it was applied — a defect, not a documented
+  trade-off. Fixed by (a) widening the single generated policy to
+  `FOR ALL`, with a `WITH CHECK` clause mirroring the existing `USING`
+  clause, so writes are governed by the exact same row-policy data as
+  reads, and (b) dropping `FORCE` entirely — row-level security now uses
+  plain `ENABLE ROW LEVEL SECURITY`, which Postgres never applies to a
+  table's owner or a superuser/`BYPASSRLS` role. This second change is
+  deliberate, not incidental: it's what lets pgAdmin, migrations, cron
+  jobs, and any other system that was never built to know about this
+  feature keep working completely unchanged — **but it also means your
+  app's own database connection must use a dedicated, non-owner role, not
+  the same role your migrations or other tooling use** (see the warning at
+  the top of `README.md`). **If you already applied the old generated SQL
+  to a live table**, run this remediation before re-generating/re-applying:
+  ```sql
+  DROP POLICY IF EXISTS zg_row_access ON <table>;
+  ALTER TABLE <table> NO FORCE ROW LEVEL SECURITY;
+  -- then re-run generateRowPolicyTableSql({ table: '<table>' }).sql
+  ```
+  See `specs/row-level-policies/requirements.md` (Requirements 7 & 8) and
+  `specs/row-level-policies/design.md` for the full rationale.
 
 ## 0.1.0 — 2026-10-29
 
