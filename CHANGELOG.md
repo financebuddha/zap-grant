@@ -62,6 +62,19 @@ breaks a shipped consumer — the package has never been published.
   hand-maintained `ALTER TABLE ... REFERENCES users(id)` statement that
   Drizzle can't express on its own (`users` is app-owned). Apply all `.sql`
   files under `migrations/` in filename order.
+- **Dropped the `zg_` table-name prefix** for consistency with the original
+  6 core tables (`orgs`/`departments`/`modules`/`roles`/`grants`/
+  `assignments`), none of which were ever prefixed: `zg_role_parents` →
+  `role_parents`, `zg_module_field_catalog` → `module_field_catalog`,
+  and the row/column-policy repositories' default `policyTable`/
+  `catalogTable` option values (`zg_row_policies` → `row_policies`,
+  `zg_column_policies` → `column_policies`). Still overridable via
+  `StoreOptions`/`ModuleFieldCatalogStoreOptions`/`SchemaMapping` for anyone
+  who wants a different name. Generated Postgres function/policy names
+  (`zg_row_visible`, `zg_column_visible`, `zg_column_writable`,
+  `zg_row_access`) are unchanged — only table names were in scope for this
+  cleanup. Migrations regenerated accordingly (`migrations/0001_gifted_proudstar.sql`
+  replaces the prior `0001_talented_magdalene.sql`/`0002_opposite_phalanx.sql`).
 
 ### Added
 

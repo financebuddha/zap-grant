@@ -6,7 +6,7 @@ criterion 5).
 
 ## Overview
 
-Add a new persisted table, `zg_module_field_catalog`, managed through the
+Add a new persisted table, `module_field_catalog`, managed through the
 existing Drizzle schema-as-code + migration pipeline (R1.5) — the same path
 `orgs`/`departments`/`modules`/`roles`/`grants`/`assignments` already take,
 not the "generate SQL, apply manually" path used for row/column policies
@@ -84,7 +84,7 @@ export interface ModuleFieldCatalogRepository {
 export interface ModuleFieldCatalogStoreOptions {
   /** Schema containing the catalog table. Defaults to `public`. */
   schema?: string;
-  /** Catalog table name. Defaults to `zg_module_field_catalog`. */
+  /** Catalog table name. Defaults to `module_field_catalog`. */
   catalogTable?: string;
 }
 ```
@@ -160,7 +160,7 @@ second parameter, no `Map`, no dependency on `AdminRepository` — it is a
 three-line function (shown above).
 
 Trade-off accepted: `grants.module_id` (uuid → `modules.id`) and
-`zg_module_field_catalog.module_key` (text → `modules.key`) now reference
+`module_field_catalog.module_key` (text → `modules.key`) now reference
 `modules` differently from each other. This is a pre-existing schema quirk
 made slightly more visible (not introduced by this change — `modules`
 already carries both a uuid id and a unique key today), and is strictly
@@ -211,7 +211,7 @@ repository call with the pure `createModuleFieldCatalog` builder.
 
 `ModuleFieldCatalogStoreOptions` (`schema`, `catalogTable`) mirrors
 `RowPolicyStoreOptions`/`ColumnPolicyStoreOptions` exactly — same defaults
-pattern (`public` / `zg_module_field_catalog`), same identifier validation
+pattern (`public` / `module_field_catalog`), same identifier validation
 (`assertStoreIdentifier`, reusing the existing `IDENTIFIER_PATTERN` regex
 already duplicated across `pg-row-policies.ts`/`pg-column-policies.ts` — not
 extracted to a shared helper in this change, to avoid an unrelated refactor
@@ -220,13 +220,13 @@ of working code).
 ## Data model
 
 ```sql
-CREATE TABLE "zg_module_field_catalog" (
+CREATE TABLE "module_field_catalog" (
   "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   "module_key" text NOT NULL REFERENCES "modules"("key"),
   "field_key" text NOT NULL,
   "table_name" text NOT NULL,
   "column_name" text NOT NULL,
-  CONSTRAINT "zg_module_field_catalog_module_key_field_key_unique"
+  CONSTRAINT "module_field_catalog_module_key_field_key_unique"
     UNIQUE ("module_key", "field_key")
 );
 ```
@@ -235,7 +235,7 @@ Expressed in `pg-schema.ts` as:
 
 ```ts
 export const moduleFieldCatalog = pgTable(
-  'zg_module_field_catalog',
+  'module_field_catalog',
   {
     id: uuid('id').primaryKey().defaultRandom(),
     moduleKey: text('module_key')
@@ -260,7 +260,7 @@ Reuses existing typed errors where the shape already fits, adds one new
 narrow error type where it doesn't:
 
 - **Duplicate `(module_key, field_key)`** (Postgres unique-violation,
-  code `23505`, on `zg_module_field_catalog_module_key_field_key_unique`):
+  code `23505`, on `module_field_catalog_module_key_field_key_unique`):
   a new `DuplicateCatalogEntryError` (`name`, `moduleKey`, `fieldKey`,
   `cause`), added to `src/shared/errors.ts` following the existing
   `createXError`/`isXError` convention (same shape-discipline as

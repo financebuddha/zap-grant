@@ -35,7 +35,7 @@ mapping survives process restarts and can't silently reference a module that
 doesn't exist.
 
 **Acceptance criteria**
-1. WHEN a catalog entry is created THEN the library SHALL store `moduleId` (FK to `modules.id`), `fieldKey`, `tableName`, and `columnName` in a dedicated table (`zg_module_field_catalog`).
+1. WHEN a catalog entry is created THEN the library SHALL store `moduleId` (FK to `modules.id`), `fieldKey`, `tableName`, and `columnName` in a dedicated table (`module_field_catalog`).
 2. WHEN a catalog entry is created referencing a `moduleId` that does not exist in `modules` THEN the library SHALL reject it at the database level (foreign key constraint) and the repository call SHALL surface a typed error, not a raw driver error.
 3. WHEN a catalog entry is created with a `(moduleId, fieldKey)` pair that already exists THEN the library SHALL reject it with a typed `DuplicateError`-style error rather than creating a second row.
 4. WHEN `tableName` or `columnName` is not a valid SQL identifier THEN the library SHALL throw a `ConfigError` naming the offending field, matching the validation already done for row/column policies.

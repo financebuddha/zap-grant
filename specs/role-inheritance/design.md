@@ -5,7 +5,7 @@ reference requirement numbers (e.g. "R3.1" = Requirement 3, criterion 1).
 
 ## Overview
 
-Add one new table, `zg_role_parents(child_role_id, parent_role_id)` —
+Add one new table, `role_parents(child_role_id, parent_role_id)` —
 a many-to-many edge list over `roles`. No change to `grants`' or `roles`'
 existing columns/primary key (R1.1).
 
@@ -33,7 +33,7 @@ role must be able to inherit from more than one unrelated role at once
 single column cannot represent. A many-to-many edge table is the minimal
 structure that supports that, and the table stays empty (zero rows) for
 any consumer who doesn't use the feature, preserving R1.2/R1.3 exactly the
-same way an unused `zg_row_policies`/`zg_module_field_catalog` table does
+same way an unused `zg_row_policies`/`module_field_catalog` table does
 for those features.
 
 **Why override-by-presence, not union-everything.** Requirement 3 is a
@@ -51,7 +51,7 @@ only the branches that pass through it.
 **Alternative rejected: resolving in application code** (fetch the whole
 role graph, then compute closures in TypeScript). Rejected: it would need
 either N+1 queries (one per role visited) or fetching the entire
-`zg_role_parents`/`grants` tables per check — both worse than one
+`role_parents`/`grants` tables per check — both worse than one
 recursive-CTE round-trip, and it would leak role-graph-walking logic out
 of the adapter layer that every other feature keeps contained there.
 
@@ -106,7 +106,7 @@ export interface SchemaMapping {
   // ...existing sections unchanged...
   roleParents: { table: string; childRoleId: string; parentRoleId: string }; // NEW section
 }
-// DEFAULT_SCHEMA_MAPPING.roleParents = { table: 'zg_role_parents', childRoleId: 'child_role_id', parentRoleId: 'parent_role_id' }
+// DEFAULT_SCHEMA_MAPPING.roleParents = { table: 'role_parents', childRoleId: 'child_role_id', parentRoleId: 'parent_role_id' }
 ```
 
 `addRoleParent`/`removeRoleParent`/`listRoleParents`/`listRoleAncestors`
@@ -151,7 +151,7 @@ the module-field-catalog-persistence feature. Both follow the existing
 
 ```
 src/adapters/backends/
-  pg-schema.ts    # NEW roleParents table (zg_role_parents)
+  pg-schema.ts    # NEW roleParents table (role_parents)
   pg.ts            # buildCheckQuery/buildExplainRowsQuery: per-branch override-aware graph walk
   pg-admin.ts      # addRoleParent/removeRoleParent/listRoleParents/listRoleAncestors
 
@@ -166,7 +166,7 @@ src/shared/
   errors.ts  # CyclicRoleInheritanceError
 
 migrations/
-  000N_role_inheritance.sql   # NEW, drizzle-kit generated (CREATE TABLE zg_role_parents ...)
+  000N_role_inheritance.sql   # NEW, drizzle-kit generated (CREATE TABLE role_parents ...)
 ```
 
 `check.ts`/`explain.ts`/`repository.ts` (`matchesCheckRow`) are listed for
@@ -177,11 +177,11 @@ shell split.
 ## Data model
 
 ```sql
-CREATE TABLE "zg_role_parents" (
+CREATE TABLE "role_parents" (
   "child_role_id" uuid NOT NULL REFERENCES "roles"("id"),
   "parent_role_id" uuid NOT NULL REFERENCES "roles"("id"),
-  CONSTRAINT "zg_role_parents_child_role_id_parent_role_id_pk" PRIMARY KEY ("child_role_id", "parent_role_id"),
-  CONSTRAINT "zg_role_parents_no_self_reference" CHECK ("child_role_id" <> "parent_role_id")
+  CONSTRAINT "role_parents_child_role_id_parent_role_id_pk" PRIMARY KEY ("child_role_id", "parent_role_id"),
+  CONSTRAINT "role_parents_no_self_reference" CHECK ("child_role_id" <> "parent_role_id")
 );
 ```
 
@@ -189,14 +189,14 @@ Expressed in `pg-schema.ts` as:
 
 ```ts
 export const roleParents = pgTable(
-  'zg_role_parents',
+  'role_parents',
   {
     childRoleId: uuid('child_role_id').notNull().references(() => roles.id),
     parentRoleId: uuid('parent_role_id').notNull().references(() => roles.id),
   },
   (table) => [
     primaryKey({ columns: [table.childRoleId, table.parentRoleId] }),
-    check('zg_role_parents_no_self_reference', sql`${table.childRoleId} <> ${table.parentRoleId}`),
+    check('role_parents_no_self_reference', sql`${table.childRoleId} <> ${table.parentRoleId}`),
   ]
 );
 ```
@@ -238,7 +238,7 @@ WITH RECURSIVE frontier AS (
   -- for this (department, module) pair — the override rule (R3.1/R3.2).
   SELECT rp."parent_role_id", f.department_id, f.depth + 1
   FROM frontier f
-  JOIN "zg_role_parents" rp ON rp."child_role_id" = f.role_id
+  JOIN "role_parents" rp ON rp."child_role_id" = f.role_id
   WHERE NOT EXISTS (
           SELECT 1 FROM "grants" g
           WHERE g."role_id" = f.role_id
@@ -319,8 +319,8 @@ configuration value, just a safety valve.
 
 1. Look up the child role. If its `isAdmin` is `true` → reject with `createConfigError('roleParents.childRoleId')` (R6.1) — an admin role already has unconditional whole-org access and cannot be assigned a parent. This check runs before any graph traversal, so it's cheap and fails fast.
 2. If `parentRoleId === childRoleId` → `createCyclicRoleInheritanceError(childRoleId, parentRoleId)` (R5.1).
-3. Otherwise, walk the ancestor set of `parentRoleId` (same `zg_role_parents` traversal as the read path, breadth-first, deduped on visited role id — a small, bounded, admin-operation-rate cost, not a hot path; a plain application-code `Set` of visited ids is sufficient here since there's no SQL-recursion blowup concern outside the hot `check`/`explain` path). If `childRoleId` appears anywhere in that set, adding `childRoleId → parentRoleId` would close a cycle (`childRoleId` would become reachable from itself) → same error as step 2 (R5.2).
-4. Otherwise, `INSERT INTO zg_role_parents (child_role_id, parent_role_id) VALUES ($1, $2)`. If this violates the table's `(child_role_id, parent_role_id)` primary key — the exact edge already exists — translate the unique-violation into `createDuplicateRoleParentError(childRoleId, parentRoleId, cause)` (R4.5) rather than treating it as a no-op success; if it violates either foreign key (an unknown role id), translate into `createInvalidReferenceError`.
+3. Otherwise, walk the ancestor set of `parentRoleId` (same `role_parents` traversal as the read path, breadth-first, deduped on visited role id — a small, bounded, admin-operation-rate cost, not a hot path; a plain application-code `Set` of visited ids is sufficient here since there's no SQL-recursion blowup concern outside the hot `check`/`explain` path). If `childRoleId` appears anywhere in that set, adding `childRoleId → parentRoleId` would close a cycle (`childRoleId` would become reachable from itself) → same error as step 2 (R5.2).
+4. Otherwise, `INSERT INTO role_parents (child_role_id, parent_role_id) VALUES ($1, $2)`. If this violates the table's `(child_role_id, parent_role_id)` primary key — the exact edge already exists — translate the unique-violation into `createDuplicateRoleParentError(childRoleId, parentRoleId, cause)` (R4.5) rather than treating it as a no-op success; if it violates either foreign key (an unknown role id), translate into `createInvalidReferenceError`.
 
 Reusing `ConfigError` for step 1 (rather than a new error type) follows
 the library's existing practice of using `ConfigError` for "this input is
@@ -375,7 +375,7 @@ runtime dependency.
 ## Testing
 
 - `test/role-inheritance/schema.test.ts` — migration applies cleanly on
-  top of the existing schema; `zg_role_parents` rejects a self-reference
+  top of the existing schema; `role_parents` rejects a self-reference
   row at the database level (the `CHECK` constraint).
 - `test/role-inheritance/admin.test.ts` — `addRoleParent`/`removeRoleParent`
   add/remove edges; `addRoleParent` rejects self-reference (R5.1); rejects
@@ -408,7 +408,7 @@ runtime dependency.
     false`) inherits from it and is assigned with `departmentId: null` →
     **not** whole-org scope (admin is not inherited) — the inverse of the
     old single-parent draft's R2.5, now deliberately testing the opposite.
-  - R1.2/R1.3: a role with no `zg_role_parents` rows at all produces output
+  - R1.2/R1.3: a role with no `role_parents` rows at all produces output
     byte-identical to the pre-feature query.
   - R2.6-equivalent: `explain()` on a role whose only path to a grant is
     through a parent reports an allow, not `no_grant_for_role_department`;
