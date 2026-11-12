@@ -1,14 +1,6 @@
 {
   "$schema": "https://typedoc.org/schema.json",
-  "entryPoints": [
-    "src/index.ts",
-    "src/adapters/backends/pg.ts",
-    "src/adapters/backends/mongo.ts",
-    "src/adapters/backends/memory.ts",
-    "src/adapters/frameworks/apollo.ts",
-    "src/adapters/frameworks/express.ts",
-    "src/testing/index.ts"
-  ],
+  "entryPoints": ["src/index.ts", "src/adapters/backends/pg.ts", "src/testing/index.ts"],
   "entryPointStrategy": "resolve",
   "out": "api-docs",
   "name": "zap-grant",
@@ -18,6 +10,7 @@
   "excludeExternals": true,
   "hideGenerator": true,
   "disableSources": true,
+  "highlightLanguages": ["typescript", "javascript", "json", "bash", "sql"],
   "sort": ["source-order"],
   "navigation": {
     "includeCategories": false,
