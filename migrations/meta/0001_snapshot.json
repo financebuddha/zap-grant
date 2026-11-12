@@ -1,5 +1,5 @@
 {
-  "id": "74c20264-8c0f-4b07-a2e5-14baef62e379",
+  "id": "5b832e85-cf62-4494-a33d-033dbf03469d",
   "prevId": "061941b8-5115-4435-a2e7-debe85eab867",
   "version": "7",
   "dialect": "postgresql",
@@ -211,6 +211,73 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.module_field_catalog": {
+      "name": "module_field_catalog",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "module_key": {
+          "name": "module_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "field_key": {
+          "name": "field_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "table_name": {
+          "name": "table_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "column_name": {
+          "name": "column_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "module_field_catalog_module_key_modules_key_fk": {
+          "name": "module_field_catalog_module_key_modules_key_fk",
+          "tableFrom": "module_field_catalog",
+          "tableTo": "modules",
+          "columnsFrom": [
+            "module_key"
+          ],
+          "columnsTo": [
+            "key"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "module_field_catalog_module_key_field_key_unique": {
+          "name": "module_field_catalog_module_key_field_key_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "module_key",
+            "field_key"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.modules": {
       "name": "modules",
       "schema": "",
@@ -269,8 +336,8 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.zg_role_parents": {
-      "name": "zg_role_parents",
+    "public.role_parents": {
+      "name": "role_parents",
       "schema": "",
       "columns": {
         "child_role_id": {
@@ -288,9 +355,9 @@
       },
       "indexes": {},
       "foreignKeys": {
-        "zg_role_parents_child_role_id_roles_id_fk": {
-          "name": "zg_role_parents_child_role_id_roles_id_fk",
-          "tableFrom": "zg_role_parents",
+        "role_parents_child_role_id_roles_id_fk": {
+          "name": "role_parents_child_role_id_roles_id_fk",
+          "tableFrom": "role_parents",
           "tableTo": "roles",
           "columnsFrom": [
             "child_role_id"
@@ -301,9 +368,9 @@
           "onDelete": "no action",
           "onUpdate": "no action"
         },
-        "zg_role_parents_parent_role_id_roles_id_fk": {
-          "name": "zg_role_parents_parent_role_id_roles_id_fk",
-          "tableFrom": "zg_role_parents",
+        "role_parents_parent_role_id_roles_id_fk": {
+          "name": "role_parents_parent_role_id_roles_id_fk",
+          "tableFrom": "role_parents",
           "tableTo": "roles",
           "columnsFrom": [
             "parent_role_id"
@@ -316,8 +383,8 @@
         }
       },
       "compositePrimaryKeys": {
-        "zg_role_parents_child_role_id_parent_role_id_pk": {
-          "name": "zg_role_parents_child_role_id_parent_role_id_pk",
+        "role_parents_child_role_id_parent_role_id_pk": {
+          "name": "role_parents_child_role_id_parent_role_id_pk",
           "columns": [
             "child_role_id",
             "parent_role_id"
@@ -327,9 +394,9 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
-        "zg_role_parents_no_self_reference": {
-          "name": "zg_role_parents_no_self_reference",
-          "value": "\"zg_role_parents\".\"child_role_id\" <> \"zg_role_parents\".\"parent_role_id\""
+        "role_parents_no_self_reference": {
+          "name": "role_parents_no_self_reference",
+          "value": "\"role_parents\".\"child_role_id\" <> \"role_parents\".\"parent_role_id\""
         }
       },
       "isRLSEnabled": false

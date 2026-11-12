@@ -31,7 +31,7 @@ afterAll(async () => {
 beforeEach(async () => {
   await pool.query('DELETE FROM assignments');
   await pool.query('DELETE FROM grants');
-  await pool.query('DELETE FROM zg_role_parents');
+  await pool.query('DELETE FROM role_parents');
   await pool.query('DELETE FROM roles');
 });
 

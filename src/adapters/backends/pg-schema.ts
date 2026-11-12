@@ -64,7 +64,7 @@ export const grants = pgTable(
 );
 
 export const roleParents = pgTable(
-  'zg_role_parents',
+  'role_parents',
   {
     childRoleId: uuid('child_role_id')
       .notNull()
@@ -75,12 +75,12 @@ export const roleParents = pgTable(
   },
   (table) => [
     primaryKey({ columns: [table.childRoleId, table.parentRoleId] }),
-    check('zg_role_parents_no_self_reference', sql`${table.childRoleId} <> ${table.parentRoleId}`),
+    check('role_parents_no_self_reference', sql`${table.childRoleId} <> ${table.parentRoleId}`),
   ]
 );
 
 export const moduleFieldCatalog = pgTable(
-  'zg_module_field_catalog',
+  'module_field_catalog',
   {
     id: uuid('id').primaryKey().defaultRandom(),
     moduleKey: text('module_key')

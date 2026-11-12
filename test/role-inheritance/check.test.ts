@@ -31,7 +31,7 @@ afterAll(async () => {
 beforeEach(async () => {
   await pool.query('DELETE FROM assignments');
   await pool.query('DELETE FROM grants');
-  await pool.query('DELETE FROM zg_role_parents');
+  await pool.query('DELETE FROM role_parents');
   await pool.query('DELETE FROM roles');
 });
 
@@ -58,7 +58,7 @@ async function assign(userId: string, roleId: string, departmentId: string | nul
 }
 
 describe('role inheritance: grant resolution', () => {
-  it('a role with no zg_role_parents rows behaves exactly as before (no inheritance)', async () => {
+  it('a role with no role_parents rows behaves exactly as before (no inheritance)', async () => {
     const r = await role('plain');
     await grant(r.id, ['read']);
     const user = randomUUID();

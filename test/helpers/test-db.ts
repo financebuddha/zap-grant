@@ -19,7 +19,7 @@ export function testDatabaseUrl(): string {
 export async function freshTestPool(): Promise<pg.Pool> {
   const pool = new pg.Pool({ connectionString: testDatabaseUrl() });
   await pool.query(
-    'DROP TABLE IF EXISTS assignments, grants, zg_role_parents, zg_module_field_catalog, roles, modules, departments, orgs, users CASCADE'
+    'DROP TABLE IF EXISTS assignments, grants, role_parents, module_field_catalog, roles, modules, departments, orgs, users CASCADE'
   );
   // App-owned users table — the library's AccessRepository only references
   // users(id); email/name are nullable and only used by AdminRepository tests.

@@ -20,14 +20,14 @@ const ORG = randomUUID();
 const ROLE_AGENT = randomUUID();
 const USER_A = randomUUID();
 const MODULE = 'processing';
-const APP_ROLE = 'zg_module_field_catalog_test_app';
+const APP_ROLE = 'module_field_catalog_test_app';
 
 beforeAll(async () => {
   pool = await freshTestPool();
-  await pool.query('DROP TABLE IF EXISTS zg_row_policies CASCADE');
+  await pool.query('DROP TABLE IF EXISTS row_policies CASCADE');
   await pool.query('DROP FUNCTION IF EXISTS public.zg_row_visible(text, jsonb) CASCADE');
   await pool.query(generateRowPolicyBaseSql().sql);
-  await pool.query('DROP TABLE IF EXISTS zg_column_policies CASCADE');
+  await pool.query('DROP TABLE IF EXISTS column_policies CASCADE');
   await pool.query('DROP FUNCTION IF EXISTS public.zg_column_visible(text, text) CASCADE');
   await pool.query('DROP FUNCTION IF EXISTS public.zg_column_writable(text, text) CASCADE');
   await pool.query(generateColumnPolicyBaseSql().sql);
@@ -70,7 +70,7 @@ beforeAll(async () => {
   await pool.query(`CREATE ROLE ${APP_ROLE} NOLOGIN NOBYPASSRLS`);
   await pool.query(`GRANT USAGE ON SCHEMA public TO ${APP_ROLE}`);
   await pool.query(
-    `GRANT SELECT ON processing_emails, processing_emails_secured, zg_row_policies, zg_column_policies, assignments, roles, orgs, users, departments, modules, grants TO ${APP_ROLE}`
+    `GRANT SELECT ON processing_emails, processing_emails_secured, row_policies, column_policies, assignments, roles, orgs, users, departments, modules, grants TO ${APP_ROLE}`
   );
 });
 
@@ -79,8 +79,8 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  await pool.query('DELETE FROM zg_row_policies');
-  await pool.query('DELETE FROM zg_column_policies');
+  await pool.query('DELETE FROM row_policies');
+  await pool.query('DELETE FROM column_policies');
   await pool.query('DELETE FROM processing_emails');
 });
 

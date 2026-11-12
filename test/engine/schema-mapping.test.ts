@@ -55,7 +55,7 @@ describe('resolveSchemaMapping', () => {
 
   it('resolves roleParents to its defaults and deep-merges an override', () => {
     expect(resolveSchemaMapping().roleParents).toEqual({
-      table: 'zg_role_parents',
+      table: 'role_parents',
       childRoleId: 'child_role_id',
       parentRoleId: 'parent_role_id',
     });

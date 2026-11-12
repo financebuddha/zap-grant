@@ -18,7 +18,7 @@ const ROLE_OTHER = randomUUID();
 
 beforeAll(async () => {
   pool = await freshTestPool();
-  await pool.query('DROP TABLE IF EXISTS zg_column_policies CASCADE');
+  await pool.query('DROP TABLE IF EXISTS column_policies CASCADE');
   await pool.query('DROP FUNCTION IF EXISTS public.zg_column_visible(text, text) CASCADE');
   await pool.query('DROP FUNCTION IF EXISTS public.zg_column_writable(text, text) CASCADE');
   await pool.query(generateColumnPolicyBaseSql().sql);
@@ -42,7 +42,7 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  await pool.query('DELETE FROM zg_column_policies');
+  await pool.query('DELETE FROM column_policies');
 });
 
 async function checkAs(userId: string, orgId: string, tableName: string, columns: string[]) {

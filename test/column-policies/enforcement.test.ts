@@ -22,11 +22,11 @@ const APP_ROLE = 'zg_column_mask_test_app';
 
 beforeAll(async () => {
   pool = await freshTestPool();
-  await pool.query('DROP TABLE IF EXISTS zg_column_policies CASCADE');
+  await pool.query('DROP TABLE IF EXISTS column_policies CASCADE');
   await pool.query('DROP FUNCTION IF EXISTS public.zg_column_visible(text, text) CASCADE');
   await pool.query(generateColumnPolicyBaseSql().sql);
 
-  await pool.query('DROP TABLE IF EXISTS zg_row_policies CASCADE');
+  await pool.query('DROP TABLE IF EXISTS row_policies CASCADE');
   await pool.query('DROP FUNCTION IF EXISTS public.zg_row_visible(text, jsonb) CASCADE');
   await pool.query(generateRowPolicyBaseSql().sql);
 
@@ -78,7 +78,7 @@ beforeAll(async () => {
   await pool.query(`CREATE ROLE ${APP_ROLE} NOLOGIN NOBYPASSRLS`);
   await pool.query(`GRANT USAGE ON SCHEMA public TO ${APP_ROLE}`);
   await pool.query(
-    `GRANT SELECT ON processing_emails, processing_emails_secured, zg_column_policies, zg_row_policies, assignments, roles, orgs, users, departments, modules, grants TO ${APP_ROLE}`
+    `GRANT SELECT ON processing_emails, processing_emails_secured, column_policies, row_policies, assignments, roles, orgs, users, departments, modules, grants TO ${APP_ROLE}`
   );
 });
 
@@ -87,8 +87,8 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  await pool.query('DELETE FROM zg_column_policies');
-  await pool.query('DELETE FROM zg_row_policies');
+  await pool.query('DELETE FROM column_policies');
+  await pool.query('DELETE FROM row_policies');
   await pool.query('DELETE FROM processing_emails');
 });
 

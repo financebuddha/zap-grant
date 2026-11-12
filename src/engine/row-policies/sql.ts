@@ -28,7 +28,7 @@ function quoteLiteral(value: string): string {
 
 function resolveBaseOptions(opts: RowPolicyBaseSqlOptions = {}) {
   const schema = assertIdentifier(opts.schema ?? 'public', 'rowPolicy.base.schema');
-  const policyTable = assertIdentifier(opts.policyTable ?? 'zg_row_policies', 'rowPolicy.base.policyTable');
+  const policyTable = assertIdentifier(opts.policyTable ?? 'row_policies', 'rowPolicy.base.policyTable');
   const core = opts.core ?? DEFAULT_CORE;
   const assignments = {
     schema: assertIdentifier(core.assignments.schema ?? 'public', 'rowPolicy.core.assignments.schema'),
@@ -167,7 +167,7 @@ export function generateRowPolicyTableSql(opts: RowPolicyTableSqlOptions): RowPo
   const schema = assertIdentifier(rawOpts.schema ?? 'public', 'rowPolicy.table.schema');
   const table = assertIdentifier(rawOpts.table, 'rowPolicy.table.table');
   const policySchema = assertIdentifier(rawOpts.policySchema ?? 'public', 'rowPolicy.table.policySchema');
-  assertIdentifier(rawOpts.policyTable ?? 'zg_row_policies', 'rowPolicy.table.policyTable');
+  assertIdentifier(rawOpts.policyTable ?? 'row_policies', 'rowPolicy.table.policyTable');
   const policyName = assertIdentifier(rawOpts.policyName ?? 'zg_row_access', 'rowPolicy.table.policyName');
   // Validate session options for API consistency even if per-table SQL does not embed GUC names.
   resolveSession(rawOpts.session);

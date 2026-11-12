@@ -5,7 +5,7 @@ import { isConfigError } from '@/shared/errors.js';
 describe('generateRowPolicyBaseSql', () => {
   it('generates base table and evaluation function with defaults', () => {
     const { sql } = generateRowPolicyBaseSql();
-    expect(sql).toContain('CREATE TABLE IF NOT EXISTS "public"."zg_row_policies"');
+    expect(sql).toContain('CREATE TABLE IF NOT EXISTS "public"."row_policies"');
     expect(sql).toContain('table_name text NOT NULL');
     expect(sql).toContain('constraints jsonb NOT NULL');
     expect(sql).toContain('CREATE OR REPLACE FUNCTION "public"."zg_row_visible"');

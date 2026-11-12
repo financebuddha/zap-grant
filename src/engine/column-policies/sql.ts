@@ -35,7 +35,7 @@ function resolveSession(opts?: RowPolicySessionConfig): Required<RowPolicySessio
 export interface ColumnPolicyBaseSqlOptions {
   /** Schema containing the shared column-policy objects. Defaults to `public`. */
   schema?: string;
-  /** Name of the policy storage table. Defaults to `zg_column_policies`. */
+  /** Name of the policy storage table. Defaults to `column_policies`. */
   policyTable?: string;
   /** Mapping of core zap-grant tables/columns used to resolve caller roles. Reuses the row-policies shape. */
   core?: RowPolicyCoreMapping;
@@ -46,7 +46,7 @@ export interface ColumnPolicyBaseSqlOptions {
 function resolveBaseOptions(opts: ColumnPolicyBaseSqlOptions = {}) {
   const schema = assertIdentifier(opts.schema ?? 'public', 'columnPolicy.base.schema');
   const policyTable = assertIdentifier(
-    opts.policyTable ?? 'zg_column_policies',
+    opts.policyTable ?? 'column_policies',
     'columnPolicy.base.policyTable'
   );
   const core = opts.core ?? DEFAULT_CORE;
@@ -202,7 +202,7 @@ export interface ColumnMaskViewSqlOptions {
   viewName?: string;
   /** Schema containing the shared column-policy objects. Defaults to `public`. */
   policySchema?: string;
-  /** Name of the shared policy storage table. Defaults to `zg_column_policies`. */
+  /** Name of the shared policy storage table. Defaults to `column_policies`. */
   policyTable?: string;
   /** Session GUC names used by `zg_column_visible`. Reuses the row-policies shape. */
   session?: RowPolicySessionConfig;
@@ -237,7 +237,7 @@ export function generateColumnMaskViewSql(opts: ColumnMaskViewSqlOptions): RowPo
   const schema = assertIdentifier(rawOpts.schema ?? 'public', 'columnPolicy.view.schema');
   const table = assertIdentifier(rawOpts.table, 'columnPolicy.view.table');
   const policySchema = assertIdentifier(rawOpts.policySchema ?? 'public', 'columnPolicy.view.policySchema');
-  assertIdentifier(rawOpts.policyTable ?? 'zg_column_policies', 'columnPolicy.view.policyTable');
+  assertIdentifier(rawOpts.policyTable ?? 'column_policies', 'columnPolicy.view.policyTable');
   const viewName = assertIdentifier(rawOpts.viewName ?? `${table}_secured`, 'columnPolicy.view.viewName');
   resolveSession(rawOpts.session);
 

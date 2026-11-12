@@ -58,6 +58,6 @@ export interface RowPolicyRepository {
 export interface RowPolicyStoreOptions {
   /** Schema containing the policy storage table. Defaults to `public`. */
   schema?: string;
-  /** Policy storage table name. Defaults to `zg_row_policies`. */
+  /** Policy storage table name. Defaults to `row_policies`. */
   policyTable?: string;
 }

@@ -40,6 +40,6 @@ export interface ModuleFieldCatalogRepository {
 export interface ModuleFieldCatalogStoreOptions {
   /** Schema containing the catalog table. Defaults to `public`. */
   schema?: string;
-  /** Catalog table name. Defaults to `zg_module_field_catalog`. */
+  /** Catalog table name. Defaults to `module_field_catalog`. */
   catalogTable?: string;
 }

@@ -37,7 +37,7 @@ function assertSqlIdentifier(value: string, label: string): string {
 function resolveStore(opts: ModuleFieldCatalogStoreOptions = {}) {
   const schema = assertStoreIdentifier(opts.schema ?? 'public', 'moduleFieldCatalog.store.schema');
   const catalogTable = assertStoreIdentifier(
-    opts.catalogTable ?? 'zg_module_field_catalog',
+    opts.catalogTable ?? 'module_field_catalog',
     'moduleFieldCatalog.store.catalogTable'
   );
   return { schema, catalogTable };

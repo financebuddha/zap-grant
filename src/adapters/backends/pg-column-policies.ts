@@ -22,7 +22,7 @@ function assertStoreIdentifier(value: string, label: string): string {
 function resolveStore(opts: ColumnPolicyStoreOptions = {}) {
   const schema = assertStoreIdentifier(opts.schema ?? 'public', 'columnPolicy.store.schema');
   const policyTable = assertStoreIdentifier(
-    opts.policyTable ?? 'zg_column_policies',
+    opts.policyTable ?? 'column_policies',
     'columnPolicy.store.policyTable'
   );
   return { schema, policyTable };

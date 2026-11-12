@@ -58,6 +58,6 @@ export interface ColumnPolicyRepository {
 export interface ColumnPolicyStoreOptions {
   /** Schema containing the policy storage table. Defaults to `public`. */
   schema?: string;
-  /** Policy storage table name. Defaults to `zg_column_policies`. */
+  /** Policy storage table name. Defaults to `column_policies`. */
   policyTable?: string;
 }

@@ -47,7 +47,7 @@ export const DEFAULT_SCHEMA_MAPPING: SchemaMapping = {
     departmentId: 'department_id',
   },
   users: { table: 'users', id: 'id', email: 'email', name: 'name' },
-  roleParents: { table: 'zg_role_parents', childRoleId: 'child_role_id', parentRoleId: 'parent_role_id' },
+  roleParents: { table: 'role_parents', childRoleId: 'child_role_id', parentRoleId: 'parent_role_id' },
 };
 
 const IDENTIFIER_PATTERN = /^[a-zA-Z_][a-zA-Z0-9_]*$/;

@@ -25,7 +25,7 @@ afterAll(async () => {
 const MODULE_KEY = 'email_management';
 
 beforeEach(async () => {
-  await pool.query('DELETE FROM zg_module_field_catalog');
+  await pool.query('DELETE FROM module_field_catalog');
   await pool.query('DELETE FROM modules');
   await pool.query('INSERT INTO modules (id, key) VALUES ($1, $2)', [randomUUID(), MODULE_KEY]);
 });

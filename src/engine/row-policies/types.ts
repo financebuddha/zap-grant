@@ -6,7 +6,7 @@
 export interface RowPolicyBaseSqlOptions {
   /** Schema containing the shared row-policy objects. Defaults to `public`. */
   schema?: string;
-  /** Name of the policy storage table. Defaults to `zg_row_policies`. */
+  /** Name of the policy storage table. Defaults to `row_policies`. */
   policyTable?: string;
   /**
    * Mapping of core zap-grant tables/columns used to resolve caller roles from
@@ -39,7 +39,7 @@ export interface RowPolicyTableSqlOptions {
   table: string;
   /** Schema containing the shared row-policy objects. Defaults to `public`. */
   policySchema?: string;
-  /** Name of the shared policy storage table. Defaults to `zg_row_policies`. */
+  /** Name of the shared policy storage table. Defaults to `row_policies`. */
   policyTable?: string;
   /** Name of the generated Postgres policy. Defaults to `zg_row_access`. */
   policyName?: string;
