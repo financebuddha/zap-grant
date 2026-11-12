@@ -25,3 +25,13 @@ export interface SetGrantsInput {
   moduleId: string;
   actions: string[];
 }
+
+export interface AddRoleParentInput {
+  childRoleId: string;
+  parentRoleId: string;
+}
+
+export interface RemoveRoleParentInput {
+  childRoleId: string;
+  parentRoleId: string;
+}

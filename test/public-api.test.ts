@@ -48,6 +48,45 @@ describe('public API surface (dist/esm/index.js)', () => {
     expect(mod.isConfigError(mod.createConfigError('field'))).toBe(true);
     expect(mod.createForbiddenError('key')).toBeInstanceOf(Error);
     expect(mod.isForbiddenError(mod.createForbiddenError('key'))).toBe(true);
+
+    const moduleFieldCatalogExports = [
+      'createModuleFieldCatalog',
+      'grantModuleColumnAccess',
+      'grantModuleRowConstraint',
+      'grantModuleScope',
+    ];
+    for (const name of moduleFieldCatalogExports) {
+      expect(typeof mod[name], `expected ${name} to be exported`).toBe('function');
+    }
+
+    const roleInheritanceExports = [
+      'addRoleParent',
+      'removeRoleParent',
+      'listRoleParents',
+      'listRoleAncestors',
+    ];
+    for (const name of roleInheritanceExports) {
+      expect(typeof mod[name], `expected ${name} to be exported`).toBe('function');
+    }
+
+    expect(mod.createCyclicRoleInheritanceError).toBeTypeOf('function');
+    expect(mod.isCyclicRoleInheritanceError).toBeTypeOf('function');
+    expect(
+      (mod.isCyclicRoleInheritanceError as (err: unknown) => boolean)(
+        (mod.createCyclicRoleInheritanceError as (childRoleId: string, parentRoleId: string) => Error)(
+          'c',
+          'p'
+        )
+      )
+    ).toBe(true);
+
+    expect(mod.createDuplicateRoleParentError).toBeTypeOf('function');
+    expect(mod.isDuplicateRoleParentError).toBeTypeOf('function');
+    expect(
+      (mod.isDuplicateRoleParentError as (err: unknown) => boolean)(
+        (mod.createDuplicateRoleParentError as (childRoleId: string, parentRoleId: string) => Error)('c', 'p')
+      )
+    ).toBe(true);
   });
 });
 

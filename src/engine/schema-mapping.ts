@@ -19,6 +19,7 @@ export interface SchemaMapping {
   grants: { table: string; roleId: string; departmentId: string; moduleId: string; actions: string };
   assignments: { table: string; userId: string; roleId: string; orgId: string; departmentId: string };
   users: { table: string; id: string; email: string; name: string };
+  roleParents: { table: string; childRoleId: string; parentRoleId: string };
 }
 
 /** Only the tables/columns that differ from {@link DEFAULT_SCHEMA_MAPPING} need to be given. */
@@ -46,6 +47,7 @@ export const DEFAULT_SCHEMA_MAPPING: SchemaMapping = {
     departmentId: 'department_id',
   },
   users: { table: 'users', id: 'id', email: 'email', name: 'name' },
+  roleParents: { table: 'zg_role_parents', childRoleId: 'child_role_id', parentRoleId: 'parent_role_id' },
 };
 
 const IDENTIFIER_PATTERN = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
@@ -74,6 +76,7 @@ export function resolveSchemaMapping(partial: PartialSchemaMapping = {}): Schema
     grants: { ...DEFAULT_SCHEMA_MAPPING.grants, ...partial.grants },
     assignments: { ...DEFAULT_SCHEMA_MAPPING.assignments, ...partial.assignments },
     users: { ...DEFAULT_SCHEMA_MAPPING.users, ...partial.users },
+    roleParents: { ...DEFAULT_SCHEMA_MAPPING.roleParents, ...partial.roleParents },
   };
 
   // Every property of every table shape in SchemaMapping is a string; the cast reflects

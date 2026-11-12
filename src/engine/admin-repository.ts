@@ -1,3 +1,5 @@
+import type { AddRoleParentInput, RemoveRoleParentInput } from '@/admin/types.js';
+
 export interface AdminRole {
   id: string;
   name: string;
@@ -79,4 +81,17 @@ export interface AdminRepository {
   createDepartment(name: string): Promise<AdminDepartment>;
   /** Creates a module, or returns the existing one if the key already exists. */
   createModule(key: string): Promise<AdminModule>;
+  /**
+   * Records that `childRoleId` inherits from `parentRoleId`.
+   * @throws {ConfigError} If the child role's `isAdmin` is `true`.
+   * @throws {CyclicRoleInheritanceError} If the edge is a self-reference, or would close a cycle.
+   * @throws {DuplicateRoleParentError} If this exact edge already exists.
+   */
+  addRoleParent(input: AddRoleParentInput): Promise<void>;
+  /** Removes a specific parent relationship; a role's other parents, if any, are unaffected. */
+  removeRoleParent(input: RemoveRoleParentInput): Promise<void>;
+  /** Returns a role's direct parents only (no transitive ancestors). */
+  listRoleParents(roleId: string): Promise<AdminRole[]>;
+  /** Returns every role reachable from `roleId` by following parent relationships transitively, each once. */
+  listRoleAncestors(roleId: string): Promise<AdminRole[]>;
 }

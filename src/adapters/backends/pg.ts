@@ -56,6 +56,51 @@ function parseForeignKeyDetail(err: unknown): { field: string; value: string } |
 // (unchanged text; see specs/pluggable-adapters/legacy-reference/ for the
 // pre-redesign originals). Postgres-adapter-internal now, not library-wide.
 
+/**
+ * Shared `WITH RECURSIVE` role-closure fragment for `buildCheckQuery`/
+ * `buildExplainRowsQuery`, implementing the role-inheritance override rule
+ * (specs/role-inheritance): starting from each matching assignment row
+ * (one `frontier` seed per assignment, keyed by `origin_role_id`), a
+ * role's parents are only visited if that role has no `grants` row of its
+ * own for the `(department, module)` pair being resolved — a role with its
+ * own grant there is "closed" and contributes without expanding further on
+ * that branch. Plain `UNION` (not `UNION ALL`) collapses branches that
+ * reconverge on the same role at the same depth, so a diamond-shaped graph
+ * doesn't re-expand both arms independently; `depth < 50` is the
+ * read-time cycle/runaway-recursion backstop, independent of the
+ * write-time cycle rejection in `pg-admin.ts`'s `addRoleParent`.
+ * `isAdmin`'s whole-org bypass is deliberately NOT part of this closure —
+ * it's read only from the directly assigned role in the final query below,
+ * never inherited (role-inheritance R3.4).
+ */
+function buildRoleClosureCte(mapping: SchemaMapping): string {
+  const a = mapping.assignments;
+  const g = mapping.grants;
+  const m = mapping.modules;
+  const rp = mapping.roleParents;
+  const q = quoteIdent;
+
+  return `
+frontier AS (
+  SELECT a.${q(a.roleId)} AS role_id, a.${q(a.roleId)} AS origin_role_id, a.${q(a.departmentId)} AS department_id, 0 AS depth
+  FROM ${q(a.table)} a
+  WHERE a.${q(a.userId)} = $1 AND a.${q(a.orgId)} = $2 AND a.${q(a.departmentId)} IS NOT NULL
+
+  UNION
+
+  SELECT rp.${q(rp.parentRoleId)}, f.origin_role_id, f.department_id, f.depth + 1
+  FROM frontier f
+  JOIN ${q(rp.table)} rp ON rp.${q(rp.childRoleId)} = f.role_id
+  WHERE NOT EXISTS (
+          SELECT 1 FROM ${q(g.table)} g
+          WHERE g.${q(g.roleId)} = f.role_id
+            AND g.${q(g.departmentId)} = f.department_id
+            AND g.${q(g.moduleId)} = (SELECT ${q(m.id)} FROM ${q(m.table)} WHERE ${q(m.key)} = $3)
+        )
+    AND f.depth < 50
+)`;
+}
+
 function buildCheckQuery(mapping: SchemaMapping): string {
   const a = mapping.assignments;
   const r = mapping.roles;
@@ -64,16 +109,28 @@ function buildCheckQuery(mapping: SchemaMapping): string {
   const q = quoteIdent;
 
   return `
+WITH RECURSIVE ${buildRoleClosureCte(mapping)},
+granted AS (
+  SELECT DISTINCT f.origin_role_id, f.department_id
+  FROM frontier f
+  JOIN ${q(g.table)} g ON g.${q(g.roleId)} = f.role_id
+                      AND g.${q(g.departmentId)} = f.department_id
+                      AND g.${q(g.moduleId)} = (SELECT ${q(m.id)} FROM ${q(m.table)} WHERE ${q(m.key)} = $3)
+  WHERE $4 = ANY (g.${q(g.actions)})
+)
 SELECT a.${q(a.departmentId)} AS department_id, r.${q(r.isAdmin)} AS is_admin
 FROM ${q(a.table)} a
-JOIN ${q(r.table)} r       ON r.${q(r.id)} = a.${q(a.roleId)}
-JOIN ${q(m.table)} m       ON m.${q(m.key)} = $3
-LEFT JOIN ${q(g.table)} g  ON g.${q(g.roleId)} = a.${q(a.roleId)}
-                          AND g.${q(g.departmentId)} = a.${q(a.departmentId)}
-                          AND g.${q(g.moduleId)} = m.${q(m.id)}
+JOIN ${q(r.table)} r ON r.${q(r.id)} = a.${q(a.roleId)}
+JOIN ${q(m.table)} m ON m.${q(m.key)} = $3
 WHERE a.${q(a.userId)} = $1
   AND a.${q(a.orgId)}  = $2
-  AND ((r.${q(r.isAdmin)} AND a.${q(a.departmentId)} IS NULL) OR $4 = ANY (g.${q(g.actions)}))
+  AND (
+    (r.${q(r.isAdmin)} AND a.${q(a.departmentId)} IS NULL)
+    OR EXISTS (
+         SELECT 1 FROM granted gr
+         WHERE gr.origin_role_id = a.${q(a.roleId)} AND gr.department_id = a.${q(a.departmentId)}
+       )
+  )
 `;
 }
 
@@ -85,13 +142,20 @@ function buildExplainRowsQuery(mapping: SchemaMapping): string {
   const q = quoteIdent;
 
   return `
-SELECT a.${q(a.departmentId)} AS department_id, r.${q(r.isAdmin)} AS is_admin, g.${q(g.actions)} AS actions
+WITH RECURSIVE ${buildRoleClosureCte(mapping)},
+resolved AS (
+  SELECT f.origin_role_id, f.department_id, array_agg(DISTINCT act) AS actions
+  FROM frontier f
+  JOIN ${q(g.table)} g ON g.${q(g.roleId)} = f.role_id
+                      AND g.${q(g.departmentId)} = f.department_id
+                      AND g.${q(g.moduleId)} = (SELECT ${q(m.id)} FROM ${q(m.table)} WHERE ${q(m.key)} = $3)
+  CROSS JOIN LATERAL unnest(g.${q(g.actions)}) AS act
+  GROUP BY f.origin_role_id, f.department_id
+)
+SELECT a.${q(a.departmentId)} AS department_id, r.${q(r.isAdmin)} AS is_admin, res.actions AS actions
 FROM ${q(a.table)} a
-JOIN ${q(r.table)} r        ON r.${q(r.id)} = a.${q(a.roleId)}
-LEFT JOIN ${q(m.table)} m   ON m.${q(m.key)} = $3
-LEFT JOIN ${q(g.table)} g   ON g.${q(g.roleId)} = a.${q(a.roleId)}
-                           AND g.${q(g.departmentId)} = a.${q(a.departmentId)}
-                           AND g.${q(g.moduleId)} = m.${q(m.id)}
+JOIN ${q(r.table)} r ON r.${q(r.id)} = a.${q(a.roleId)}
+LEFT JOIN resolved res ON res.origin_role_id = a.${q(a.roleId)} AND res.department_id = a.${q(a.departmentId)}
 WHERE a.${q(a.userId)} = $1
   AND a.${q(a.orgId)}  = $2
 `;
