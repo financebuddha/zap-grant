@@ -71,8 +71,9 @@ beforeAll(async () => {
   await pool.query(`CREATE ROLE ${APP_ROLE} NOLOGIN NOBYPASSRLS`);
   await pool.query(`GRANT USAGE ON SCHEMA public TO ${APP_ROLE}`);
   await pool.query(
-    `GRANT SELECT ON marketing_reports, row_policies, assignments, roles, orgs, users, departments, modules, grants TO ${APP_ROLE}`
+    `GRANT SELECT ON row_policies, assignments, roles, orgs, users, departments, modules, grants TO ${APP_ROLE}`
   );
+  await pool.query(`GRANT SELECT, INSERT, UPDATE, DELETE ON marketing_reports TO ${APP_ROLE}`);
 });
 
 afterAll(async () => {
@@ -106,6 +107,34 @@ async function selectAs(userId: string, orgId: string) {
       'SELECT id, lender_code FROM marketing_reports ORDER BY lender_code, id'
     );
     return rows;
+  });
+}
+
+async function insertAs(
+  userId: string,
+  orgId: string,
+  row: { id: string; org_id: string; lender_code: string; department_id: string | null; note?: string }
+) {
+  return withRowPolicyIdentity(pool, { userId, orgId }, async (client) => {
+    await client.query(`SET LOCAL ROLE ${APP_ROLE}`);
+    await client.query(
+      'INSERT INTO marketing_reports (id, org_id, lender_code, department_id, note) VALUES ($1,$2,$3,$4,$5)',
+      [row.id, row.org_id, row.lender_code, row.department_id, row.note ?? null]
+    );
+  });
+}
+
+async function updateAs(userId: string, orgId: string, id: string, newLenderCode: string) {
+  return withRowPolicyIdentity(pool, { userId, orgId }, async (client) => {
+    await client.query(`SET LOCAL ROLE ${APP_ROLE}`);
+    return client.query('UPDATE marketing_reports SET lender_code = $2 WHERE id = $1', [id, newLenderCode]);
+  });
+}
+
+async function deleteAs(userId: string, orgId: string, id: string) {
+  return withRowPolicyIdentity(pool, { userId, orgId }, async (client) => {
+    await client.query(`SET LOCAL ROLE ${APP_ROLE}`);
+    return client.query('DELETE FROM marketing_reports WHERE id = $1', [id]);
   });
 }
 
@@ -195,5 +224,123 @@ describe('row-level policy enforcement (Req 3, Req 5)', () => {
     expect(rows[0]).toBeDefined();
     expect(data[0]).toBeDefined();
     expect(rows.map((r) => r.id)).toEqual([data[0]?.id]);
+  });
+});
+
+describe('row-level policy enforcement — writes (Req 7)', () => {
+  it('INSERT satisfying the policy constraints succeeds; violating them is rejected (Req 7.2)', async () => {
+    const repo = createPgRowPolicyRepository(pool);
+    await createRowPolicy(repo, {
+      tableName: 'marketing_reports',
+      roleId: ROLE_ALLOWED,
+      orgId: ORG_1,
+      constraints: { lender_code: ['X'] },
+    });
+
+    await expect(
+      insertAs(USER_A, ORG_1, { id: randomUUID(), org_id: ORG_1, lender_code: 'X', department_id: null })
+    ).resolves.toBeUndefined();
+
+    await expect(
+      insertAs(USER_A, ORG_1, {
+        id: randomUUID(),
+        org_id: ORG_1,
+        lender_code: 'NOT_ALLOWED',
+        department_id: null,
+      })
+    ).rejects.toThrow(/row-level security/i);
+  });
+
+  it('UPDATE requires the existing row visible (USING) and the new row to remain visible (WITH CHECK) (Req 7.3)', async () => {
+    const data = await seedReports();
+    const repo = createPgRowPolicyRepository(pool);
+    await createRowPolicy(repo, {
+      tableName: 'marketing_reports',
+      roleId: ROLE_ALLOWED,
+      orgId: ORG_1,
+      constraints: { lender_code: ['X', 'Y'] },
+    });
+
+    const visibleRow = data[0]; // lender_code 'X'
+    const invisibleRow = data[2]; // org_id ORG_2, never matches
+    expect(visibleRow).toBeDefined();
+    expect(invisibleRow).toBeDefined();
+
+    // existing row not visible to this caller at all -> affects zero rows, no error
+    const resultOnInvisible = await updateAs(USER_A, ORG_1, invisibleRow?.id ?? '', 'Y');
+    expect(resultOnInvisible.rowCount).toBe(0);
+
+    // existing row visible, new value still satisfies the policy -> succeeds
+    const resultOnVisible = await updateAs(USER_A, ORG_1, visibleRow?.id ?? '', 'Y');
+    expect(resultOnVisible.rowCount).toBe(1);
+
+    // existing row visible, but the new value would fall outside the policy -> rejected
+    await expect(updateAs(USER_A, ORG_1, visibleRow?.id ?? '', 'NOT_ALLOWED')).rejects.toThrow(
+      /row-level security/i
+    );
+  });
+
+  it('DELETE requires the row to be visible (USING) (Req 7.4)', async () => {
+    const data = await seedReports();
+    const repo = createPgRowPolicyRepository(pool);
+    await createRowPolicy(repo, {
+      tableName: 'marketing_reports',
+      roleId: ROLE_ALLOWED,
+      orgId: ORG_1,
+      constraints: { lender_code: ['X'] },
+    });
+
+    const invisibleRow = data[2];
+    const visibleRow = data[0];
+    expect(invisibleRow).toBeDefined();
+    expect(visibleRow).toBeDefined();
+
+    const invisibleResult = await deleteAs(USER_A, ORG_1, invisibleRow?.id ?? '');
+    expect(invisibleResult.rowCount).toBe(0);
+
+    const visibleResult = await deleteAs(USER_A, ORG_1, visibleRow?.id ?? '');
+    expect(visibleResult.rowCount).toBe(1);
+  });
+
+  it('a role with zero matching policies is denied all four commands, not just SELECT (Req 7.5)', async () => {
+    const data = await seedReports();
+    const row = data[0];
+    expect(row).toBeDefined();
+
+    expect(await selectAs(USER_A, ORG_1)).toEqual([]);
+    await expect(
+      insertAs(USER_A, ORG_1, { id: randomUUID(), org_id: ORG_1, lender_code: 'X', department_id: null })
+    ).rejects.toThrow(/row-level security/i);
+    expect((await updateAs(USER_A, ORG_1, row?.id ?? '', 'Z')).rowCount).toBe(0);
+    expect((await deleteAs(USER_A, ORG_1, row?.id ?? '')).rowCount).toBe(0);
+  });
+});
+
+describe('role separation — owner/superuser bypass is what protects unaware callers (Req 8)', () => {
+  it('a connection using the table owner role is unaffected by any policy, for all four commands, with no identity bound (Req 8.3, 8.4)', async () => {
+    const data = await seedReports();
+    const row = data[0];
+    expect(row).toBeDefined();
+
+    // No row policies exist at all, and no identity is bound — this is the
+    // raw test pool, connected as the table owner (superuser in the test
+    // harness), standing in for pgAdmin/cron/migrations/other unaware tools.
+    const { rows: selected } = await pool.query('SELECT id FROM marketing_reports');
+    expect(selected).toHaveLength(data.length);
+
+    const newId = randomUUID();
+    await pool.query(
+      'INSERT INTO marketing_reports (id, org_id, lender_code, department_id, note) VALUES ($1,$2,$3,$4,$5)',
+      [newId, ORG_2, 'ANYTHING', null, null]
+    );
+
+    const updateResult = await pool.query('UPDATE marketing_reports SET lender_code = $2 WHERE id = $1', [
+      row?.id,
+      'ANYTHING_ELSE',
+    ]);
+    expect(updateResult.rowCount).toBe(1);
+
+    const deleteResult = await pool.query('DELETE FROM marketing_reports WHERE id = $1', [newId]);
+    expect(deleteResult.rowCount).toBe(1);
   });
 });

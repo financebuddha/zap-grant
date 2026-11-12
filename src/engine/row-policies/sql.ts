@@ -144,20 +144,38 @@ $fn$;
 }
 
 /**
- * Generates per-table SQL to enable/force RLS and create a generic SELECT policy
- * that delegates visibility decisions to stored row-policy data and session identity.
+ * Generates per-table SQL to enable RLS and create a generic policy — covering
+ * `SELECT`/`INSERT`/`UPDATE`/`DELETE` — that delegates both read visibility and
+ * write eligibility to stored row-policy data and session identity.
  *
  * The returned SQL is intended for developer review and manual application; it is
  * never executed by the library.
  *
  * @remarks
  * **Rollout safety:** this is a default-deny system. The moment the generated
- * `FORCE ROW LEVEL SECURITY` SQL is applied to a table that already has live
- * traffic, every caller with no matching {@link createRowPolicy} row becomes
- * unable to see any row in that table — instantly, for everyone, until policies
- * are seeded. Seed row policies matching your current intended access
- * *before* applying this SQL in production; this library does not (and
- * structurally cannot) prevent the ordering mistake for you.
+ * SQL is applied to a table that already has live traffic, every caller with
+ * no matching {@link createRowPolicy} row becomes unable to see, insert,
+ * update, or delete any row in that table — instantly, for everyone, until
+ * policies are seeded. Seed row policies matching your current intended
+ * access *before* applying this SQL in production; this library does not
+ * (and structurally cannot) prevent the ordering mistake for you.
+ *
+ * **Role separation is required, not optional.** This generated SQL uses
+ * plain `ENABLE ROW LEVEL SECURITY` — deliberately never `FORCE` — because
+ * Postgres never subjects a table's owner, or a `BYPASSRLS`/superuser role,
+ * to row-level security regardless of `FORCE`. If your application's own
+ * database connection uses the same role that owns this table (the common
+ * default for a single-role setup), none of these policies will have any
+ * effect on your app's queries — `SELECT`/`INSERT`/`UPDATE`/`DELETE` will
+ * all silently bypass them. Before applying this SQL, provision a
+ * dedicated, non-owner Postgres role for your application's runtime
+ * connection pool (`CREATE ROLE app_user; GRANT SELECT, INSERT, UPDATE,
+ * DELETE ON <table> TO app_user;`), and point only that connection at it.
+ * Every other system touching this database — pgAdmin, migrations, cron
+ * jobs, data-export tools — keeps using whatever role it already does,
+ * completely unaffected, with no code change required: Postgres's
+ * owner/superuser exemption is exactly what this design relies on for every
+ * caller except the app itself.
  */
 export function generateRowPolicyTableSql(opts: RowPolicyTableSqlOptions): RowPolicySqlResult {
   const rawOpts = opts as RowPolicyTableSqlOptions | undefined;
@@ -178,13 +196,15 @@ export function generateRowPolicyTableSql(opts: RowPolicyTableSqlOptions): RowPo
   const qualifiedFn = `${q(policySchema)}.${q('zg_row_visible')}`;
 
   const sql = `-- zap-grant row-level policies: enable RLS for ${qualifiedTarget} (review and apply manually)
+-- Role separation required: this uses ENABLE, not FORCE — see this function's
+-- TSDoc for why your app's connection must use a dedicated, non-owner role.
 ALTER TABLE ${qualifiedTarget} ENABLE ROW LEVEL SECURITY;
-ALTER TABLE ${qualifiedTarget} FORCE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS ${q(policyName)} ON ${qualifiedTarget};
 CREATE POLICY ${q(policyName)} ON ${qualifiedTarget}
-  FOR SELECT
-  USING (${qualifiedFn}(${l(table)}, to_jsonb(${q(table)})));
+  FOR ALL
+  USING (${qualifiedFn}(${l(table)}, to_jsonb(${q(table)})))
+  WITH CHECK (${qualifiedFn}(${l(table)}, to_jsonb(${q(table)})));
 `;
 
   return { sql };

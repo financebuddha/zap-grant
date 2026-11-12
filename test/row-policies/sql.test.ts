@@ -77,15 +77,18 @@ describe('generateRowPolicyBaseSql', () => {
 });
 
 describe('generateRowPolicyTableSql', () => {
-  it('generates enable/force RLS and generic select policy', () => {
+  it('generates enable RLS (never force) and a FOR ALL policy covering reads and writes', () => {
     const { sql } = generateRowPolicyTableSql({ table: 'marketing_reports' });
     expect(sql).toContain('ALTER TABLE "public"."marketing_reports" ENABLE ROW LEVEL SECURITY;');
-    expect(sql).toContain('ALTER TABLE "public"."marketing_reports" FORCE ROW LEVEL SECURITY;');
+    expect(sql).not.toContain('FORCE ROW LEVEL SECURITY');
     expect(sql).toContain('DROP POLICY IF EXISTS "zg_row_access" ON "public"."marketing_reports";');
     expect(sql).toContain('CREATE POLICY "zg_row_access" ON "public"."marketing_reports"');
-    expect(sql).toContain('FOR SELECT');
+    expect(sql).toContain('FOR ALL');
     expect(sql).toContain(
       'USING ("public"."zg_row_visible"(\'marketing_reports\', to_jsonb("marketing_reports")))'
+    );
+    expect(sql).toContain(
+      'WITH CHECK ("public"."zg_row_visible"(\'marketing_reports\', to_jsonb("marketing_reports")))'
     );
   });
 
@@ -99,6 +102,7 @@ describe('generateRowPolicyTableSql', () => {
     expect(sql).toContain('ON "app"."orders"');
     expect(sql).toContain('POLICY "orders_rls" ON "app"."orders"');
     expect(sql).toContain('USING ("secure"."zg_row_visible"(\'orders\', to_jsonb("orders")))');
+    expect(sql).toContain('WITH CHECK ("secure"."zg_row_visible"(\'orders\', to_jsonb("orders")))');
   });
 
   it('rejects invalid table identifiers with ConfigError', () => {
