@@ -2,45 +2,80 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createServer } from 'vite';
-import { FakeAdapter } from '../../../test/fixtures/fake-adapter.js';
-import { playgroundDataset } from '../preset.js';
-import { runScenario } from '../scenario.js';
-import { inspectScope } from '../scope.js';
+import type { FakeDataset } from '../../../test/fixtures/fake-adapter.js';
+import {
+  addDepartment,
+  addOrg,
+  addUser,
+  createDirectory,
+  removeDepartment,
+  removeOrg,
+  removeUser,
+} from '../directory.js';
 import {
   addAssignment,
   addGrant,
   addModule,
   addRole,
-  describeUsers,
   removeAssignment,
   removeGrant,
   removeModule,
   removeRole,
-  uniqueActions,
-  uniqueOrgs,
   updateGrant,
   updateRole,
   type Result,
 } from '../store.js';
 import {
-  addColumnPolicy,
-  addRowPolicy,
-  checkColumnsWritable,
-  maskedRow,
+  TABLE_ONE,
+  TABLE_TWO,
+  addCatalogEntry,
+  createCatalog,
+  createSecurityDataset,
+  grantModuleColumnAccess,
+  grantModuleRowConstraint,
+  grantModuleScope,
+  removeCatalogEntry,
   removeColumnPolicy,
   removeRowPolicy,
-  seedSecurityDataset,
-  visibleRows,
-  type ColumnPolicy,
-  type RowPolicy,
+  runModuleAccess,
+  seedGenericRows,
 } from '../row-column-security.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const clientRoot = path.join(__dirname, 'client');
 
-const data = playgroundDataset();
-const adapter = new FakeAdapter(data);
-const security = seedSecurityDataset(data);
+function createEmptyDataset(): FakeDataset {
+  return { roles: [], assignments: [], grants: [], modules: [] };
+}
+
+const data = createEmptyDataset();
+const directory = createDirectory();
+const security = createSecurityDataset();
+const catalog = createCatalog();
+
+// Fixed generic backing data — not user-configurable (see row-column-security.ts).
+seedGenericRows(security, [
+  {
+    tableName: TABLE_ONE,
+    row: { id: 'r1', org_id: 'org-a', department_id: 'dept-a', field_a: 'X', field_b: 'Y' },
+  },
+  {
+    tableName: TABLE_ONE,
+    row: { id: 'r2', org_id: 'org-a', department_id: 'dept-b', field_a: 'Z', field_b: 'W' },
+  },
+  {
+    tableName: TABLE_ONE,
+    row: { id: 'r3', org_id: 'org-b', department_id: 'dept-a', field_a: 'P', field_b: 'Q' },
+  },
+  {
+    tableName: TABLE_TWO,
+    row: { id: 'r4', org_id: 'org-a', department_id: 'dept-a', field_x: 1, field_y: true },
+  },
+  {
+    tableName: TABLE_TWO,
+    row: { id: 'r5', org_id: 'org-b', department_id: 'dept-b', field_x: 2, field_y: false },
+  },
+]);
 
 function sendJson(res: ServerResponse, status: number, body: unknown): void {
   res.statusCode = status;
@@ -55,12 +90,16 @@ async function readJsonBody(req: IncomingMessage): Promise<Record<string, unknow
   return JSON.parse(Buffer.concat(chunks).toString('utf8')) as Record<string, unknown>;
 }
 
-function sendMutationResult(res: ServerResponse, result: Result<void, string>): void {
-  if (result.ok) {
-    sendJson(res, 200, { ok: true });
-  } else {
-    sendJson(res, 400, { error: result.error });
-  }
+function mutationHandler<T>(
+  fn: (body: Record<string, unknown>) => Result<T, string>
+): (req: IncomingMessage, res: ServerResponse) => void {
+  return (req, res) => {
+    void readJsonBody(req).then((body) => {
+      const result = fn(body);
+      if (result.ok) sendJson(res, 200, { ok: true, value: result.value });
+      else sendJson(res, 400, { error: result.error });
+    });
+  };
 }
 
 const server = await createServer({
@@ -70,53 +109,132 @@ const server = await createServer({
     {
       name: 'playground-api',
       configureServer(viteServer) {
-        // Registering here (inside configureServer, not returning a post-hook)
-        // runs before Vite's own internal middlewares — including the HTML
-        // fallback that would otherwise swallow unmatched /api/* requests.
-        viteServer.middlewares.use('/api/meta', (_req, res) => {
+        const use = viteServer.middlewares.use.bind(viteServer.middlewares);
+
+        // ---------- Setup: directory (steps 1, 3, 4) ----------
+        use(
+          '/api/user/remove',
+          mutationHandler((b) => removeUser(directory, (b as { id: string }).id))
+        );
+        use(
+          '/api/user',
+          mutationHandler((b) => addUser(directory, b as never))
+        );
+        use(
+          '/api/org/remove',
+          mutationHandler((b) => removeOrg(directory, (b as { id: string }).id))
+        );
+        use(
+          '/api/org',
+          mutationHandler((b) => addOrg(directory, b as never))
+        );
+        use(
+          '/api/department/remove',
+          mutationHandler((b) => removeDepartment(directory, (b as { id: string }).id))
+        );
+        use(
+          '/api/department',
+          mutationHandler((b) => addDepartment(directory, b as never))
+        );
+
+        // ---------- Setup: roles, modules (steps 2, 5) ----------
+        use(
+          '/api/role/update',
+          mutationHandler((b) => updateRole(data, b as never))
+        );
+        use(
+          '/api/role/remove',
+          mutationHandler((b) => removeRole(data, (b as { id: string }).id))
+        );
+        use(
+          '/api/role',
+          mutationHandler((b) => addRole(data, b as never))
+        );
+        use(
+          '/api/module/remove',
+          mutationHandler((b) => removeModule(data, (b as { moduleKey: string }).moduleKey))
+        );
+        use(
+          '/api/module',
+          mutationHandler((b) => addModule(data, (b as { moduleKey: string }).moduleKey))
+        );
+
+        // ---------- Setup: module field catalog (step 6) ----------
+        use(
+          '/api/catalog/remove',
+          mutationHandler((b) => removeCatalogEntry(catalog, (b as { id: string }).id))
+        );
+        use(
+          '/api/catalog',
+          mutationHandler((b) => addCatalogEntry(catalog, b as never))
+        );
+
+        // ---------- Setup: grants/permissions (step 7) ----------
+        use(
+          '/api/grant/update',
+          mutationHandler((b) => updateGrant(data, b as never))
+        );
+        use(
+          '/api/grant/remove',
+          mutationHandler((b) => removeGrant(data, b as never))
+        );
+        use(
+          '/api/grant',
+          mutationHandler((b) => addGrant(data, b as never))
+        );
+
+        // ---------- Setup: assignments (step 8) ----------
+        use(
+          '/api/assignment/remove',
+          mutationHandler((b) => removeAssignment(data, b as never))
+        );
+        use(
+          '/api/assignment',
+          mutationHandler((b) => addAssignment(data, b as never))
+        );
+
+        // ---------- Setup: row/column constraints (step 9) ----------
+        use(
+          '/api/constraint/scope',
+          mutationHandler((b) => {
+            const input = b as {
+              moduleKey: string;
+              roleId: string;
+              orgId?: string | null;
+              departmentId?: string | null;
+            };
+            const created = grantModuleScope(catalog, security, input);
+            return { ok: true, value: created };
+          })
+        );
+        use(
+          '/api/constraint/row',
+          mutationHandler((b) => grantModuleRowConstraint(catalog, security, b as never))
+        );
+        use(
+          '/api/constraint/column',
+          mutationHandler((b) => grantModuleColumnAccess(catalog, security, b as never))
+        );
+        use(
+          '/api/constraint/row/remove',
+          mutationHandler((b) => removeRowPolicy(security, (b as { id: string }).id))
+        );
+        use(
+          '/api/constraint/column/remove',
+          mutationHandler((b) => removeColumnPolicy(security, (b as { id: string }).id))
+        );
+
+        // ---------- Read: everything needed to populate every picker + list ----------
+        use('/api/directory', (_req, res) => {
           sendJson(res, 200, {
-            users: describeUsers(data),
-            orgs: uniqueOrgs(data),
-            modules: data.modules,
-            actions: uniqueActions(data),
+            directory,
             roles: data.roles,
-            assignments: data.assignments,
+            modules: data.modules,
             grants: data.grants,
-          });
-        });
-
-        viteServer.middlewares.use('/api/scenario', (req, res) => {
-          void (async () => {
-            const url = new URL(req.url ?? '', 'http://localhost');
-            const userId = url.searchParams.get('userId');
-            const orgId = url.searchParams.get('orgId');
-            const moduleKey = url.searchParams.get('moduleKey');
-            const action = url.searchParams.get('action');
-            if (!userId || !orgId || !moduleKey || !action) {
-              sendJson(res, 400, { error: 'userId, orgId, moduleKey, and action are all required' });
-              return;
-            }
-            const result = await runScenario(adapter, { userId, orgId, moduleKey, action });
-            sendJson(res, 200, result);
-          })();
-        });
-
-        viteServer.middlewares.use('/api/scope', (req, res) => {
-          void (async () => {
-            const body = await readJsonBody(req);
-            try {
-              const result = inspectScope(body as unknown as Parameters<typeof inspectScope>[0]);
-              sendJson(res, 200, result);
-            } catch (err) {
-              sendJson(res, 400, { error: err instanceof Error ? err.message : String(err) });
-            }
-          })();
-        });
-
-        // ---------- Row-level policies / column-level masking / write-permission check ----------
-
-        viteServer.middlewares.use('/api/security/meta', (_req, res) => {
-          sendJson(res, 200, {
+            assignments: data.assignments,
+            catalog: catalog.entries,
+            rowPolicies: security.rowPolicies,
+            columnPolicies: security.columnPolicies,
             tables: Object.fromEntries(
               Object.entries(security.tables).map(([name, rows]) => [
                 name,
@@ -124,143 +242,21 @@ const server = await createServer({
               ])
             ),
             exemptColumns: security.exemptColumns,
-            rowPolicies: security.rowPolicies,
-            columnPolicies: security.columnPolicies,
-            users: describeUsers(data),
           });
         });
 
-        viteServer.middlewares.use('/api/security/query', (req, res) => {
+        // ---------- Run: pick a user + module, see what happened + final output ----------
+        use('/api/run', (req, res) => {
           const url = new URL(req.url ?? '', 'http://localhost');
           const userId = url.searchParams.get('userId');
           const orgId = url.searchParams.get('orgId');
-          const tableName = url.searchParams.get('tableName');
-          if (!userId || !orgId || !tableName) {
-            sendJson(res, 400, { error: 'userId, orgId, and tableName are all required' });
+          const moduleKey = url.searchParams.get('moduleKey');
+          if (!userId || !orgId || !moduleKey) {
+            sendJson(res, 400, { error: 'userId, orgId, and moduleKey are all required' });
             return;
           }
-          const ctx = { userId, orgId };
-          const rawRows = security.tables[tableName] ?? [];
-          const visibleIds = new Set(visibleRows(data, security, ctx, tableName).map((r) => r.id));
-          const rows = rawRows.map((row) => ({
-            id: row.id,
-            visible: visibleIds.has(row.id),
-            masked: visibleIds.has(row.id) ? maskedRow(data, security, ctx, tableName, row) : null,
-            raw: row,
-          }));
-          sendJson(res, 200, { rows });
-        });
-
-        viteServer.middlewares.use('/api/security/write-check', (req, res) => {
-          void readJsonBody(req).then((body) => {
-            const { userId, orgId, tableName, columns } = body as {
-              userId?: string;
-              orgId?: string;
-              tableName?: string;
-              columns?: string[];
-            };
-            if (!userId || !orgId || !tableName || !Array.isArray(columns) || columns.length === 0) {
-              sendJson(res, 400, {
-                error: 'userId, orgId, tableName, and a non-empty columns array are required',
-              });
-              return;
-            }
-            const result = checkColumnsWritable(data, security, { userId, orgId }, tableName, columns);
-            sendJson(res, 200, result);
-          });
-        });
-
-        viteServer.middlewares.use('/api/security/row-policy/remove', (req, res) => {
-          void readJsonBody(req).then((body) => {
-            sendMutationResult(res, removeRowPolicy(security, (body as { id: string }).id));
-          });
-        });
-
-        viteServer.middlewares.use('/api/security/row-policy', (req, res) => {
-          void readJsonBody(req).then((body) => {
-            sendMutationResult(res, addRowPolicy(security, body as unknown as RowPolicy));
-          });
-        });
-
-        viteServer.middlewares.use('/api/security/column-policy/remove', (req, res) => {
-          void readJsonBody(req).then((body) => {
-            sendMutationResult(res, removeColumnPolicy(security, (body as { id: string }).id));
-          });
-        });
-
-        viteServer.middlewares.use('/api/security/column-policy', (req, res) => {
-          void readJsonBody(req).then((body) => {
-            sendMutationResult(res, addColumnPolicy(security, body as unknown as ColumnPolicy));
-          });
-        });
-
-        // Longer/more specific paths are registered before their shorter
-        // prefixes — connect's `.use(path, fn)` matches on prefix, so
-        // '/api/role' would otherwise swallow '/api/role/update' requests.
-        viteServer.middlewares.use('/api/role/update', (req, res) => {
-          void readJsonBody(req).then((body) => {
-            sendMutationResult(res, updateRole(data, body as unknown as Parameters<typeof updateRole>[1]));
-          });
-        });
-
-        viteServer.middlewares.use('/api/role/remove', (req, res) => {
-          void readJsonBody(req).then((body) => {
-            sendMutationResult(res, removeRole(data, (body as { id: string }).id));
-          });
-        });
-
-        viteServer.middlewares.use('/api/role', (req, res) => {
-          void readJsonBody(req).then((body) => {
-            sendMutationResult(res, addRole(data, body as unknown as Parameters<typeof addRole>[1]));
-          });
-        });
-
-        viteServer.middlewares.use('/api/assignment/remove', (req, res) => {
-          void readJsonBody(req).then((body) => {
-            sendMutationResult(
-              res,
-              removeAssignment(data, body as unknown as Parameters<typeof removeAssignment>[1])
-            );
-          });
-        });
-
-        viteServer.middlewares.use('/api/assignment', (req, res) => {
-          void readJsonBody(req).then((body) => {
-            sendMutationResult(
-              res,
-              addAssignment(data, body as unknown as Parameters<typeof addAssignment>[1])
-            );
-          });
-        });
-
-        viteServer.middlewares.use('/api/grant/update', (req, res) => {
-          void readJsonBody(req).then((body) => {
-            sendMutationResult(res, updateGrant(data, body as unknown as Parameters<typeof updateGrant>[1]));
-          });
-        });
-
-        viteServer.middlewares.use('/api/grant/remove', (req, res) => {
-          void readJsonBody(req).then((body) => {
-            sendMutationResult(res, removeGrant(data, body as unknown as Parameters<typeof removeGrant>[1]));
-          });
-        });
-
-        viteServer.middlewares.use('/api/grant', (req, res) => {
-          void readJsonBody(req).then((body) => {
-            sendMutationResult(res, addGrant(data, body as unknown as Parameters<typeof addGrant>[1]));
-          });
-        });
-
-        viteServer.middlewares.use('/api/module/remove', (req, res) => {
-          void readJsonBody(req).then((body) => {
-            sendMutationResult(res, removeModule(data, (body as { moduleKey: string }).moduleKey));
-          });
-        });
-
-        viteServer.middlewares.use('/api/module', (req, res) => {
-          void readJsonBody(req).then((body) => {
-            sendMutationResult(res, addModule(data, (body as { moduleKey: string }).moduleKey));
-          });
+          const result = runModuleAccess(data, security, catalog, { userId, orgId, moduleKey });
+          sendJson(res, 200, result);
         });
       },
     },

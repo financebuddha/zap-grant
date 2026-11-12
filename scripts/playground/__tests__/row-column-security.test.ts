@@ -1,131 +1,213 @@
+import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { scenarioDataset } from '../../../test/fixtures/fake-adapter.js';
+import { addAssignment, addGrant, addModule, addRole } from '../store.js';
 import {
-  ORG_A,
-  ORG_B,
-  TABLE_MARKETING_REPORTS,
-  TABLE_PROCESSING_EMAILS,
-  USER_AGENT_ORG_A,
-  USER_AGENT_ORG_B,
-  USER_COMPLIANCE,
-  USER_SALES_A,
-  checkColumnsWritable,
-  querySecuredView,
-  seedSecurityDataset,
-  visibleRows,
+  TABLE_ONE,
+  TABLE_TWO,
+  addCatalogEntry,
+  createCatalog,
+  createSecurityDataset,
+  grantModuleColumnAccess,
+  grantModuleRowConstraint,
+  grantModuleScope,
+  runModuleAccess,
+  seedGenericRows,
 } from '../row-column-security.js';
 
-describe('row-column-security playground simulation', () => {
-  it('UC2: same role, different orgs, see only their own org slice', () => {
-    const data = scenarioDataset();
-    const security = seedSecurityDataset(data);
+const ORG = 'org-1';
+const DEPT = 'dept-1';
+const ROLE = 'role-agent';
+const USER = 'user-1';
+const MODULE = 'module-a';
 
-    const asOrgA = visibleRows(
-      data,
-      security,
-      { userId: USER_AGENT_ORG_A, orgId: ORG_A },
-      TABLE_PROCESSING_EMAILS
-    );
-    expect(asOrgA.map((r) => r.id)).toEqual(['pe-1']);
+function setupBase() {
+  const data = scenarioDataset();
+  const security = createSecurityDataset();
+  const catalog = createCatalog();
 
-    const asOrgB = visibleRows(
-      data,
-      security,
-      { userId: USER_AGENT_ORG_B, orgId: ORG_B },
-      TABLE_PROCESSING_EMAILS
-    );
-    expect(asOrgB.map((r) => r.id)).toEqual(['pe-3']);
+  addRole(data, { id: ROLE, name: 'agent', isAdmin: false });
+  addModule(data, MODULE);
+  addAssignment(data, { userId: USER, roleId: ROLE, orgId: ORG, departmentId: DEPT });
+
+  seedGenericRows(security, [
+    { tableName: TABLE_ONE, row: { id: 'r1', org_id: ORG, department_id: DEPT, field_a: 'X', field_b: 'Y' } },
+    { tableName: TABLE_ONE, row: { id: 'r2', org_id: ORG, department_id: DEPT, field_a: 'Z', field_b: 'W' } },
+    { tableName: TABLE_TWO, row: { id: 'r3', org_id: ORG, department_id: DEPT, field_x: 1 } },
+  ]);
+
+  return { data, security, catalog };
+}
+
+describe('module access simulation — catalog + grants + row/column policies', () => {
+  it('denies when no assignment exists for the user/org', () => {
+    const { data, security, catalog } = setupBase();
+    const result = runModuleAccess(data, security, catalog, {
+      userId: 'nobody',
+      orgId: ORG,
+      moduleKey: MODULE,
+    });
+    expect(result.denied).toBe(true);
+    expect(result.steps[0]?.label).toBe('Resolve identity');
+    expect(result.steps[0]?.ok).toBe(false);
   });
 
-  it('UC1: dept-scoped row visibility needs no column constraint', () => {
-    const data = scenarioDataset();
-    const security = seedSecurityDataset(data);
-    const rows = visibleRows(
-      data,
-      security,
-      { userId: USER_AGENT_ORG_A, orgId: ORG_A },
-      TABLE_MARKETING_REPORTS
-    );
-    expect(rows.map((r) => r.id)).toEqual(['mr-1']);
+  it('denies when no grant exists for the module', () => {
+    const { data, security, catalog } = setupBase();
+    const result = runModuleAccess(data, security, catalog, { userId: USER, orgId: ORG, moduleKey: MODULE });
+    expect(result.denied).toBe(true);
+    expect(result.steps.at(-1)?.label).toBe('Grant check');
+    expect(result.steps.at(-1)?.ok).toBe(false);
   });
 
-  it('UC5: column masking — compliance sees ssn, agent never does', () => {
-    const data = scenarioDataset();
-    const security = seedSecurityDataset(data);
+  it('allows through the grant but shows nothing registered in the catalog', () => {
+    const { data, security, catalog } = setupBase();
+    addGrant(data, { roleId: ROLE, departmentId: DEPT, moduleKey: MODULE, actions: ['read'] });
 
-    const agentView = querySecuredView(
-      data,
-      security,
-      { userId: USER_AGENT_ORG_A, orgId: ORG_A },
-      TABLE_PROCESSING_EMAILS
-    );
-    expect(agentView).toHaveLength(1);
-    expect(agentView[0]?.ssn).toBeNull();
-    expect(agentView[0]?.lender_code).toBe('OrgAz_marketing_mis'); // readable, not writable
-
-    const complianceView = querySecuredView(
-      data,
-      security,
-      { userId: USER_COMPLIANCE, orgId: ORG_A },
-      TABLE_PROCESSING_EMAILS
-    );
-    // compliance's row policy is org-wildcarded with zero row constraints —
-    // sees every org's rows (unlike agent's per-org isolation above), as
-    // long as a real assignment exists in the caller's CURRENT org (ORG_A).
-    expect(complianceView.map((r) => r.id)).toEqual(['pe-1', 'pe-2', 'pe-3', 'pe-4']);
-    expect(complianceView.every((r) => typeof r.ssn === 'string')).toBe(true);
-
-    // exempt columns always visible, even to a role with zero column policies
-    const salesView = querySecuredView(
-      data,
-      security,
-      { userId: USER_SALES_A, orgId: ORG_A },
-      TABLE_PROCESSING_EMAILS
-    );
-    for (const row of salesView) {
-      expect(row.org_id).not.toBeNull();
-      expect(row.ssn).toBeNull();
-      expect(row.lender_code).toBeNull();
-    }
+    const result = runModuleAccess(data, security, catalog, { userId: USER, orgId: ORG, moduleKey: MODULE });
+    expect(result.denied).toBe(false);
+    expect(result.tables).toEqual([]);
+    expect(result.steps.at(-1)?.label).toBe('Module field catalog');
+    expect(result.steps.at(-1)?.ok).toBe(false);
   });
 
-  it('UC7: write-permission check — agent denied, compliance allowed', () => {
-    const data = scenarioDataset();
-    const security = seedSecurityDataset(data);
+  it('end-to-end: grant + catalog + row scope + column access produces the final module-shaped output', () => {
+    const { data, security, catalog } = setupBase();
+    addGrant(data, { roleId: ROLE, departmentId: DEPT, moduleKey: MODULE, actions: ['read'] });
+    addCatalogEntry(catalog, {
+      moduleKey: MODULE,
+      fieldKey: 'a',
+      tableName: TABLE_ONE,
+      columnName: 'field_a',
+    });
+    addCatalogEntry(catalog, {
+      moduleKey: MODULE,
+      fieldKey: 'b',
+      tableName: TABLE_ONE,
+      columnName: 'field_b',
+    });
+    addCatalogEntry(catalog, {
+      moduleKey: MODULE,
+      fieldKey: 'x',
+      tableName: TABLE_TWO,
+      columnName: 'field_x',
+    });
 
-    const asAgent = checkColumnsWritable(
-      data,
-      security,
-      { userId: USER_AGENT_ORG_A, orgId: ORG_A },
-      TABLE_PROCESSING_EMAILS,
-      ['lender_code']
-    );
-    expect(asAgent).toEqual({ ok: false, deniedColumns: ['lender_code'] });
+    grantModuleScope(catalog, security, { moduleKey: MODULE, roleId: ROLE, orgId: ORG, departmentId: DEPT });
+    grantModuleColumnAccess(catalog, security, {
+      moduleKey: MODULE,
+      fieldKey: 'a',
+      roleId: ROLE,
+      orgId: ORG,
+      departmentId: DEPT,
+      canRead: true,
+    });
+    // field 'b' gets no column policy — stays masked
 
-    const asCompliance = checkColumnsWritable(
-      data,
-      security,
-      { userId: USER_COMPLIANCE, orgId: ORG_A },
-      TABLE_PROCESSING_EMAILS,
-      ['lender_code']
-    );
-    expect(asCompliance).toEqual({ ok: true, deniedColumns: [] });
+    const result = runModuleAccess(data, security, catalog, { userId: USER, orgId: ORG, moduleKey: MODULE });
+    expect(result.denied).toBe(false);
+
+    const tableOne = result.tables.find((t) => t.tableName === TABLE_ONE);
+    expect(tableOne?.records).toEqual([
+      { a: 'X', b: null },
+      { a: 'Z', b: null },
+    ]);
+
+    const tableTwo = result.tables.find((t) => t.tableName === TABLE_TWO);
+    expect(tableTwo?.records).toEqual([{ x: null }]); // visible row, but no column policy grants 'x'
   });
 
-  it('UC8: default deny for a role with no row/column policy at all', () => {
-    const data = scenarioDataset();
-    const security = seedSecurityDataset(data);
+  it('grantModuleRowConstraint rejects fields resolving to different tables', () => {
+    const { catalog, security } = setupBase();
+    addCatalogEntry(catalog, {
+      moduleKey: MODULE,
+      fieldKey: 'a',
+      tableName: TABLE_ONE,
+      columnName: 'field_a',
+    });
+    addCatalogEntry(catalog, {
+      moduleKey: MODULE,
+      fieldKey: 'x',
+      tableName: TABLE_TWO,
+      columnName: 'field_x',
+    });
 
-    const rows = visibleRows(data, security, { userId: USER_SALES_A, orgId: ORG_A }, TABLE_PROCESSING_EMAILS);
-    expect(rows).toEqual([]); // dept-finance row policy only covers marketing_reports, not processing_emails
+    const result = grantModuleRowConstraint(catalog, security, {
+      moduleKey: MODULE,
+      fields: [
+        { fieldKey: 'a', allowedValues: ['X'] },
+        { fieldKey: 'x', allowedValues: [1] },
+      ],
+      roleId: ROLE,
+    });
+    expect(result.ok).toBe(false);
+  });
 
-    const write = checkColumnsWritable(
-      data,
-      security,
-      { userId: USER_SALES_A, orgId: ORG_A },
-      TABLE_PROCESSING_EMAILS,
-      ['lender_code']
-    );
-    expect(write.ok).toBe(false);
+  it('addCatalogEntry rejects a duplicate (moduleKey, fieldKey) pair', () => {
+    const catalog = createCatalog();
+    addCatalogEntry(catalog, {
+      moduleKey: MODULE,
+      fieldKey: 'a',
+      tableName: TABLE_ONE,
+      columnName: 'field_a',
+    });
+    const second = addCatalogEntry(catalog, {
+      moduleKey: MODULE,
+      fieldKey: 'a',
+      tableName: TABLE_TWO,
+      columnName: 'field_x',
+    });
+    expect(second.ok).toBe(false);
+  });
+
+  it('whole-org admin bypasses the grant check entirely', () => {
+    const { data, security, catalog } = setupBase();
+    const adminRole = 'role-admin';
+    const adminUser = 'user-admin';
+    addRole(data, { id: adminRole, name: 'admin', isAdmin: true });
+    addAssignment(data, { userId: adminUser, roleId: adminRole, orgId: ORG, departmentId: null });
+    addCatalogEntry(catalog, {
+      moduleKey: MODULE,
+      fieldKey: 'a',
+      tableName: TABLE_ONE,
+      columnName: 'field_a',
+    });
+    grantModuleScope(catalog, security, {
+      moduleKey: MODULE,
+      roleId: adminRole,
+      orgId: ORG,
+      departmentId: null,
+    });
+    grantModuleColumnAccess(catalog, security, {
+      moduleKey: MODULE,
+      fieldKey: 'a',
+      roleId: adminRole,
+      orgId: ORG,
+    });
+
+    const result = runModuleAccess(data, security, catalog, {
+      userId: adminUser,
+      orgId: ORG,
+      moduleKey: MODULE,
+    });
+    expect(result.denied).toBe(false);
+    expect(result.steps[1]?.detail).toContain('whole-org admin');
+  });
+
+  it('a unique policy id is assigned even without one supplied', () => {
+    const catalog = createCatalog();
+    const security = createSecurityDataset();
+    addCatalogEntry(catalog, {
+      moduleKey: MODULE,
+      fieldKey: 'a',
+      tableName: TABLE_ONE,
+      columnName: 'field_a',
+    });
+    const result = grantModuleColumnAccess(catalog, security, {
+      moduleKey: MODULE,
+      fieldKey: 'a',
+      roleId: randomUUID(),
+    });
+    expect(result.ok && result.value.id).toBeTruthy();
   });
 });

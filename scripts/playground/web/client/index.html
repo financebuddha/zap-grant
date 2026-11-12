@@ -7,124 +7,38 @@
   </head>
   <body>
     <div id="app">
-      <!-- Header: identity, version, scenario presets, reset -->
       <header id="header">
         <div class="title">
           zap-grant
           <span class="badge" id="version-badge">v0.1.0 · playground</span>
         </div>
-        <select id="preset-select" class="field" aria-label="Scenario presets">
-          <option value="">Jump to preset scenario…</option>
-        </select>
         <div class="spacer"></div>
         <button class="btn" id="reset-btn" type="button">Reset session</button>
       </header>
 
-      <!-- Sidebar: scenario controls + custom data authoring -->
       <aside id="sidebar">
         <div class="tabs">
-          <div class="tab active" data-pane="scenario-pane" data-canvas="canvas-scenario">Scenario</div>
-          <div class="tab" data-pane="security-pane" data-canvas="canvas-security">
-            Row &amp; column security
-          </div>
-          <div class="tab" data-pane="custom-pane" data-canvas="canvas-scenario">Add data</div>
-          <div class="tab" data-pane="data-pane" data-canvas="canvas-scenario">Manage data</div>
+          <div class="tab active" data-pane="setup-pane" data-canvas="canvas-setup">Setup</div>
+          <div class="tab" data-pane="run-pane" data-canvas="canvas-run">Run</div>
         </div>
 
-        <div class="pane active" id="scenario-pane">
-          <p class="panel-title">Inputs</p>
-          <div class="field">
-            <label for="user">User</label>
-            <select id="user"></select>
-          </div>
-          <div class="field">
-            <label for="org">Org</label>
-            <select id="org"></select>
-          </div>
-          <div class="field">
-            <label for="module">Module</label>
-            <select id="module"></select>
-          </div>
-          <div class="field">
-            <label for="action">Action</label>
-            <select id="action"></select>
-          </div>
-
-          <p class="panel-title">Request config</p>
-          <pre id="config-json" class="mono"></pre>
-        </div>
-
-        <div class="pane" id="security-pane">
-          <p class="panel-title">Query as…</p>
+        <div class="pane active" id="setup-pane">
           <p class="hint">
-            Simulates <code>SELECT * FROM &lt;table&gt;_secured</code>: row-level policies filter which rows
-            are visible; column policies mask the rest to <code>null</code>. Same assignments table as the
-            Scenario tab — pick any of the users below.
+            Build up the data in order — each step only needs the ones before it. Everything here maps
+            directly onto the real library's own functions (<code>addRole</code>, <code>setGrants</code>,
+            <code>assignRole</code>, <code>grantModuleColumnAccess</code>, …).
           </p>
-          <div class="field">
-            <label for="sec-user">User</label>
-            <select id="sec-user"></select>
-          </div>
-          <div class="field">
-            <label for="sec-org">Acting as org</label>
-            <select id="sec-org"></select>
-          </div>
-          <div class="field">
-            <label for="sec-table">Table</label>
-            <select id="sec-table"></select>
-          </div>
 
-          <p class="panel-title">Check write permission</p>
-          <p class="hint">
-            Mirrors <code>assertColumnsWritable</code> — pick exactly the columns a write would set.
-          </p>
-          <div class="field" id="sec-write-columns"></div>
-          <button class="btn" id="sec-write-check-btn" type="button">Check write permission</button>
-
-          <p class="panel-title">Add row policy</p>
-          <form id="row-policy-form">
-            <div class="field"><label>Policy id</label><input name="id" required /></div>
-            <div class="field"><label>Table name</label><input name="tableName" required /></div>
-            <div class="field"><label>Role id</label><input name="roleId" required /></div>
-            <div class="field"><label>Org id (blank = any)</label><input name="orgId" /></div>
-            <div class="field"><label>Department id (blank = any)</label><input name="departmentId" /></div>
-            <div class="field">
-              <label
-                >Constraints — <code>column=val1,val2; column2=val3</code> (blank = dimension-only)</label
-              >
-              <input name="constraints" />
-            </div>
-            <button class="btn" type="submit">Add row policy</button>
-            <div class="error-text" data-for="row-policy-form"></div>
+          <p class="panel-title">1. Users</p>
+          <form id="user-form">
+            <div class="field"><label>User id</label><input name="id" required /></div>
+            <div class="field"><label>Name</label><input name="name" required /></div>
+            <button class="btn" type="submit">Add user</button>
+            <div class="error-text" data-for="user-form"></div>
           </form>
+          <div class="data-list" id="users-list"></div>
 
-          <p class="panel-title">Add column policy</p>
-          <form id="column-policy-form">
-            <div class="field"><label>Policy id</label><input name="id" required /></div>
-            <div class="field"><label>Table name</label><input name="tableName" required /></div>
-            <div class="field"><label>Column name</label><input name="columnName" required /></div>
-            <div class="field"><label>Role id</label><input name="roleId" required /></div>
-            <div class="field"><label>Org id (blank = any)</label><input name="orgId" /></div>
-            <div class="field"><label>Department id (blank = any)</label><input name="departmentId" /></div>
-            <div class="field">
-              <label><input type="checkbox" name="canRead" checked /> Can read</label>
-            </div>
-            <div class="field">
-              <label><input type="checkbox" name="canWrite" /> Can write</label>
-            </div>
-            <button class="btn" type="submit">Add column policy</button>
-            <div class="error-text" data-for="column-policy-form"></div>
-          </form>
-
-          <p class="panel-title">Row policies</p>
-          <div class="data-list" id="row-policies-list"></div>
-
-          <p class="panel-title">Column policies</p>
-          <div class="data-list" id="column-policies-list"></div>
-        </div>
-
-        <div class="pane" id="custom-pane">
-          <p class="panel-title">Add role</p>
+          <p class="panel-title">2. Roles</p>
           <form id="role-form">
             <div class="field"><label>Role id</label><input name="id" required /></div>
             <div class="field"><label>Name</label><input name="name" required /></div>
@@ -134,20 +48,56 @@
             <button class="btn" type="submit">Add role</button>
             <div class="error-text" data-for="role-form"></div>
           </form>
+          <div class="data-list" id="roles-list"></div>
 
-          <p class="panel-title">Add assignment</p>
-          <form id="assignment-form">
-            <div class="field"><label>User id</label><input name="userId" required /></div>
-            <div class="field"><label>Role id</label><input name="roleId" required /></div>
-            <div class="field"><label>Org id</label><input name="orgId" required /></div>
-            <div class="field">
-              <label>Department id (blank = whole org)</label><input name="departmentId" />
-            </div>
-            <button class="btn" type="submit">Add assignment</button>
-            <div class="error-text" data-for="assignment-form"></div>
+          <p class="panel-title">3. Departments</p>
+          <form id="department-form">
+            <div class="field"><label>Department id</label><input name="id" required /></div>
+            <div class="field"><label>Name</label><input name="name" required /></div>
+            <button class="btn" type="submit">Add department</button>
+            <div class="error-text" data-for="department-form"></div>
           </form>
+          <div class="data-list" id="departments-list"></div>
 
-          <p class="panel-title">Add grant</p>
+          <p class="panel-title">4. Orgs</p>
+          <form id="org-form">
+            <div class="field"><label>Org id</label><input name="id" required /></div>
+            <div class="field"><label>Name</label><input name="name" required /></div>
+            <button class="btn" type="submit">Add org</button>
+            <div class="error-text" data-for="org-form"></div>
+          </form>
+          <div class="data-list" id="orgs-list"></div>
+
+          <p class="panel-title">5. Modules</p>
+          <form id="module-form">
+            <div class="field"><label>Module key</label><input name="moduleKey" required /></div>
+            <button class="btn" type="submit">Add module</button>
+            <div class="error-text" data-for="module-form"></div>
+          </form>
+          <div class="data-list" id="modules-list"></div>
+
+          <p class="panel-title">6. Module field catalog</p>
+          <p class="hint">
+            Maps a business field name to where it actually lives — two fixed generic tables back every module
+            here, you never define schema yourself.
+          </p>
+          <form id="catalog-form">
+            <div class="field"><label>Module key</label><input name="moduleKey" required /></div>
+            <div class="field"><label>Field key</label><input name="fieldKey" required /></div>
+            <div class="field">
+              <label>Table</label>
+              <select name="tableName" id="catalog-table-select"></select>
+            </div>
+            <div class="field">
+              <label>Column</label>
+              <select name="columnName" id="catalog-column-select"></select>
+            </div>
+            <button class="btn" type="submit">Add field</button>
+            <div class="error-text" data-for="catalog-form"></div>
+          </form>
+          <div class="data-list" id="catalog-list"></div>
+
+          <p class="panel-title">7. Grants / permissions (role + dept + module)</p>
           <form id="grant-form">
             <div class="field"><label>Role id</label><input name="roleId" required /></div>
             <div class="field"><label>Department id</label><input name="departmentId" required /></div>
@@ -158,69 +108,103 @@
             <button class="btn" type="submit">Add grant</button>
             <div class="error-text" data-for="grant-form"></div>
           </form>
+          <div class="data-list" id="grants-list"></div>
 
-          <p class="panel-title">Add module</p>
-          <form id="module-form">
-            <div class="field"><label>Module key</label><input name="moduleKey" required /></div>
-            <button class="btn" type="submit">Add module</button>
-            <div class="error-text" data-for="module-form"></div>
+          <p class="panel-title">8. Assignments (user + role + org + dept)</p>
+          <form id="assignment-form">
+            <div class="field"><label>User id</label><input name="userId" required /></div>
+            <div class="field"><label>Role id</label><input name="roleId" required /></div>
+            <div class="field"><label>Org id</label><input name="orgId" required /></div>
+            <div class="field">
+              <label>Department id (blank = whole org)</label><input name="departmentId" />
+            </div>
+            <button class="btn" type="submit">Add assignment</button>
+            <div class="error-text" data-for="assignment-form"></div>
           </form>
-        </div>
-
-        <div class="pane" id="data-pane">
-          <p class="panel-title">Modules</p>
-          <div class="data-list" id="modules-list"></div>
-
-          <p class="panel-title">Roles</p>
-          <div class="data-list" id="roles-list"></div>
-
-          <p class="panel-title">Assignments</p>
           <div class="data-list" id="assignments-list"></div>
 
-          <p class="panel-title">Grants</p>
-          <div class="data-list" id="grants-list"></div>
+          <p class="panel-title">9. Row / column constraints</p>
+          <p class="hint">Three ways to grant, matching the real admin functions:</p>
+
+          <p class="panel-subtitle">Module scope (row-level, every table the module touches)</p>
+          <form id="scope-form">
+            <div class="field"><label>Module key</label><input name="moduleKey" required /></div>
+            <div class="field"><label>Role id</label><input name="roleId" required /></div>
+            <div class="field"><label>Org id (blank = any)</label><input name="orgId" /></div>
+            <div class="field"><label>Department id (blank = any)</label><input name="departmentId" /></div>
+            <button class="btn" type="submit">Grant module scope</button>
+            <div class="error-text" data-for="scope-form"></div>
+          </form>
+
+          <p class="panel-subtitle">Row value constraint (restrict which rows, by a field's value)</p>
+          <form id="row-constraint-form">
+            <div class="field"><label>Module key</label><input name="moduleKey" required /></div>
+            <div class="field"><label>Field key</label><input name="fieldKey" required /></div>
+            <div class="field">
+              <label>Allowed values (comma-separated)</label><input name="allowedValues" required />
+            </div>
+            <div class="field"><label>Role id</label><input name="roleId" required /></div>
+            <div class="field"><label>Org id (blank = any)</label><input name="orgId" /></div>
+            <div class="field"><label>Department id (blank = any)</label><input name="departmentId" /></div>
+            <button class="btn" type="submit">Grant row constraint</button>
+            <div class="error-text" data-for="row-constraint-form"></div>
+          </form>
+
+          <p class="panel-subtitle">Column access (mask/unmask a field)</p>
+          <form id="column-constraint-form">
+            <div class="field"><label>Module key</label><input name="moduleKey" required /></div>
+            <div class="field"><label>Field key</label><input name="fieldKey" required /></div>
+            <div class="field"><label>Role id</label><input name="roleId" required /></div>
+            <div class="field"><label>Org id (blank = any)</label><input name="orgId" /></div>
+            <div class="field"><label>Department id (blank = any)</label><input name="departmentId" /></div>
+            <div class="field">
+              <label><input type="checkbox" name="canRead" checked /> Can read</label>
+            </div>
+            <div class="field">
+              <label><input type="checkbox" name="canWrite" /> Can write</label>
+            </div>
+            <button class="btn" type="submit">Grant column access</button>
+            <div class="error-text" data-for="column-constraint-form"></div>
+          </form>
+
+          <p class="panel-title">Row policies</p>
+          <div class="data-list" id="row-policies-list"></div>
+          <p class="panel-title">Column policies</p>
+          <div class="data-list" id="column-policies-list"></div>
+        </div>
+
+        <div class="pane" id="run-pane">
+          <p class="panel-title">Check access</p>
+          <p class="hint">Pick a user, the org they're acting in, and a module — see what happened.</p>
+          <div class="field">
+            <label for="run-user">User</label>
+            <select id="run-user"></select>
+          </div>
+          <div class="field">
+            <label for="run-org">Acting as org</label>
+            <select id="run-org"></select>
+          </div>
+          <div class="field">
+            <label for="run-module">Module</label>
+            <select id="run-module"></select>
+          </div>
+          <button class="btn" id="run-btn" type="button">Check access</button>
         </div>
       </aside>
 
-      <!-- Canvas: live scenario result + metrics -->
       <main id="canvas" class="grid-bg">
-        <div class="canvas-pane active" id="canvas-scenario">
-          <div class="metrics-bar">
-            <div class="metric glass">
-              <div class="value" id="metric-time">—</div>
-              <div class="label">Render time (ms)</div>
-            </div>
-            <div class="metric glass">
-              <div class="value" id="metric-status">—</div>
-              <div class="label">Status</div>
-            </div>
-          </div>
-
-          <div class="result-card glass" id="result-card">
-            <span class="status" id="result-status">no scenario run yet</span>
-            <p class="reason" id="result-reason"></p>
-            <pre id="result-json" class="mono"></pre>
-          </div>
+        <div class="canvas-pane active" id="canvas-setup">
+          <p class="hint">
+            Pick the <strong>Run</strong> tab once you've added users, roles, a module, and at least one
+            grant/assignment to see the result.
+          </p>
         </div>
 
-        <div class="canvas-pane" id="canvas-security">
-          <p class="panel-title">Secured view result</p>
-          <p class="hint" id="sec-legend">
-            <span class="legend-chip legend-visible">visible row</span>
-            <span class="legend-chip legend-hidden">filtered by row policy</span>
-            <span class="legend-chip legend-masked">null</span>
-          </p>
-          <div id="sec-table-wrap"></div>
-
-          <p class="panel-title">Write-check result</p>
-          <div class="result-card glass" id="sec-write-result">
-            <span class="status" id="sec-write-status">no check run yet</span>
-            <p class="reason" id="sec-write-reason"></p>
-          </div>
+        <div class="canvas-pane" id="canvas-run">
+          <div id="run-result"></div>
         </div>
       </main>
 
-      <!-- Bottom dock: timestamped event log -->
       <footer id="dock" class="glass">
         <div id="dock-header">
           <p class="panel-title">Event log</p>

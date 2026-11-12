@@ -1,14 +1,20 @@
 import type { FakeDataset } from '../../test/fixtures/fake-adapter.js';
-import { addAssignment, addRole, type Result } from './store.js';
+import type { Result } from './store.js';
 
 /**
- * In-memory simulation of the three Postgres-level security features
- * (`specs/row-level-policies/`, `specs/column-level-security/`,
- * `specs/column-level-crud/`), for the playground only. Reimplements the
- * exact matching semantics the generated SQL uses — dimension wildcarding,
- * live role resolution via the shared `assignments` table, AND-within-a-
- * policy / OR-across-policies, default deny — so what you see here behaves
- * identically to a real database, just without one.
+ * In-memory simulation of row-level policies, column-level masking, and
+ * the module field catalog (`specs/row-level-policies/`,
+ * `specs/column-level-security/`, `specs/module-field-catalog/`), for the
+ * playground only. Reimplements the exact matching semantics the real
+ * generated SQL/admin functions use — dimension wildcarding, live role
+ * resolution via the shared `assignments` table, default deny, and
+ * module→table/column resolution via a catalog — so what you build here
+ * behaves identically to the real library, just without a database.
+ *
+ * Two fixed, generic data tables back every module's fields — you don't
+ * define tables/rows yourself (that's schema, out of scope here); you only
+ * ever work in terms of modules and field names, exactly like the real
+ * `grantModuleColumnAccess`/`grantModuleRowConstraint`/`grantModuleScope`.
  */
 
 export interface RowPolicy {
@@ -35,7 +41,6 @@ export interface ColumnPolicy {
 export type TableRow = Record<string, string | number | boolean | null>;
 
 export interface SecurityDataset {
-  /** table name -> exempt (never-masked) columns, e.g. primary/foreign keys. */
   exemptColumns: Record<string, string[]>;
   tables: Record<string, TableRow[]>;
   rowPolicies: RowPolicy[];
@@ -46,6 +51,38 @@ export interface SecurityContext {
   userId: string;
   orgId: string;
 }
+
+// ---------- Fixed generic data tables (not user-configurable — the catalog maps fields onto these) ----------
+
+export const TABLE_ONE = 'table_one';
+export const TABLE_TWO = 'table_two';
+
+export function createSecurityDataset(): SecurityDataset {
+  return {
+    exemptColumns: {
+      [TABLE_ONE]: ['id', 'org_id', 'department_id'],
+      [TABLE_TWO]: ['id', 'org_id', 'department_id'],
+    },
+    tables: {
+      [TABLE_ONE]: [],
+      [TABLE_TWO]: [],
+    },
+    rowPolicies: [],
+    columnPolicies: [],
+  };
+}
+
+/** Seeds the two fixed tables with a few generic rows spanning two orgs/departments, for a chosen (org, department) pair. */
+export function seedGenericRows(
+  security: SecurityDataset,
+  rows: { tableName: string; row: TableRow }[]
+): void {
+  for (const { tableName, row } of rows) {
+    (security.tables[tableName] ??= []).push(row);
+  }
+}
+
+// ---------- Low-level matching (internal) ----------
 
 function roleMatchesAssignment(
   data: FakeDataset,
@@ -75,7 +112,7 @@ function rowSatisfiesConstraints(row: TableRow, constraints: RowPolicy['constrai
   return Object.entries(constraints).every(([col, allowed]) => allowed.includes(row[col] ?? null));
 }
 
-/** Mirrors `zg_row_visible`: a row is visible if any matching policy's constraints all pass. */
+/** Mirrors `zg_row_visible`. */
 export function visibleRows(
   data: FakeDataset,
   security: SecurityDataset,
@@ -89,7 +126,7 @@ export function visibleRows(
   );
 }
 
-/** Mirrors `zg_column_visible`: true if any matching column policy grants `canRead`. */
+/** Mirrors `zg_column_visible`. */
 export function columnReadable(
   data: FakeDataset,
   security: SecurityDataset,
@@ -117,60 +154,16 @@ export function columnWritable(
   );
 }
 
-/** Mirrors `<table>_secured`: NULLs out every non-exempt column that isn't readable for `ctx`. */
-export function maskedRow(
-  data: FakeDataset,
-  security: SecurityDataset,
-  ctx: SecurityContext,
-  tableName: string,
-  row: TableRow
-): TableRow {
-  const exempt = new Set(security.exemptColumns[tableName] ?? []);
-  const out: TableRow = {};
-  for (const col of Object.keys(row)) {
-    out[col] =
-      exempt.has(col) || columnReadable(data, security, ctx, tableName, col) ? (row[col] ?? null) : null;
-  }
-  return out;
+// ---------- Admin-style CRUD on raw table/column policies (mirrors createRowPolicy/createColumnPolicy) ----------
+
+let policyCounter = 0;
+function nextPolicyId(prefix: string): string {
+  policyCounter += 1;
+  return `${prefix}-${String(policyCounter)}`;
 }
 
-/** Row filtering (RLS) + column masking composed, exactly as `SELECT * FROM <table>_secured` would. */
-export function querySecuredView(
-  data: FakeDataset,
-  security: SecurityDataset,
-  ctx: SecurityContext,
-  tableName: string
-): TableRow[] {
-  return visibleRows(data, security, ctx, tableName).map((row) =>
-    maskedRow(data, security, ctx, tableName, row)
-  );
-}
-
-export interface WriteCheckResult {
-  ok: boolean;
-  deniedColumns: string[];
-}
-
-/** Mirrors `assertColumnsWritable`: checks exactly the columns supplied, nothing else. */
-export function checkColumnsWritable(
-  data: FakeDataset,
-  security: SecurityDataset,
-  ctx: SecurityContext,
-  tableName: string,
-  columns: string[]
-): WriteCheckResult {
-  const deniedColumns = columns.filter((col) => !columnWritable(data, security, ctx, tableName, col));
-  return { ok: deniedColumns.length === 0, deniedColumns };
-}
-
-// ---------- Admin-style CRUD (mirrors createRowPolicy/createColumnPolicy) ----------
-
-export function addRowPolicy(security: SecurityDataset, policy: RowPolicy): Result<void, string> {
-  if (security.rowPolicies.some((p) => p.id === policy.id)) {
-    return { ok: false, error: `row policy already exists: ${policy.id}` };
-  }
+function addRowPolicy(security: SecurityDataset, policy: RowPolicy): void {
   security.rowPolicies.push(policy);
-  return { ok: true, value: undefined };
 }
 
 export function removeRowPolicy(security: SecurityDataset, id: string): Result<void, string> {
@@ -181,12 +174,8 @@ export function removeRowPolicy(security: SecurityDataset, id: string): Result<v
   return { ok: true, value: undefined };
 }
 
-export function addColumnPolicy(security: SecurityDataset, policy: ColumnPolicy): Result<void, string> {
-  if (security.columnPolicies.some((p) => p.id === policy.id)) {
-    return { ok: false, error: `column policy already exists: ${policy.id}` };
-  }
+function addColumnPolicy(security: SecurityDataset, policy: ColumnPolicy): void {
   security.columnPolicies.push(policy);
-  return { ok: true, value: undefined };
 }
 
 export function removeColumnPolicy(security: SecurityDataset, id: string): Result<void, string> {
@@ -197,182 +186,303 @@ export function removeColumnPolicy(security: SecurityDataset, id: string): Resul
   return { ok: true, value: undefined };
 }
 
-// ---------- Seed data ----------
+// ---------- Module field catalog (mirrors specs/module-field-catalog/) ----------
 
-export const ORG_A = 'org-a';
-export const ORG_B = 'org-b';
-export const DEPT_MARKETING = 'dept-marketing-sec';
-export const DEPT_FINANCE = 'dept-finance-sec';
-export const ROLE_AGENT = 'role-agent';
-export const ROLE_COMPLIANCE = 'role-compliance';
-export const TABLE_PROCESSING_EMAILS = 'processing_emails';
-export const TABLE_MARKETING_REPORTS = 'marketing_reports';
+export interface CatalogEntry {
+  id: string;
+  moduleKey: string;
+  fieldKey: string;
+  tableName: string;
+  columnName: string;
+}
 
-export const USER_AGENT_ORG_A = 'user-agent-org-a';
-export const USER_AGENT_ORG_B = 'user-agent-org-b';
-export const USER_COMPLIANCE = 'user-compliance';
-export const USER_SALES_A = 'user-sales-a'; // in org A, no row/column policy at all — demonstrates default deny
+export interface Catalog {
+  entries: CatalogEntry[];
+}
+
+export function createCatalog(): Catalog {
+  return { entries: [] };
+}
+
+export function addCatalogEntry(
+  catalog: Catalog,
+  entry: Omit<CatalogEntry, 'id'>
+): Result<CatalogEntry, string> {
+  if (catalog.entries.some((e) => e.moduleKey === entry.moduleKey && e.fieldKey === entry.fieldKey)) {
+    return { ok: false, error: `field already registered: ${entry.moduleKey}.${entry.fieldKey}` };
+  }
+  const created: CatalogEntry = { id: nextPolicyId('cat'), ...entry };
+  catalog.entries.push(created);
+  return { ok: true, value: created };
+}
+
+export function removeCatalogEntry(catalog: Catalog, id: string): Result<void, string> {
+  if (!catalog.entries.some((e) => e.id === id)) {
+    return { ok: false, error: `unknown catalog entry: ${id}` };
+  }
+  catalog.entries = catalog.entries.filter((e) => e.id !== id);
+  return { ok: true, value: undefined };
+}
+
+function resolveCatalogField(
+  catalog: Catalog,
+  moduleKey: string,
+  fieldKey: string
+): Result<{ tableName: string; columnName: string }, string> {
+  const entry = catalog.entries.find((e) => e.moduleKey === moduleKey && e.fieldKey === fieldKey);
+  if (!entry) return { ok: false, error: `field not registered: ${moduleKey}.${fieldKey}` };
+  return { ok: true, value: { tableName: entry.tableName, columnName: entry.columnName } };
+}
+
+export function tablesForModule(catalog: Catalog, moduleKey: string): string[] {
+  return Array.from(
+    new Set(catalog.entries.filter((e) => e.moduleKey === moduleKey).map((e) => e.tableName))
+  );
+}
+
+export function fieldsForModule(catalog: Catalog, moduleKey: string): CatalogEntry[] {
+  return catalog.entries.filter((e) => e.moduleKey === moduleKey);
+}
+
+// ---------- Catalog-aware admin functions (mirror grantModule{ColumnAccess,RowConstraint,Scope}) ----------
+
+export interface GrantModuleColumnAccessInput {
+  moduleKey: string;
+  fieldKey: string;
+  roleId: string;
+  orgId?: string | null;
+  departmentId?: string | null;
+  canRead?: boolean;
+  canWrite?: boolean;
+}
+
+export function grantModuleColumnAccess(
+  catalog: Catalog,
+  security: SecurityDataset,
+  input: GrantModuleColumnAccessInput
+): Result<ColumnPolicy, string> {
+  const resolved = resolveCatalogField(catalog, input.moduleKey, input.fieldKey);
+  if (!resolved.ok) return resolved;
+  const policy: ColumnPolicy = {
+    id: nextPolicyId('cp'),
+    tableName: resolved.value.tableName,
+    columnName: resolved.value.columnName,
+    roleId: input.roleId,
+    orgId: input.orgId ?? null,
+    departmentId: input.departmentId ?? null,
+    canRead: input.canRead ?? true,
+    canWrite: input.canWrite ?? false,
+  };
+  addColumnPolicy(security, policy);
+  return { ok: true, value: policy };
+}
+
+export interface GrantModuleRowConstraintInput {
+  moduleKey: string;
+  fields: { fieldKey: string; allowedValues: (string | number | boolean | null)[] }[];
+  roleId: string;
+  orgId?: string | null;
+  departmentId?: string | null;
+}
+
+export function grantModuleRowConstraint(
+  catalog: Catalog,
+  security: SecurityDataset,
+  input: GrantModuleRowConstraintInput
+): Result<RowPolicy, string> {
+  if (input.fields.length === 0) return { ok: false, error: 'at least one field is required' };
+  const resolvedFields: {
+    columnName: string;
+    tableName: string;
+    allowedValues: RowPolicy['constraints'][string];
+  }[] = [];
+  for (const f of input.fields) {
+    const resolved = resolveCatalogField(catalog, input.moduleKey, f.fieldKey);
+    if (!resolved.ok) return resolved;
+    resolvedFields.push({ ...resolved.value, allowedValues: f.allowedValues });
+  }
+  const tableNames = new Set(resolvedFields.map((f) => f.tableName));
+  if (tableNames.size > 1) {
+    return { ok: false, error: `fields resolve to different tables: ${[...tableNames].join(', ')}` };
+  }
+  const [tableName] = tableNames;
+  if (!tableName) return { ok: false, error: 'no table resolved' };
+  const constraints: RowPolicy['constraints'] = {};
+  for (const f of resolvedFields) constraints[f.columnName] = f.allowedValues;
+  const policy: RowPolicy = {
+    id: nextPolicyId('rp'),
+    tableName,
+    roleId: input.roleId,
+    orgId: input.orgId ?? null,
+    departmentId: input.departmentId ?? null,
+    constraints,
+  };
+  addRowPolicy(security, policy);
+  return { ok: true, value: policy };
+}
+
+export interface GrantModuleScopeInput {
+  moduleKey: string;
+  roleId: string;
+  orgId?: string | null;
+  departmentId?: string | null;
+}
+
+export function grantModuleScope(
+  catalog: Catalog,
+  security: SecurityDataset,
+  input: GrantModuleScopeInput
+): RowPolicy[] {
+  const created: RowPolicy[] = [];
+  for (const tableName of tablesForModule(catalog, input.moduleKey)) {
+    const policy: RowPolicy = {
+      id: nextPolicyId('rp'),
+      tableName,
+      roleId: input.roleId,
+      orgId: input.orgId ?? null,
+      departmentId: input.departmentId ?? null,
+      constraints: {},
+    };
+    addRowPolicy(security, policy);
+    created.push(policy);
+  }
+  return created;
+}
+
+// ---------- The one thing the user actually runs: pick a user + module, see what happened ----------
+
+export interface ModuleAccessStep {
+  label: string;
+  detail: string;
+  ok: boolean;
+}
+
+export interface ModuleAccessTableResult {
+  tableName: string;
+  fields: string[];
+  records: Record<string, string | number | boolean | null>[];
+}
+
+export interface ModuleAccessResult {
+  steps: ModuleAccessStep[];
+  denied: boolean;
+  tables: ModuleAccessTableResult[];
+}
 
 /**
- * Seeds `data` (the same shared dataset the base check/enforce tab uses —
- * role resolution is a live join against these same `assignments`, exactly
- * like the real `zg_row_visible`/`zg_column_visible`) with the roles and
- * assignments the row/column security scenarios need, and returns a fresh
- * `SecurityDataset` covering every use case from
- * `docs/Row & Column Security Integration.md`:
- *
- * - UC2 (same role, different orgs, disjoint allowed values): `role-agent`
- *   in Org A only sees `lender_code = 'OrgAz_marketing_mis'` rows; in Org B,
- *   only `'OrgBz_marketing_mis'` — never the other org's.
- * - UC1 (dept-scoped row visibility): `marketing_reports` scoped by
- *   `department_id` alone, no column constraint.
- * - UC5 (PII column masking): `ssn` readable only by `role-compliance`.
- * - UC7 (write-permission check): `lender_code` writable only by
- *   `role-compliance`; `role-agent` can read it but not write it.
- * - UC8 (default deny): `user-sales-a` holds no row/column policy at all —
- *   every query returns nothing, every column stays masked.
- * - `role-compliance`'s policies are org-wildcarded (`orgId: null`) but
- *   still require a real assignment in the caller's *current* org to
- *   resolve — demonstrating that org-wildcarding a policy never skips live
- *   role resolution.
+ * The single entry point the playground's "Run" view calls: given a user
+ * acting in an org, and a module, walks the real pipeline end to end —
+ * resolve identity, check the grant, look up the module's catalog, apply
+ * row/column policies per table — and returns a short, linear log of what
+ * happened plus the actual resulting data, reshaped into the module's own
+ * field vocabulary (never raw table/column names).
  */
-export function seedSecurityDataset(data: FakeDataset): SecurityDataset {
-  addRole(data, { id: ROLE_AGENT, name: 'agent', isAdmin: false });
-  addRole(data, { id: ROLE_COMPLIANCE, name: 'compliance', isAdmin: false });
+export function runModuleAccess(
+  data: FakeDataset,
+  security: SecurityDataset,
+  catalog: Catalog,
+  input: { userId: string; orgId: string; moduleKey: string }
+): ModuleAccessResult {
+  const steps: ModuleAccessStep[] = [];
+  const ctx: SecurityContext = { userId: input.userId, orgId: input.orgId };
 
-  addAssignment(data, {
-    userId: USER_AGENT_ORG_A,
-    roleId: ROLE_AGENT,
-    orgId: ORG_A,
-    departmentId: DEPT_MARKETING,
+  // Step 1: resolve identity.
+  const assignments = data.assignments.filter((a) => a.userId === ctx.userId && a.orgId === ctx.orgId);
+  if (assignments.length === 0) {
+    steps.push({
+      label: 'Resolve identity',
+      detail: `no assignment found for ${ctx.userId} in ${ctx.orgId}`,
+      ok: false,
+    });
+    return { steps, denied: true, tables: [] };
+  }
+  steps.push({
+    label: 'Resolve identity',
+    detail: assignments.map((a) => `role='${a.roleId}', dept=${a.departmentId ?? 'whole org'}`).join('; '),
+    ok: true,
   });
-  addAssignment(data, {
-    userId: USER_AGENT_ORG_B,
-    roleId: ROLE_AGENT,
-    orgId: ORG_B,
-    departmentId: DEPT_MARKETING,
+
+  // Step 2: grant check for this module.
+  const grantedActions = new Set<string>();
+  let wholeOrgAdmin = false;
+  for (const a of assignments) {
+    const role = data.roles.find((r) => r.id === a.roleId);
+    if (role?.isAdmin && a.departmentId === null) {
+      wholeOrgAdmin = true;
+      continue;
+    }
+    const grant = data.grants.find(
+      (g) => g.roleId === a.roleId && g.departmentId === a.departmentId && g.moduleKey === input.moduleKey
+    );
+    if (grant) for (const action of grant.actions) grantedActions.add(action);
+  }
+  if (!wholeOrgAdmin && grantedActions.size === 0) {
+    steps.push({
+      label: 'Grant check',
+      detail: `no grant for module '${input.moduleKey}' matches this role/department`,
+      ok: false,
+    });
+    return { steps, denied: true, tables: [] };
+  }
+  steps.push({
+    label: 'Grant check',
+    detail: wholeOrgAdmin
+      ? 'whole-org admin — full access to every module'
+      : `allowed actions for '${input.moduleKey}': ${[...grantedActions].join(', ')}`,
+    ok: true,
   });
-  addAssignment(data, { userId: USER_COMPLIANCE, roleId: ROLE_COMPLIANCE, orgId: ORG_A, departmentId: null });
-  addAssignment(data, { userId: USER_SALES_A, roleId: ROLE_AGENT, orgId: ORG_A, departmentId: DEPT_FINANCE });
 
-  const security: SecurityDataset = {
-    exemptColumns: {
-      [TABLE_PROCESSING_EMAILS]: ['id', 'org_id', 'department_id'],
-      [TABLE_MARKETING_REPORTS]: ['id', 'department_id'],
-    },
-    tables: {
-      [TABLE_PROCESSING_EMAILS]: [
-        {
-          id: 'pe-1',
-          org_id: ORG_A,
-          department_id: DEPT_MARKETING,
-          lender_code: 'OrgAz_marketing_mis',
-          ssn: '111-11-1111',
-        },
-        {
-          id: 'pe-2',
-          org_id: ORG_A,
-          department_id: DEPT_MARKETING,
-          lender_code: 'OrgAz_other_mis',
-          ssn: '222-22-2222',
-        },
-        {
-          id: 'pe-3',
-          org_id: ORG_B,
-          department_id: DEPT_MARKETING,
-          lender_code: 'OrgBz_marketing_mis',
-          ssn: '333-33-3333',
-        },
-        {
-          id: 'pe-4',
-          org_id: ORG_A,
-          department_id: DEPT_FINANCE,
-          lender_code: 'OrgAz_marketing_mis',
-          ssn: '444-44-4444',
-        },
-      ],
-      [TABLE_MARKETING_REPORTS]: [
-        { id: 'mr-1', department_id: DEPT_MARKETING, headline: 'Q3 campaign results' },
-        { id: 'mr-2', department_id: DEPT_FINANCE, headline: 'Q3 budget review' },
-      ],
-    },
-    rowPolicies: [
-      {
-        // Dimensions gate WHO this applies to (role=agent, assigned in org A,
-        // dept marketing); constraints gate WHICH ROWS — both are needed for
-        // a true per-row filter, dimensions alone only scope the caller.
-        id: 'rp-agent-org-a',
-        tableName: TABLE_PROCESSING_EMAILS,
-        roleId: ROLE_AGENT,
-        orgId: ORG_A,
-        departmentId: DEPT_MARKETING,
-        constraints: { lender_code: ['OrgAz_marketing_mis'], department_id: [DEPT_MARKETING] },
-      },
-      {
-        id: 'rp-agent-org-b',
-        tableName: TABLE_PROCESSING_EMAILS,
-        roleId: ROLE_AGENT,
-        orgId: ORG_B,
-        departmentId: DEPT_MARKETING,
-        constraints: { lender_code: ['OrgBz_marketing_mis'], department_id: [DEPT_MARKETING] },
-      },
-      {
-        // Org-wildcarded (orgId: null) and zero row constraints — compliance
-        // sees every org's rows, unlike agent's per-org isolation above. Still
-        // requires a real assignment in the CALLER's current org to resolve
-        // (see USER_COMPLIANCE's seeded assignment, ORG_A only).
-        id: 'rp-compliance-all',
-        tableName: TABLE_PROCESSING_EMAILS,
-        roleId: ROLE_COMPLIANCE,
-        orgId: null,
-        departmentId: null,
-        constraints: {},
-      },
-      {
-        // UC1: dept-scoped visibility — the department_id CONSTRAINT (not
-        // just the dimension) is what actually filters rows by their own
-        // department_id column.
-        id: 'rp-marketing-dept',
-        tableName: TABLE_MARKETING_REPORTS,
-        roleId: ROLE_AGENT,
-        orgId: null,
-        departmentId: DEPT_MARKETING,
-        constraints: { department_id: [DEPT_MARKETING] },
-      },
-    ],
-    columnPolicies: [
-      {
-        id: 'cp-agent-lender-read',
-        tableName: TABLE_PROCESSING_EMAILS,
-        columnName: 'lender_code',
-        roleId: ROLE_AGENT,
-        orgId: null,
-        departmentId: null,
-        canRead: true,
-        canWrite: false,
-      },
-      {
-        id: 'cp-compliance-lender-write',
-        tableName: TABLE_PROCESSING_EMAILS,
-        columnName: 'lender_code',
-        roleId: ROLE_COMPLIANCE,
-        orgId: null,
-        departmentId: null,
-        canRead: true,
-        canWrite: true,
-      },
-      {
-        id: 'cp-compliance-ssn-read',
-        tableName: TABLE_PROCESSING_EMAILS,
-        columnName: 'ssn',
-        roleId: ROLE_COMPLIANCE,
-        orgId: null,
-        departmentId: null,
-        canRead: true,
-        canWrite: false,
-      },
-    ],
-  };
+  // Step 3: catalog lookup.
+  const tables = tablesForModule(catalog, input.moduleKey);
+  if (tables.length === 0) {
+    steps.push({
+      label: 'Module field catalog',
+      detail: `no fields registered for module '${input.moduleKey}' — nothing to show`,
+      ok: false,
+    });
+    return { steps, denied: false, tables: [] };
+  }
+  steps.push({
+    label: 'Module field catalog',
+    detail: `'${input.moduleKey}' maps to ${String(tables.length)} table(s): ${tables.join(', ')}`,
+    ok: true,
+  });
 
-  return security;
+  // Step 4 + 5: per table, row visibility; per field, column read access.
+  const resultTables: ModuleAccessTableResult[] = [];
+  for (const tableName of tables) {
+    const rows = visibleRows(data, security, ctx, tableName);
+    steps.push({
+      label: `Row policy — ${tableName}`,
+      detail: `${String(rows.length)} of ${String((security.tables[tableName] ?? []).length)} row(s) visible`,
+      ok: rows.length > 0,
+    });
+
+    const fields = fieldsForModule(catalog, input.moduleKey).filter((f) => f.tableName === tableName);
+    const exempt = new Set(security.exemptColumns[tableName] ?? []);
+    for (const field of fields) {
+      const readable =
+        exempt.has(field.columnName) || columnReadable(data, security, ctx, tableName, field.columnName);
+      steps.push({
+        label: `Column policy — ${field.fieldKey}`,
+        detail: readable
+          ? `readable (${tableName}.${field.columnName})`
+          : 'masked — no column policy grants read',
+        ok: readable,
+      });
+    }
+
+    const records = rows.map((row) => {
+      const record: Record<string, string | number | boolean | null> = {};
+      for (const field of fields) {
+        const readable =
+          exempt.has(field.columnName) || columnReadable(data, security, ctx, tableName, field.columnName);
+        record[field.fieldKey] = readable ? (row[field.columnName] ?? null) : null;
+      }
+      return record;
+    });
+    resultTables.push({ tableName, fields: fields.map((f) => f.fieldKey), records });
+  }
+
+  return { steps, denied: false, tables: resultTables };
 }
