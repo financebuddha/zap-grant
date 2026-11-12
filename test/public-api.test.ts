@@ -51,9 +51,15 @@ describe('public API surface (dist/esm/index.js)', () => {
 
     const moduleFieldCatalogExports = [
       'createModuleFieldCatalog',
+      'loadModuleFieldCatalog',
       'grantModuleColumnAccess',
       'grantModuleRowConstraint',
       'grantModuleScope',
+      'createModuleFieldCatalogEntry',
+      'updateModuleFieldCatalogEntry',
+      'deleteModuleFieldCatalogEntry',
+      'listModuleFieldCatalogEntries',
+      'getModuleFieldCatalogEntry',
     ];
     for (const name of moduleFieldCatalogExports) {
       expect(typeof mod[name], `expected ${name} to be exported`).toBe('function');
@@ -87,6 +93,14 @@ describe('public API surface (dist/esm/index.js)', () => {
         (mod.createDuplicateRoleParentError as (childRoleId: string, parentRoleId: string) => Error)('c', 'p')
       )
     ).toBe(true);
+
+    expect(mod.createDuplicateCatalogEntryError).toBeTypeOf('function');
+    expect(mod.isDuplicateCatalogEntryError).toBeTypeOf('function');
+    expect(
+      (mod.isDuplicateCatalogEntryError as (err: unknown) => boolean)(
+        (mod.createDuplicateCatalogEntryError as (moduleKey: string, fieldKey: string) => Error)('m', 'f')
+      )
+    ).toBe(true);
   });
 });
 
@@ -117,5 +131,9 @@ describe('public API surface (dist/esm/adapters/backends/*.js — AdminRepositor
     expect(typeof mod.createPgAdminRepository, 'expected createPgAdminRepository to be exported').toBe(
       'function'
     );
+    expect(
+      typeof mod.createPgModuleFieldCatalogRepository,
+      'expected createPgModuleFieldCatalogRepository to be exported'
+    ).toBe('function');
   });
 });

@@ -97,7 +97,7 @@ export type {
 } from '@/engine/column-policies/policy-types.js';
 
 // Module field catalog (bridges modules to row-level policies/column masking)
-export { createModuleFieldCatalog } from '@/engine/module-field-catalog/catalog.js';
+export { createModuleFieldCatalog, loadModuleFieldCatalog } from '@/engine/module-field-catalog/catalog.js';
 export type {
   ModuleFieldCatalog,
   ModuleFieldCatalogEntry,
@@ -113,3 +113,18 @@ export type {
   GrantModuleRowConstraintInput,
   GrantModuleScopeInput,
 } from '@/engine/module-field-catalog/admin.js';
+export {
+  createModuleFieldCatalogEntry,
+  updateModuleFieldCatalogEntry,
+  deleteModuleFieldCatalogEntry,
+  listModuleFieldCatalogEntries,
+  getModuleFieldCatalogEntry,
+} from '@/engine/module-field-catalog/catalog-admin.js';
+export type {
+  PersistedModuleFieldCatalogEntry,
+  CreateModuleFieldCatalogEntryInput,
+  UpdateModuleFieldCatalogEntryInput,
+  ListModuleFieldCatalogEntriesFilter,
+  ModuleFieldCatalogRepository,
+  ModuleFieldCatalogStoreOptions,
+} from '@/engine/module-field-catalog/policy-types.js';

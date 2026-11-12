@@ -71,6 +71,21 @@ breaks a shipped consumer — the package has never been published.
   `DuplicateRoleParentError`/`createDuplicateRoleParentError`/
   `isDuplicateRoleParentError` (the exact edge already exists). See
   `specs/role-inheritance/`.
+- **Persisted module field catalog:** a new `zg_module_field_catalog` table
+  (Drizzle schema-as-code + `drizzle-kit`-generated migration, same path as
+  `orgs`/`modules`/`roles`/etc., not the review-and-apply DDL path used for
+  row/column policies), a `ModuleFieldCatalogRepository` with a Postgres
+  implementation (`createPgModuleFieldCatalogRepository`), data-only CRUD
+  pass-through functions (`createModuleFieldCatalogEntry`/
+  `updateModuleFieldCatalogEntry`/`deleteModuleFieldCatalogEntry`/
+  `listModuleFieldCatalogEntries`/`getModuleFieldCatalogEntry`), and a new
+  `loadModuleFieldCatalog(repository, filter?)` that builds the exact same
+  in-memory `ModuleFieldCatalog` shape `createModuleFieldCatalog` already
+  returns, so `grantModuleColumnAccess`/`grantModuleRowConstraint`/
+  `grantModuleScope` work unchanged against either source. Adds
+  `DuplicateCatalogEntryError`/`createDuplicateCatalogEntryError`/
+  `isDuplicateCatalogEntryError` for the new repository's duplicate
+  `(moduleKey, fieldKey)` case. See `specs/module-field-catalog-persistence/`.
 - **Row-level policies (Postgres RLS, experimental, read-only):** DDL generators
   `generateRowPolicyBaseSql`/`generateRowPolicyTableSql` (review/apply, no
   auto-exec), data-only policy CRUD (`createRowPolicy`/`updateRowPolicy`/

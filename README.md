@@ -478,6 +478,38 @@ the catalog is a plain in-process object (not a database table) and why
 that's what makes "never admin-writable" an actual guarantee rather than
 a convention.
 
+`createModuleFieldCatalog` above is the in-memory option: entries live in
+reviewed application code, loaded once at startup. If you'd rather manage
+entries through an admin UI the same way roles/grants/policies already are,
+use the persisted option instead — a `zg_module_field_catalog` table, a
+`ModuleFieldCatalogRepository` with a Postgres implementation, and
+`loadModuleFieldCatalog` to build the identical `ModuleFieldCatalog` shape
+from it:
+
+```ts
+import {
+  createPgModuleFieldCatalogRepository,
+  createModuleFieldCatalogEntry,
+  loadModuleFieldCatalog,
+} from 'zap-grant';
+
+const repository = createPgModuleFieldCatalogRepository(pool);
+
+await createModuleFieldCatalogEntry(repository, {
+  moduleKey: 'email_management',
+  fieldKey: 'age',
+  tableName: 'profiles',
+  columnName: 'age',
+});
+
+// A one-shot, synchronous snapshot — same resolve/listFields/tablesForModule
+// shape as createModuleFieldCatalog. Does not reflect later writes; call
+// again to see updates.
+const catalog = await loadModuleFieldCatalog(repository);
+```
+
+See `specs/module-field-catalog-persistence/` for the full requirements and
+design of the persisted option.
 
 ## Config reference
 
