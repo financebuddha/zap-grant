@@ -15,6 +15,13 @@
       "when": 1794474963516,
       "tag": "0001_talented_magdalene",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1794475778995,
+      "tag": "0002_opposite_phalanx",
+      "breakpoints": true
     }
   ]
 }

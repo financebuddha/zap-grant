@@ -1,6 +1,11 @@
-import { describe, expect, it } from 'vitest';
-import { createModuleFieldCatalog } from '@/engine/module-field-catalog/catalog.js';
+import { randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type pg from 'pg';
+import { createModuleFieldCatalog, loadModuleFieldCatalog } from '@/engine/module-field-catalog/catalog.js';
+import { createPgModuleFieldCatalogRepository } from '@/adapters/backends/pg-module-field-catalog.js';
+import { createModuleFieldCatalogEntry } from '@/engine/module-field-catalog/catalog-admin.js';
 import { isConfigError } from '@/shared/errors.js';
+import { freshTestPool } from '../helpers/test-db.js';
 
 describe('createModuleFieldCatalog', () => {
   it('resolves fields to their real table/column', () => {
@@ -88,5 +93,42 @@ describe('createModuleFieldCatalog', () => {
     } catch (err) {
       expect(isConfigError(err)).toBe(true);
     }
+  });
+});
+
+describe('loadModuleFieldCatalog', () => {
+  let pool: pg.Pool;
+
+  beforeAll(async () => {
+    pool = await freshTestPool();
+  });
+
+  afterAll(async () => {
+    await pool.end();
+  });
+
+  it('built from a seeded Postgres repository behaves identically to the in-memory catalog', async () => {
+    const moduleKey = 'email_management';
+    await pool.query('INSERT INTO modules (id, key) VALUES ($1, $2)', [randomUUID(), moduleKey]);
+
+    const entries = [
+      { moduleKey, fieldKey: 'name', tableName: 'contacts', columnName: 'name' },
+      { moduleKey, fieldKey: 'age', tableName: 'profiles', columnName: 'age' },
+    ];
+
+    const inMemory = createModuleFieldCatalog(entries);
+
+    const repo = createPgModuleFieldCatalogRepository(pool);
+    for (const entry of entries) {
+      await createModuleFieldCatalogEntry(repo, entry);
+    }
+    const persisted = await loadModuleFieldCatalog(repo);
+
+    expect(persisted.resolve(moduleKey, 'name')).toEqual(inMemory.resolve(moduleKey, 'name'));
+    expect(persisted.resolve(moduleKey, 'age')).toEqual(inMemory.resolve(moduleKey, 'age'));
+    expect(new Set(persisted.listFields(moduleKey))).toEqual(new Set(inMemory.listFields(moduleKey)));
+    expect(new Set(persisted.tablesForModule(moduleKey))).toEqual(
+      new Set(inMemory.tablesForModule(moduleKey))
+    );
   });
 });

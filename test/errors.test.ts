@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   createConfigError,
   createCyclicRoleInheritanceError,
+  createDuplicateCatalogEntryError,
   createDuplicateRoleParentError,
   createForbiddenError,
   isConfigError,
   isCyclicRoleInheritanceError,
+  isDuplicateCatalogEntryError,
   isDuplicateRoleParentError,
   isForbiddenError,
 } from '@/shared/errors.js';
@@ -63,6 +65,25 @@ describe('createDuplicateRoleParentError', () => {
 
   it('works without a cause', () => {
     const err = createDuplicateRoleParentError('child', 'parent');
+    expect(err.cause).toBeUndefined();
+  });
+});
+
+describe('createDuplicateCatalogEntryError', () => {
+  it('extends Error only, carries moduleKey/fieldKey/cause, and names them in the message', () => {
+    const cause = new Error('unique violation');
+    const err = createDuplicateCatalogEntryError('m', 'f', cause);
+    expect(err).toBeInstanceOf(Error);
+    expect(isDuplicateCatalogEntryError(err)).toBe(true);
+    expect(err.moduleKey).toBe('m');
+    expect(err.fieldKey).toBe('f');
+    expect(err.cause).toBe(cause);
+    expect(err.message).toContain('m');
+    expect(err.message).toContain('f');
+  });
+
+  it('works without a cause', () => {
+    const err = createDuplicateCatalogEntryError('m', 'f');
     expect(err.cause).toBeUndefined();
   });
 });
