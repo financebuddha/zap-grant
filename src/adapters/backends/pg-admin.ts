@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type { Pool, PoolClient } from 'pg';
 import { quoteIdent, resolveSchemaMapping } from '@/engine/schema-mapping.js';
 import type { PartialSchemaMapping, SchemaMapping } from '@/engine/schema-mapping.js';
 import type {
@@ -11,8 +12,32 @@ import type {
   AdminRole,
   AdminUser,
 } from '@/engine/admin-repository.js';
-import { createConfigError } from '@/shared/errors.js';
+import type { AddRoleParentInput, RemoveRoleParentInput } from '@/admin/types.js';
+import {
+  createConfigError,
+  createCyclicRoleInheritanceError,
+  createDuplicateRoleParentError,
+  createInvalidReferenceError,
+} from '@/shared/errors.js';
 import type { PgQueryable } from '@/adapters/backends/pg.js';
+
+const PG_UNIQUE_VIOLATION = '23505';
+const PG_FOREIGN_KEY_VIOLATION = '23503';
+
+function pgErrorCode(err: unknown): string | undefined {
+  if (typeof err === 'object' && err !== null && 'code' in err && typeof err.code === 'string') {
+    return err.code;
+  }
+  return undefined;
+}
+
+function isUniqueViolation(err: unknown): boolean {
+  return pgErrorCode(err) === PG_UNIQUE_VIOLATION;
+}
+
+function isForeignKeyViolation(err: unknown): boolean {
+  return pgErrorCode(err) === PG_FOREIGN_KEY_VIOLATION;
+}
 
 function buildListRolesQuery(mapping: SchemaMapping): string {
   const r = mapping.roles;
@@ -132,6 +157,105 @@ INSERT INTO ${q(m.table)} (${q(m.id)}, ${q(m.key)}) VALUES ($1, $2)
 ON CONFLICT (${q(m.key)}) DO UPDATE SET ${q(m.key)} = EXCLUDED.${q(m.key)}
 RETURNING ${q(m.id)} AS id, ${q(m.key)} AS key
 `;
+}
+
+function buildGetRoleQuery(mapping: SchemaMapping): string {
+  const r = mapping.roles;
+  const q = quoteIdent;
+  return `SELECT ${q(r.id)} AS id, ${q(r.name)} AS name, ${q(r.isAdmin)} AS is_admin FROM ${q(r.table)} WHERE ${q(r.id)} = $1`;
+}
+
+function buildListRoleParentsQuery(mapping: SchemaMapping): string {
+  const r = mapping.roles;
+  const rp = mapping.roleParents;
+  const q = quoteIdent;
+  return `
+SELECT r.${q(r.id)} AS id, r.${q(r.name)} AS name, r.${q(r.isAdmin)} AS is_admin
+FROM ${q(rp.table)} rp
+JOIN ${q(r.table)} r ON r.${q(r.id)} = rp.${q(rp.parentRoleId)}
+WHERE rp.${q(rp.childRoleId)} = $1
+ORDER BY r.${q(r.name)}
+`;
+}
+
+function buildAddRoleParentQuery(mapping: SchemaMapping): string {
+  const rp = mapping.roleParents;
+  const q = quoteIdent;
+  return `INSERT INTO ${q(rp.table)} (${q(rp.childRoleId)}, ${q(rp.parentRoleId)}) VALUES ($1, $2)`;
+}
+
+function buildRemoveRoleParentQuery(mapping: SchemaMapping): string {
+  const rp = mapping.roleParents;
+  const q = quoteIdent;
+  return `DELETE FROM ${q(rp.table)} WHERE ${q(rp.childRoleId)} = $1 AND ${q(rp.parentRoleId)} = $2`;
+}
+
+async function fetchRoleAncestors(
+  db: PgQueryable,
+  mapping: SchemaMapping,
+  roleId: string
+): Promise<AdminRole[]> {
+  const visited = new Set<string>([roleId]);
+  const ancestors: AdminRole[] = [];
+  let frontier = [roleId];
+  while (frontier.length > 0) {
+    const next: string[] = [];
+    for (const id of frontier) {
+      const result = await db.query(buildListRoleParentsQuery(mapping), [id]);
+      for (const r of result.rows as { id: string; name: string; is_admin: boolean }[]) {
+        if (visited.has(r.id)) continue;
+        visited.add(r.id);
+        ancestors.push({ id: r.id, name: r.name, isAdmin: r.is_admin });
+        next.push(r.id);
+      }
+    }
+    frontier = next;
+  }
+  return ancestors;
+}
+
+/**
+ * Runs `fn` inside a transaction, serialized against every other concurrent
+ * `addRoleParent` call via a transaction-scoped advisory lock keyed on the
+ * role-parents table name — not row locks, since the thing being protected
+ * (acyclicity of the whole graph) isn't expressible as a lock on any fixed
+ * set of rows. Without this, two concurrent `addRoleParent` calls could
+ * each read the graph before the other's edge exists, each pass their own
+ * cycle check, and then both insert — closing a cycle despite each call
+ * individually rejecting it (a TOCTOU race between the ancestor walk and
+ * the `INSERT`). Serializing writers is cheap here: this is an
+ * admin-operation-rate path, not the hot `check`/`explain` read path.
+ *
+ * If `pool` is a real `Pool`, a dedicated client is checked out for the
+ * duration so `BEGIN`/the lock/the work/`COMMIT` all run on the same
+ * connection; if `pool` is already a single connection (a `Client` or
+ * `PoolClient` the caller handed us directly), the transaction runs
+ * directly on it instead of trying to check out a second connection from
+ * something that isn't a pool.
+ */
+async function withRoleParentsWriteLock<T>(
+  pool: PgQueryable,
+  mapping: SchemaMapping,
+  fn: (db: PgQueryable) => Promise<T>
+): Promise<T> {
+  const maybePool = pool as Partial<Pool>;
+  const ownsClient = typeof maybePool.connect === 'function';
+  const client: PgQueryable = ownsClient ? await (pool as Pool).connect() : pool;
+
+  try {
+    await client.query('BEGIN');
+    try {
+      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [mapping.roleParents.table]);
+      const result = await fn(client);
+      await client.query('COMMIT');
+      return result;
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw err;
+    }
+  } finally {
+    if (ownsClient) (client as PoolClient).release();
+  }
 }
 
 /**
@@ -267,6 +391,59 @@ export function createPgAdminRepository(
     async createModule(key): Promise<AdminModule> {
       const result = await pool.query(buildCreateModuleQuery(mapping), [randomUUID(), key]);
       return result.rows[0] as AdminModule;
+    },
+
+    async listRoleParents(roleId): Promise<AdminRole[]> {
+      const result = await pool.query(buildListRoleParentsQuery(mapping), [roleId]);
+      return (result.rows as { id: string; name: string; is_admin: boolean }[]).map((r) => ({
+        id: r.id,
+        name: r.name,
+        isAdmin: r.is_admin,
+      }));
+    },
+
+    async listRoleAncestors(roleId): Promise<AdminRole[]> {
+      return fetchRoleAncestors(pool, mapping, roleId);
+    },
+
+    async addRoleParent(input: AddRoleParentInput): Promise<void> {
+      const { childRoleId, parentRoleId } = input;
+
+      await withRoleParentsWriteLock(pool, mapping, async (db) => {
+        const childResult = await db.query(buildGetRoleQuery(mapping), [childRoleId]);
+        const childRow = childResult.rows[0] as { id: string; name: string; is_admin: boolean } | undefined;
+        if (!childRow) {
+          throw createInvalidReferenceError('childRoleId', childRoleId);
+        }
+        if (childRow.is_admin) {
+          throw createConfigError('roleParents.childRoleId');
+        }
+
+        if (childRoleId === parentRoleId) {
+          throw createCyclicRoleInheritanceError(childRoleId, parentRoleId);
+        }
+
+        const parentAncestors = await fetchRoleAncestors(db, mapping, parentRoleId);
+        if (parentAncestors.some((r) => r.id === childRoleId)) {
+          throw createCyclicRoleInheritanceError(childRoleId, parentRoleId);
+        }
+
+        try {
+          await db.query(buildAddRoleParentQuery(mapping), [childRoleId, parentRoleId]);
+        } catch (err) {
+          if (isUniqueViolation(err)) {
+            throw createDuplicateRoleParentError(childRoleId, parentRoleId, err);
+          }
+          if (isForeignKeyViolation(err)) {
+            throw createInvalidReferenceError('parentRoleId', parentRoleId, err);
+          }
+          throw err;
+        }
+      });
+    },
+
+    async removeRoleParent(input: RemoveRoleParentInput): Promise<void> {
+      await pool.query(buildRemoveRoleParentQuery(mapping), [input.childRoleId, input.parentRoleId]);
     },
   };
 }

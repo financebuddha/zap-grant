@@ -168,6 +168,42 @@ app.post('/admin/assignments', guard, async (req, res) => {
 });
 ```
 
+### 6. Role inheritance (optional)
+
+By default, roles are flat: a role only has the grants `setGrants` gave it
+directly. If you want one role's permissions to build on another's (e.g. a
+"Manager" role that sees everything an "Employee" role sees, plus more),
+declare a parent relationship instead of copying grants by hand and keeping
+the copies in sync:
+
+```ts
+import { addRoleParent, removeRoleParent, listRoleParents, listRoleAncestors } from 'zap-grant';
+
+await addRoleParent(admin, { childRoleId: managerRoleId, parentRoleId: employeeRoleId });
+```
+
+A role may have more than one parent — grants from every reachable
+ancestor are available to the child, unioned. There is no fixed depth or
+parent-count limit (other than cycle protection — adding an edge that
+would create one throws `CyclicRoleInheritanceError`).
+
+**The one rule that isn't purely additive:** if a role has its *own* grant
+for a given `(department, module)` pair, that grant is final for that
+pair — its parents are not consulted for it at all, not even to add to it.
+This lets a more senior role redefine (including narrow) what it exposes
+for a specific module without a parent's broader grant leaking back in.
+Every other `(department, module)` pair the role has no grant of its own
+for is resolved normally through its parents.
+
+`isAdmin` is never inherited — an admin role's whole-org bypass is read
+only from the directly assigned role, and an admin role cannot itself be
+assigned a parent (there's nothing meaningful for it to inherit, since it
+already has unconditional access).
+
+A role with no declared parents behaves exactly as it did before this
+feature existed — adopting role inheritance is entirely opt-in. See
+`specs/role-inheritance/` for the full model.
+
 `'POST /admin/assignments'` just needs an entry in your `accessMap` like any
 other endpoint — a whole-org admin role (`isAdmin: true`, `departmentId:
 null`) can gate it without a dedicated "admin" module.
@@ -442,12 +478,13 @@ the catalog is a plain in-process object (not a database table) and why
 that's what makes "never admin-writable" an actual guarantee rather than
 a convention.
 
+
 ## Config reference
 
 | Concept | Shape |
 | --- | --- |
 | `AccessRepository` | `{ findCheckRows, findExplainRows, moduleExists, assignRole, revokeRole, copyAssignments, setGrants }` — the only boundary core logic uses to reach a backend; implement this to add a new adapter |
-| `AdminRepository` | `{ listRoles, listDepartments, listModules, listUsers, listOrgs, listAssignments, listGrants, upsertUser, upsertOrg, createRole, createDepartment, createModule }` — the admin-backoffice reads/writes `AccessRepository` doesn't own |
+| `AdminRepository` | `{ listRoles, listDepartments, listModules, listUsers, listOrgs, listAssignments, listGrants, upsertUser, upsertOrg, createRole, createDepartment, createModule, addRoleParent, removeRoleParent, listRoleParents, listRoleAncestors }` — the admin-backoffice reads/writes `AccessRepository` doesn't own |
 | `AccessMap` | `Record<endpointKey, [module, action]>` |
 | `SchemaMapping` / `PartialSchemaMapping` | `{ orgs, departments, modules, roles, grants, assignments, users }`, each `{ table, ...columns }` — optional override for pre-existing tables, passed to `createPgAdapter(pool, schemaMapping)` / `createPgAdminRepository(pool, schemaMapping)` |
 | `TableScopeDeclaration` | `{ org?, department?, nullDepartmentIsShared? }` |

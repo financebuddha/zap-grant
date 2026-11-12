@@ -52,6 +52,34 @@ describe('resolveSchemaMapping', () => {
   it('accepts identifiers with letters, digits, and underscores', () => {
     expect(() => resolveSchemaMapping({ orgs: { table: 'org_v2', id: 'org_id_2' } })).not.toThrow();
   });
+
+  it('resolves roleParents to its defaults and deep-merges an override', () => {
+    expect(resolveSchemaMapping().roleParents).toEqual({
+      table: 'zg_role_parents',
+      childRoleId: 'child_role_id',
+      parentRoleId: 'parent_role_id',
+    });
+
+    const resolved = resolveSchemaMapping({ roleParents: { table: 'role_parents' } });
+    expect(resolved.roleParents).toEqual({
+      table: 'role_parents',
+      childRoleId: 'child_role_id',
+      parentRoleId: 'parent_role_id',
+    });
+  });
+
+  it('rejects an invalid identifier in roleParents', () => {
+    expect(() => resolveSchemaMapping({ roleParents: { table: 'bad-name' } })).toThrow(
+      /Missing or invalid config/
+    );
+    try {
+      resolveSchemaMapping({ roleParents: { childRoleId: 'bad col' } });
+      expect.unreachable();
+    } catch (err) {
+      expect(isConfigError(err)).toBe(true);
+      expect((err as ConfigError).field).toContain('roleParents.childRoleId');
+    }
+  });
 });
 
 describe('quoteIdent', () => {

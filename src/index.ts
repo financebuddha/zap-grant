@@ -18,11 +18,23 @@ export { explain } from '@/engine/explain.js';
 export { scopeWhere } from '@/engine/scope.js';
 export * from '@/enforce/types.js';
 export { enforce } from '@/enforce/enforce.js';
-export { assignRole, copyAssignments, revokeRole, setGrants, syncUsers } from '@/admin/admin.js';
+export {
+  addRoleParent,
+  assignRole,
+  copyAssignments,
+  listRoleAncestors,
+  listRoleParents,
+  removeRoleParent,
+  revokeRole,
+  setGrants,
+  syncUsers,
+} from '@/admin/admin.js';
 export type { ExternalUser } from '@/admin/admin.js';
 export type {
+  AddRoleParentInput,
   AssignRoleInput,
   CopyAssignmentsInput,
+  RemoveRoleParentInput,
   RevokeRoleInput,
   SetGrantsInput,
 } from '@/admin/types.js';

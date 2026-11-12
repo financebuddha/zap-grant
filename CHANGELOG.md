@@ -55,6 +55,22 @@ breaks a shipped consumer — the package has never been published.
 
 ### Added
 
+- **Multi-parent role inheritance, with grant overriding:** a new
+  `zg_role_parents` table (Drizzle schema-as-code + `drizzle-kit`-generated
+  migration, many-to-many so a role may have more than one parent), admin
+  functions `addRoleParent`/`removeRoleParent`/`listRoleParents`/
+  `listRoleAncestors`, and override-aware grant resolution baked into
+  `check()`/`explain()` via the Postgres adapter: a role with no parents
+  behaves exactly as before, a role with parents inherits grants from them
+  transitively, and — unlike plain union — a role's own explicit grant for
+  a given `(department, module)` pair is always final for that pair,
+  blocking inheritance only for that specific pair, not globally. `isAdmin`
+  is never inherited, and an admin role cannot itself be assigned a parent.
+  Adds `CyclicRoleInheritanceError`/`createCyclicRoleInheritanceError`/
+  `isCyclicRoleInheritanceError` (self-reference or transitive cycle) and
+  `DuplicateRoleParentError`/`createDuplicateRoleParentError`/
+  `isDuplicateRoleParentError` (the exact edge already exists). See
+  `specs/role-inheritance/`.
 - **Row-level policies (Postgres RLS, experimental, read-only):** DDL generators
   `generateRowPolicyBaseSql`/`generateRowPolicyTableSql` (review/apply, no
   auto-exec), data-only policy CRUD (`createRowPolicy`/`updateRowPolicy`/

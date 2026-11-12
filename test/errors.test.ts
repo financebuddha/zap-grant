@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { createConfigError, createForbiddenError, isConfigError, isForbiddenError } from '@/shared/errors.js';
+import {
+  createConfigError,
+  createCyclicRoleInheritanceError,
+  createDuplicateRoleParentError,
+  createForbiddenError,
+  isConfigError,
+  isCyclicRoleInheritanceError,
+  isDuplicateRoleParentError,
+  isForbiddenError,
+} from '@/shared/errors.js';
 import { noopLogger } from '@/shared/types.js';
 
 describe('createConfigError', () => {
@@ -24,6 +33,37 @@ describe('createForbiddenError', () => {
     const err = createForbiddenError();
     expect(err.endpointKey).toBeUndefined();
     expect(err.message).toBe('Forbidden');
+  });
+});
+
+describe('createCyclicRoleInheritanceError', () => {
+  it('extends Error only, carries childRoleId/parentRoleId, and names them in the message', () => {
+    const err = createCyclicRoleInheritanceError('child', 'parent');
+    expect(err).toBeInstanceOf(Error);
+    expect(isCyclicRoleInheritanceError(err)).toBe(true);
+    expect(err.childRoleId).toBe('child');
+    expect(err.parentRoleId).toBe('parent');
+    expect(err.message).toContain('child');
+    expect(err.message).toContain('parent');
+  });
+});
+
+describe('createDuplicateRoleParentError', () => {
+  it('extends Error only, carries childRoleId/parentRoleId/cause, and names them in the message', () => {
+    const cause = new Error('unique violation');
+    const err = createDuplicateRoleParentError('child', 'parent', cause);
+    expect(err).toBeInstanceOf(Error);
+    expect(isDuplicateRoleParentError(err)).toBe(true);
+    expect(err.childRoleId).toBe('child');
+    expect(err.parentRoleId).toBe('parent');
+    expect(err.cause).toBe(cause);
+    expect(err.message).toContain('child');
+    expect(err.message).toContain('parent');
+  });
+
+  it('works without a cause', () => {
+    const err = createDuplicateRoleParentError('child', 'parent');
+    expect(err.cause).toBeUndefined();
   });
 });
 

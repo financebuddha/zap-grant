@@ -158,3 +158,87 @@ export function createInvalidReferenceError(
 export function isInvalidReferenceError(err: unknown): err is InvalidReferenceError {
   return err instanceof Error && err.name === 'InvalidReferenceError';
 }
+
+/**
+ * Thrown by `addRoleParent` when adding a `(childRoleId, parentRoleId)`
+ * edge would create a cycle in the role-inheritance graph — either a
+ * direct self-reference (`childRoleId === parentRoleId`) or a transitive
+ * one (`childRoleId` is already reachable as an ancestor of
+ * `parentRoleId`).
+ */
+export interface CyclicRoleInheritanceError extends Error {
+  name: 'CyclicRoleInheritanceError';
+  childRoleId: string;
+  parentRoleId: string;
+}
+
+/**
+ * Creates a {@link CyclicRoleInheritanceError}.
+ * @example
+ * try {
+ *   await addRoleParent(repo, { childRoleId, parentRoleId });
+ * } catch (err) {
+ *   if (isCyclicRoleInheritanceError(err)) {
+ *     console.log(err.childRoleId, err.parentRoleId);
+ *   }
+ * }
+ */
+export function createCyclicRoleInheritanceError(
+  childRoleId: string,
+  parentRoleId: string
+): CyclicRoleInheritanceError {
+  const err = new Error(
+    `Adding role "${parentRoleId}" as a parent of role "${childRoleId}" would create a cycle`
+  ) as CyclicRoleInheritanceError;
+  err.name = 'CyclicRoleInheritanceError';
+  err.childRoleId = childRoleId;
+  err.parentRoleId = parentRoleId;
+  return err;
+}
+
+export function isCyclicRoleInheritanceError(err: unknown): err is CyclicRoleInheritanceError {
+  return err instanceof Error && err.name === 'CyclicRoleInheritanceError';
+}
+
+/**
+ * Thrown by `addRoleParent` when the exact `(childRoleId, parentRoleId)`
+ * edge already exists — distinct from {@link CyclicRoleInheritanceError}
+ * since a duplicate edge is valid and non-cyclic, just already present.
+ */
+export interface DuplicateRoleParentError extends Error {
+  name: 'DuplicateRoleParentError';
+  childRoleId: string;
+  parentRoleId: string;
+  cause?: unknown;
+}
+
+/**
+ * Creates a {@link DuplicateRoleParentError}.
+ * @example
+ * try {
+ *   await addRoleParent(repo, { childRoleId, parentRoleId });
+ * } catch (err) {
+ *   if (isDuplicateRoleParentError(err)) {
+ *     console.log(err.childRoleId, err.parentRoleId);
+ *   }
+ * }
+ */
+export function createDuplicateRoleParentError(
+  childRoleId: string,
+  parentRoleId: string,
+  cause?: unknown
+): DuplicateRoleParentError {
+  const err = new Error(
+    `Role "${childRoleId}" already has role "${parentRoleId}" as a parent`,
+    cause !== undefined ? { cause } : undefined
+  ) as DuplicateRoleParentError;
+  err.name = 'DuplicateRoleParentError';
+  err.childRoleId = childRoleId;
+  err.parentRoleId = parentRoleId;
+  err.cause = cause;
+  return err;
+}
+
+export function isDuplicateRoleParentError(err: unknown): err is DuplicateRoleParentError {
+  return err instanceof Error && err.name === 'DuplicateRoleParentError';
+}
