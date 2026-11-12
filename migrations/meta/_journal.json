@@ -8,6 +8,13 @@
       "when": 1793269674510,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1794474963516,
+      "tag": "0001_talented_magdalene",
+      "breakpoints": true
     }
   ]
 }

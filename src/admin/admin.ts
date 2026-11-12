@@ -1,8 +1,10 @@
 import type { AccessRepository } from '@/engine/repository.js';
-import type { AdminRepository, AdminUser } from '@/engine/admin-repository.js';
+import type { AdminRepository, AdminRole, AdminUser } from '@/engine/admin-repository.js';
 import type {
+  AddRoleParentInput,
   AssignRoleInput,
   CopyAssignmentsInput,
+  RemoveRoleParentInput,
   RevokeRoleInput,
   SetGrantsInput,
 } from '@/admin/types.js';
@@ -79,4 +81,85 @@ export async function syncUsers(admin: AdminRepository, users: ExternalUser[]): 
     results.push(await admin.upsertUser(u.id, u.email, u.name));
   }
   return results;
+}
+
+/**
+ * Records that `childRoleId` inherits grants from `parentRoleId` (role
+ * inheritance — see `specs/role-inheritance` for the full model). A role's
+ * own grant for a given `(department, module)` pair is always final for
+ * that pair; inheritance only fills in pairs the role has no grant of its
+ * own for.
+ *
+ * This library does not gate, check, or assume any particular caller role
+ * for this function — consistent with every other function on this admin
+ * surface (`assignRole`, `setGrants`, `createRole`, `grantModuleColumnAccess`,
+ * etc.; none of them restrict by role). Deciding which role(s) in your own
+ * application — an "admin" role, a module-owner role, a seed/CI script, or
+ * any other role you define — may call this is entirely your application's
+ * responsibility.
+ *
+ * @throws {ConfigError} If the child role's `isAdmin` is `true` — an admin
+ *   role already has unconditional whole-org access and cannot be assigned a parent.
+ * @throws {CyclicRoleInheritanceError} If the edge is a self-reference, or would close a cycle.
+ * @throws {DuplicateRoleParentError} If this exact edge already exists.
+ * @example
+ * await addRoleParent(admin, { childRoleId, parentRoleId });
+ */
+export async function addRoleParent(admin: AdminRepository, input: AddRoleParentInput): Promise<void> {
+  await admin.addRoleParent(input);
+}
+
+/**
+ * Removes a specific parent relationship; a role's other parents, if any, are unaffected.
+ *
+ * This library does not gate, check, or assume any particular caller role
+ * for this function — consistent with every other function on this admin
+ * surface (`assignRole`, `setGrants`, `createRole`, `grantModuleColumnAccess`,
+ * etc.; none of them restrict by role). Deciding which role(s) in your own
+ * application — an "admin" role, a module-owner role, a seed/CI script, or
+ * any other role you define — may call this is entirely your application's
+ * responsibility.
+ *
+ * @example
+ * await removeRoleParent(admin, { childRoleId, parentRoleId });
+ */
+export async function removeRoleParent(admin: AdminRepository, input: RemoveRoleParentInput): Promise<void> {
+  await admin.removeRoleParent(input);
+}
+
+/**
+ * Lists a role's direct parents only (no transitive ancestors).
+ *
+ * This library does not gate, check, or assume any particular caller role
+ * for this function — consistent with every other function on this admin
+ * surface (`assignRole`, `setGrants`, `createRole`, `grantModuleColumnAccess`,
+ * etc.; none of them restrict by role). Deciding which role(s) in your own
+ * application — an "admin" role, a module-owner role, a seed/CI script, or
+ * any other role you define — may call this is entirely your application's
+ * responsibility.
+ *
+ * @example
+ * const parents = await listRoleParents(admin, roleId);
+ */
+export async function listRoleParents(admin: AdminRepository, roleId: string): Promise<AdminRole[]> {
+  return admin.listRoleParents(roleId);
+}
+
+/**
+ * Lists every role reachable from `roleId` by following parent
+ * relationships transitively, each once, regardless of how many paths reach it.
+ *
+ * This library does not gate, check, or assume any particular caller role
+ * for this function — consistent with every other function on this admin
+ * surface (`assignRole`, `setGrants`, `createRole`, `grantModuleColumnAccess`,
+ * etc.; none of them restrict by role). Deciding which role(s) in your own
+ * application — an "admin" role, a module-owner role, a seed/CI script, or
+ * any other role you define — may call this is entirely your application's
+ * responsibility.
+ *
+ * @example
+ * const ancestors = await listRoleAncestors(admin, roleId);
+ */
+export async function listRoleAncestors(admin: AdminRepository, roleId: string): Promise<AdminRole[]> {
+  return admin.listRoleAncestors(roleId);
 }

@@ -15,7 +15,8 @@
  * adapter would define its schema with Typegoose/Mongoose and manage its own
  * migrations, entirely independent of this file.
  */
-import { boolean, pgTable, primaryKey, text, unique, uuid } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import { boolean, check, pgTable, primaryKey, text, unique, uuid } from 'drizzle-orm/pg-core';
 
 // Deliberately no `users` table here: the app owns that table, and Drizzle
 // has no way to reference a table without also generating its CREATE TABLE.
@@ -60,6 +61,22 @@ export const grants = pgTable(
     actions: text('actions').array().notNull(),
   },
   (table) => [primaryKey({ columns: [table.roleId, table.departmentId, table.moduleId] })]
+);
+
+export const roleParents = pgTable(
+  'zg_role_parents',
+  {
+    childRoleId: uuid('child_role_id')
+      .notNull()
+      .references(() => roles.id),
+    parentRoleId: uuid('parent_role_id')
+      .notNull()
+      .references(() => roles.id),
+  },
+  (table) => [
+    primaryKey({ columns: [table.childRoleId, table.parentRoleId] }),
+    check('zg_role_parents_no_self_reference', sql`${table.childRoleId} <> ${table.parentRoleId}`),
+  ]
 );
 
 export const assignments = pgTable(
