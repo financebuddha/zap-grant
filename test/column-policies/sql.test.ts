@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { generateColumnMaskViewSql, generateColumnPolicyBaseSql } from '@/engine/column-policies/sql.js';
-import { isConfigError } from '@/shared/errors.js';
+import { isConfigError, type ConfigError } from '@/shared/errors.js';
 
 describe('generateColumnPolicyBaseSql', () => {
   it('generates base table and evaluation functions with defaults', () => {
@@ -33,6 +33,19 @@ describe('generateColumnPolicyBaseSql', () => {
     );
     expect(sql).toContain('CREATE TRIGGER "zg_audit_columns"');
     expect(sql).toContain('BEFORE UPDATE ON "public"."column_policies"');
+  });
+
+  it('resolves schema/policyTable from location when schema/policyTable are not set', () => {
+    const { sql } = generateColumnPolicyBaseSql({ location: { schema: 'zg_sec', policyTable: 'cp' } });
+    expect(sql).toContain('CREATE TABLE IF NOT EXISTS "zg_sec"."cp"');
+  });
+
+  it('lets an explicit schema/policyTable win over location', () => {
+    const { sql } = generateColumnPolicyBaseSql({
+      schema: 'explicit',
+      location: { schema: 'zg_sec', policyTable: 'cp' },
+    });
+    expect(sql).toContain('CREATE TABLE IF NOT EXISTS "explicit"."cp"');
   });
 
   it('respects custom schema and policy table names', () => {
@@ -119,6 +132,53 @@ describe('generateColumnMaskViewSql', () => {
     expect(sql).toContain('CREATE OR REPLACE VIEW "app"."orders_masked"');
     expect(sql).toContain('FROM "app"."orders";');
     expect(sql).toContain('"secure"."zg_column_visible"');
+  });
+
+  it('defaults viewSchema to schema when omitted (regression)', () => {
+    const { sql } = generateColumnMaskViewSql({ schema: 'biz', table: 'orders', columns: ['id'] });
+    expect(sql).toContain('CREATE OR REPLACE VIEW "biz"."orders_secured"');
+    expect(sql).toContain('FROM "biz"."orders";');
+  });
+
+  it('places the view in a separate viewSchema while FROM still targets schema', () => {
+    const { sql } = generateColumnMaskViewSql({
+      schema: 'biz',
+      viewSchema: 'biz_read',
+      table: 'orders',
+      columns: ['id', 'total'],
+    });
+    expect(sql).toContain('CREATE OR REPLACE VIEW "biz_read"."orders_secured"');
+    expect(sql).toContain('FROM "biz"."orders";');
+    expect(sql).toContain('WITH (security_invoker = true) AS');
+  });
+
+  it('resolves policySchema/policyTable from location when not set directly', () => {
+    const { sql } = generateColumnMaskViewSql({
+      table: 'orders',
+      columns: ['id'],
+      location: { schema: 'zg_sec' },
+    });
+    expect(sql).toContain('"zg_sec"."zg_column_visible"');
+  });
+
+  it('lets an explicit policySchema win over location', () => {
+    const { sql } = generateColumnMaskViewSql({
+      table: 'orders',
+      columns: ['id'],
+      policySchema: 'explicit',
+      location: { schema: 'zg_sec' },
+    });
+    expect(sql).toContain('"explicit"."zg_column_visible"');
+  });
+
+  it('rejects an invalid viewSchema identifier', () => {
+    try {
+      generateColumnMaskViewSql({ table: 'orders', columns: ['id'], viewSchema: 'bad schema' });
+      expect.unreachable();
+    } catch (err) {
+      expect(isConfigError(err)).toBe(true);
+      expect((err as ConfigError).field).toContain('viewSchema');
+    }
   });
 
   it('rejects invalid table/column/view identifiers with ConfigError', () => {

@@ -1,8 +1,15 @@
 export * from '@/shared/types.js';
 export * from '@/shared/errors.js';
 export * from '@/engine/types.js';
-export * from '@/engine/schema-mapping.js';
+export * from '@/engine/schema-mapping.js'; // includes loadSchemaMappingFromFile
 export type { AccessRepository, CheckRow, ExplainRow } from '@/engine/repository.js';
+/**
+ * `AdminRepository` and its row types are defined here, but Postgres
+ * implementations (`createPgAdminRepository`, `createPgAdapter`,
+ * `createPgRowPolicyRepository`, `createPgColumnPolicyRepository`,
+ * `createPgModuleFieldCatalogRepository`) are NOT exported from this root
+ * entry point — import them from `zap-grant/adapters/backends/pg`.
+ */
 export type {
   AdminAssignment,
   AdminDepartment,
@@ -82,7 +89,11 @@ export {
   updateColumnPolicy,
 } from '@/engine/column-policies/admin.js';
 export { assertColumnsWritable } from '@/engine/column-policies/write-guard.js';
-export type { ColumnMaskViewSqlOptions, ColumnPolicyBaseSqlOptions } from '@/engine/column-policies/sql.js';
+export type {
+  ColumnMaskViewSqlOptions,
+  ColumnPolicyBaseSqlOptions,
+  ColumnPolicyLocation,
+} from '@/engine/column-policies/sql.js';
 export type {
   AssertColumnsWritableOptions,
   WritableQueryExecutor,
@@ -97,6 +108,8 @@ export type {
 } from '@/engine/column-policies/policy-types.js';
 
 // Module field catalog (bridges modules to row-level policies/column masking)
+export { generateModuleFieldCatalogBaseSql } from '@/engine/module-field-catalog/sql.js';
+export type { ModuleFieldCatalogBaseSqlOptions } from '@/engine/module-field-catalog/sql.js';
 export { createModuleFieldCatalog, loadModuleFieldCatalog } from '@/engine/module-field-catalog/catalog.js';
 export type {
   ModuleFieldCatalog,

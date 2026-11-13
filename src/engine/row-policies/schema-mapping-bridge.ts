@@ -20,6 +20,11 @@ export interface ToRowPolicyCoreMappingOptions {
  * would leave the generated RLS/masking SQL silently pointing at the
  * library's *default* `assignments` table/column names instead.
  *
+ * `mapping.schema` (if set) flows through automatically, so a consumer who
+ * already set `schema` on their `SchemaMapping` doesn't need to repeat it
+ * here too. An explicit `opts.schema` always wins over `mapping.schema`
+ * when both are given.
+ *
  * @example
  * const schemaMapping = resolveSchemaMapping({ assignments: { table: 'role_assignments' } });
  * const repository = createPgAdapter(pool, schemaMapping);
@@ -29,7 +34,7 @@ export function toRowPolicyCoreMapping(
   mapping: SchemaMapping,
   opts: ToRowPolicyCoreMappingOptions = {}
 ): RowPolicyCoreMapping {
-  const schema = opts.schema;
+  const schema = opts.schema ?? mapping.schema;
   return {
     assignments: {
       schema,

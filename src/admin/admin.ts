@@ -23,11 +23,13 @@ export async function assignRole(repository: AccessRepository, input: AssignRole
 /**
  * Revokes a role assignment, matching the department exactly (including null).
  * @param repository Backend access, injected by the app.
+ * @returns `true` if a matching assignment existed and was removed, `false`
+ *   if no matching assignment existed — a no-op revoke is not an error.
  * @example
- * await revokeRole(repository, { userId, roleId, orgId, departmentId: null });
+ * const removed = await revokeRole(repository, { userId, roleId, orgId, departmentId: null });
  */
-export async function revokeRole(repository: AccessRepository, input: RevokeRoleInput): Promise<void> {
-  await repository.revokeRole(input);
+export async function revokeRole(repository: AccessRepository, input: RevokeRoleInput): Promise<boolean> {
+  return repository.revokeRole(input);
 }
 
 /**
@@ -120,11 +122,16 @@ export async function addRoleParent(admin: AdminRepository, input: AddRoleParent
  * any other role you define — may call this is entirely your application's
  * responsibility.
  *
+ * @returns `true` if the edge existed and was removed, `false` if no
+ *   matching edge existed — a no-op removal is not an error.
  * @example
- * await removeRoleParent(admin, { childRoleId, parentRoleId });
+ * const removed = await removeRoleParent(admin, { childRoleId, parentRoleId });
  */
-export async function removeRoleParent(admin: AdminRepository, input: RemoveRoleParentInput): Promise<void> {
-  await admin.removeRoleParent(input);
+export async function removeRoleParent(
+  admin: AdminRepository,
+  input: RemoveRoleParentInput
+): Promise<boolean> {
+  return admin.removeRoleParent(input);
 }
 
 /**

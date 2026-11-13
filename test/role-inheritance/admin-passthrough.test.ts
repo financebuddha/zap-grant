@@ -22,7 +22,7 @@ function fakeAdminRepository(): AdminRepository &
     createDepartment: vi.fn(),
     createModule: vi.fn(),
     addRoleParent: vi.fn(() => Promise.resolve(undefined)),
-    removeRoleParent: vi.fn(() => Promise.resolve(undefined)),
+    removeRoleParent: vi.fn(() => Promise.resolve(true)),
     listRoleParents: vi.fn(() => Promise.resolve([])),
     listRoleAncestors: vi.fn(() => Promise.resolve([])),
   };
@@ -36,11 +36,12 @@ describe('role-inheritance admin pass-through functions', () => {
     expect(admin.addRoleParent).toHaveBeenCalledWith(input);
   });
 
-  it('removeRoleParent delegates to admin.removeRoleParent', async () => {
+  it('removeRoleParent delegates to admin.removeRoleParent and returns its result', async () => {
     const admin = fakeAdminRepository();
     const input = { childRoleId: 'c', parentRoleId: 'p' };
-    await removeRoleParent(admin, input);
+    const removed = await removeRoleParent(admin, input);
     expect(admin.removeRoleParent).toHaveBeenCalledWith(input);
+    expect(removed).toBe(true);
   });
 
   it('listRoleParents delegates to admin.listRoleParents', async () => {

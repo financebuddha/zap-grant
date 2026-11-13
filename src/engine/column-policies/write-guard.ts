@@ -1,10 +1,13 @@
 import { createConfigError, createForbiddenError } from '@/shared/errors.js';
 import { quoteIdent } from '@/engine/schema-mapping.js';
 import { assertPolicyIdentifier } from '@/engine/column-policies/validation.js';
+import type { ColumnPolicyLocation } from '@/engine/column-policies/sql.js';
 
 export interface AssertColumnsWritableOptions {
   /** Schema containing `zg_column_writable(...)`. Defaults to `public`. */
   policySchema?: string;
+  /** Shared location config — see {@link ColumnPolicyLocation}. `policySchema` above still wins if also set. */
+  location?: ColumnPolicyLocation;
 }
 
 /** Narrowest query shape `assertColumnsWritable` needs — a `pg.Pool`/`pg.PoolClient` both satisfy it. */
@@ -46,7 +49,7 @@ export async function assertColumnsWritable(
     assertPolicyIdentifier(c, `columnPolicy.write.columns[${String(i)}]`)
   );
   const policySchema = assertPolicyIdentifier(
-    opts.policySchema ?? 'public',
+    opts.policySchema ?? opts.location?.schema ?? 'public',
     'columnPolicy.write.policySchema'
   );
   const qualifiedFn = `${quoteIdent(policySchema)}.${quoteIdent('zg_column_writable')}`;

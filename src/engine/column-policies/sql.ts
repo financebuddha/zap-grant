@@ -37,11 +37,31 @@ function resolveSession(opts?: RowPolicySessionConfig): Required<RowPolicySessio
   return session;
 }
 
+/**
+ * Shared schema/table-name location for column-policy objects, so a
+ * consumer configures it once and passes the same value to
+ * {@link generateColumnPolicyBaseSql}, {@link generateColumnMaskViewSql},
+ * `assertColumnsWritable`, and `createPgColumnPolicyRepository` — instead
+ * of repeating (or forgetting to repeat) a bare `schema`/`policySchema`
+ * string at each of those four call sites independently. An explicit
+ * `schema`/`policySchema`/`policyTable` option passed directly to any of
+ * those functions still wins over the matching field on `location` when
+ * both are given.
+ */
+export interface ColumnPolicyLocation {
+  /** Schema containing column-policy objects (table, functions). Defaults to `public`. */
+  schema?: string;
+  /** Name of the policy storage table. Defaults to `column_policies`. */
+  policyTable?: string;
+}
+
 export interface ColumnPolicyBaseSqlOptions {
   /** Schema containing the shared column-policy objects. Defaults to `public`. */
   schema?: string;
   /** Name of the policy storage table. Defaults to `column_policies`. */
   policyTable?: string;
+  /** Shared location config — see {@link ColumnPolicyLocation}. `schema`/`policyTable` above still win if also set. */
+  location?: ColumnPolicyLocation;
   /** Mapping of core zap-grant tables/columns used to resolve caller roles. Reuses the row-policies shape. */
   core?: RowPolicyCoreMapping;
   /** Session identity GUC names embedded in generated evaluation SQL. Reuses the row-policies shape. */
@@ -49,9 +69,12 @@ export interface ColumnPolicyBaseSqlOptions {
 }
 
 function resolveBaseOptions(opts: ColumnPolicyBaseSqlOptions = {}) {
-  const schema = assertIdentifier(opts.schema ?? 'public', 'columnPolicy.base.schema');
+  const schema = assertIdentifier(
+    opts.schema ?? opts.location?.schema ?? 'public',
+    'columnPolicy.base.schema'
+  );
   const policyTable = assertIdentifier(
-    opts.policyTable ?? 'column_policies',
+    opts.policyTable ?? opts.location?.policyTable ?? 'column_policies',
     'columnPolicy.base.policyTable'
   );
   const core = opts.core ?? DEFAULT_CORE;
@@ -213,10 +236,19 @@ export interface ColumnMaskViewSqlOptions {
   exemptColumns?: string[];
   /** Name of the generated view. Defaults to `<table>_secured`. */
   viewName?: string;
+  /**
+   * Schema the generated view itself is created in. Defaults to `schema`
+   * (the protected table's schema) — set this to put the view in a
+   * different schema than the table it reads from (e.g. a separate,
+   * more-restricted schema for masked views).
+   */
+  viewSchema?: string;
   /** Schema containing the shared column-policy objects. Defaults to `public`. */
   policySchema?: string;
   /** Name of the shared policy storage table. Defaults to `column_policies`. */
   policyTable?: string;
+  /** Shared location config — see {@link ColumnPolicyLocation}. `policySchema`/`policyTable` above still win if also set. */
+  location?: ColumnPolicyLocation;
   /** Session GUC names used by `zg_column_visible`. Reuses the row-policies shape. */
   session?: RowPolicySessionConfig;
 }
@@ -249,9 +281,16 @@ export function generateColumnMaskViewSql(opts: ColumnMaskViewSqlOptions): RowPo
 
   const schema = assertIdentifier(rawOpts.schema ?? 'public', 'columnPolicy.view.schema');
   const table = assertIdentifier(rawOpts.table, 'columnPolicy.view.table');
-  const policySchema = assertIdentifier(rawOpts.policySchema ?? 'public', 'columnPolicy.view.policySchema');
-  assertIdentifier(rawOpts.policyTable ?? 'column_policies', 'columnPolicy.view.policyTable');
+  const policySchema = assertIdentifier(
+    rawOpts.policySchema ?? rawOpts.location?.schema ?? 'public',
+    'columnPolicy.view.policySchema'
+  );
+  assertIdentifier(
+    rawOpts.policyTable ?? rawOpts.location?.policyTable ?? 'column_policies',
+    'columnPolicy.view.policyTable'
+  );
   const viewName = assertIdentifier(rawOpts.viewName ?? `${table}_secured`, 'columnPolicy.view.viewName');
+  const viewSchema = assertIdentifier(rawOpts.viewSchema ?? schema, 'columnPolicy.view.viewSchema');
   resolveSession(rawOpts.session);
 
   const columns = rawOpts.columns.map((c, i) =>
@@ -266,7 +305,7 @@ export function generateColumnMaskViewSql(opts: ColumnMaskViewSqlOptions): RowPo
   const q = quoteIdent;
   const l = quoteLiteral;
   const qualifiedTarget = `${q(schema)}.${q(table)}`;
-  const qualifiedView = `${q(schema)}.${q(viewName)}`;
+  const qualifiedView = `${q(viewSchema)}.${q(viewName)}`;
   const qualifiedFn = `${q(policySchema)}.${q('zg_column_visible')}`;
 
   const selectList = columns

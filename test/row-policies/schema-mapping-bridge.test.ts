@@ -8,15 +8,17 @@ describe('toRowPolicyCoreMapping', () => {
   it('derives assignments/roles mapping from the default schemaMapping', () => {
     const schemaMapping = resolveSchemaMapping();
     const core = toRowPolicyCoreMapping(schemaMapping);
+    // schemaMapping.schema defaults to 'public' now (schema-qualified-mapping
+    // feature); 'public' and undefined are equivalent through quoteQualified.
     expect(core.assignments).toEqual({
-      schema: undefined,
+      schema: 'public',
       table: 'assignments',
       userId: 'user_id',
       roleId: 'role_id',
       orgId: 'org_id',
       departmentId: 'department_id',
     });
-    expect(core.roles).toEqual({ schema: undefined, table: 'roles', id: 'id' });
+    expect(core.roles).toEqual({ schema: 'public', table: 'roles', id: 'id' });
   });
 
   it('derives from a custom schemaMapping — configured once, not twice', () => {
@@ -49,5 +51,19 @@ describe('toRowPolicyCoreMapping', () => {
 
     const { sql } = generateRowPolicyBaseSql({ core });
     expect(sql).toContain('FROM "authz"."assignments" a');
+  });
+
+  it('inherits schema from schemaMapping.schema when opts.schema is not given', () => {
+    const schemaMapping = resolveSchemaMapping({ schema: 'zg_core' });
+    const core = toRowPolicyCoreMapping(schemaMapping);
+    expect(core.assignments.schema).toBe('zg_core');
+    expect(core.roles.schema).toBe('zg_core');
+  });
+
+  it('lets an explicit opts.schema override schemaMapping.schema', () => {
+    const schemaMapping = resolveSchemaMapping({ schema: 'zg_core' });
+    const core = toRowPolicyCoreMapping(schemaMapping, { schema: 'authz' });
+    expect(core.assignments.schema).toBe('authz');
+    expect(core.roles.schema).toBe('authz');
   });
 });

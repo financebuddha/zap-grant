@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { isConfigError, type ConfigError } from '@/shared/errors.js';
-import { DEFAULT_SCHEMA_MAPPING, quoteIdent, resolveSchemaMapping } from '@/engine/schema-mapping.js';
+import {
+  DEFAULT_SCHEMA_MAPPING,
+  quoteIdent,
+  quoteQualified,
+  resolveSchemaMapping,
+} from '@/engine/schema-mapping.js';
 
 describe('resolveSchemaMapping', () => {
   it('returns the defaults when no partial is given', () => {
@@ -89,5 +94,37 @@ describe('quoteIdent', () => {
 
   it('escapes an embedded double quote', () => {
     expect(quoteIdent('weird"name')).toBe('"weird""name"');
+  });
+});
+
+describe('schema field', () => {
+  it('defaults to public', () => {
+    expect(resolveSchemaMapping().schema).toBe('public');
+    expect(resolveSchemaMapping({}).schema).toBe('public');
+  });
+
+  it('accepts a custom schema', () => {
+    expect(resolveSchemaMapping({ schema: 'zg_core' }).schema).toBe('zg_core');
+  });
+
+  it('rejects an invalid schema identifier, naming the field', () => {
+    try {
+      resolveSchemaMapping({ schema: 'zg core; DROP TABLE orgs;--' });
+      expect.unreachable();
+    } catch (err) {
+      expect(isConfigError(err)).toBe(true);
+      expect((err as ConfigError).field).toContain('schema');
+    }
+  });
+});
+
+describe('quoteQualified', () => {
+  it('returns an unqualified identifier for public/undefined schema', () => {
+    expect(quoteQualified('public', 'orgs')).toBe('"orgs"');
+    expect(quoteQualified(undefined, 'orgs')).toBe('"orgs"');
+  });
+
+  it('qualifies with a non-public schema', () => {
+    expect(quoteQualified('zg_core', 'orgs')).toBe('"zg_core"."orgs"');
   });
 });

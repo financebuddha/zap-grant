@@ -11,6 +11,7 @@ import type {
   UpdateColumnPolicyInput,
 } from '@/engine/column-policies/policy-types.js';
 import { assertPolicyIdentifier, assertUuidLike } from '@/engine/column-policies/validation.js';
+import type { ColumnPolicyLocation } from '@/engine/column-policies/sql.js';
 
 const IDENTIFIER_PATTERN = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 
@@ -19,10 +20,13 @@ function assertStoreIdentifier(value: string, label: string): string {
   return value;
 }
 
-function resolveStore(opts: ColumnPolicyStoreOptions = {}) {
-  const schema = assertStoreIdentifier(opts.schema ?? 'public', 'columnPolicy.store.schema');
+function resolveStore(opts: ColumnPolicyStoreOptions & { location?: ColumnPolicyLocation } = {}) {
+  const schema = assertStoreIdentifier(
+    opts.schema ?? opts.location?.schema ?? 'public',
+    'columnPolicy.store.schema'
+  );
   const policyTable = assertStoreIdentifier(
-    opts.policyTable ?? 'column_policies',
+    opts.policyTable ?? opts.location?.policyTable ?? 'column_policies',
     'columnPolicy.store.policyTable'
   );
   return { schema, policyTable };
@@ -57,7 +61,7 @@ function toPolicy(row: ColumnPolicyRow): ColumnPolicy {
  */
 export function createPgColumnPolicyRepository(
   db: PgQueryable,
-  opts: ColumnPolicyStoreOptions = {}
+  opts: ColumnPolicyStoreOptions & { location?: ColumnPolicyLocation } = {}
 ): ColumnPolicyRepository {
   if (typeof (db as unknown as { query?: unknown }).query !== 'function') {
     throw createConfigError('columnPolicy.db');

@@ -32,6 +32,16 @@ breaks a shipped consumer — the package has never been published.
 
 ### Changed
 
+- **`removeRoleParent`/`revokeRole` now return `boolean` instead of `void`**
+  (`AdminRepository.removeRoleParent`, `AccessRepository.revokeRole`, and
+  the public `removeRoleParent`/`revokeRole` wrapper functions) — `true` if
+  a matching row actually existed and was removed, `false` if it didn't
+  (not an error). Previously both silently no-op'd on a stale, typo'd, or
+  already-removed target with no way for the caller to tell the difference
+  from a real removal — a `rowCount`-based `boolean` return is the same
+  convention `deletePolicy`/`deleteEntry` already use elsewhere in this
+  library. Any caller not inspecting the (previously `undefined`) return
+  value is unaffected. See `specs/admin-repository-fail-loudly/`.
 - **Every exported error is now a function, not a class** — `ConfigError`,
   `ForbiddenError`, `DuplicateAssignmentError`, `InvalidReferenceError` are
   TypeScript types for a real `Error` instance built by a new
@@ -55,6 +65,106 @@ breaks a shipped consumer — the package has never been published.
 
 ### Added
 
+- **`ColumnPolicyLocation`:** a new optional `location` option on
+  `generateColumnPolicyBaseSql`, `generateColumnMaskViewSql`,
+  `assertColumnsWritable`, and `createPgColumnPolicyRepository` lets a
+  consumer configure the column-policy schema/table name once and pass it
+  to all four, instead of repeating (or forgetting to repeat) an
+  independently-defaulted `schema`/`policySchema` string at each call
+  site — previously a forgotten override at just one of the four surfaced
+  as a confusing "function/relation does not exist" error, or worse, a
+  silent match against an unrelated same-named object in `public`. An
+  explicit `schema`/`policySchema`/`policyTable` still wins over
+  `location` when both are set. See `specs/column-policy-schema-consistency/`.
+- **`generateModuleFieldCatalogBaseSql`:** a new DDL generator for the
+  module field catalog table (`id`, `module_key`, `field_key` unique
+  together, `table_name`, `column_name`, plus a lookup index on
+  `module_key`), matching `PersistedModuleFieldCatalogEntry` field-by-field.
+  Previously the module field catalog had a data-only repository and CRUD
+  functions but no generator, unlike row-level policies and column-level
+  masking, which each ship a `generate*BaseSql` function — a consumer not
+  using the library's own Drizzle-managed migrations had to independently
+  infer and hand-write this table's DDL. Never executes anything, same as
+  the other two generators. See `specs/module-field-catalog-ddl/`.
+- **Independent `viewSchema` for `generateColumnMaskViewSql`:** the
+  generated view's own schema can now be set independently of the base
+  table's schema (`schema`) via a new `viewSchema` option — previously the
+  view was always created in the same schema it read from, with no way to
+  e.g. place masked views in a separate, more-restricted schema from base
+  tables without manually rewriting the generated SQL's view qualifier
+  afterward. `viewSchema` defaults to `schema`, so omitting it behaves
+  exactly as before. See `specs/column-mask-view-schema/`.
+- **Extensible `AdminRepository` entity-creation helpers:** `upsertOrg`,
+  `createRole`, `createDepartment`, and `createModule` now accept an
+  optional `extraColumns` argument (additional column values included in
+  the generated insert/upsert), and `createRole`/`createDepartment` accept
+  an optional `opts.conflictTarget` (column list overriding the default
+  single-column `ON CONFLICT`). Previously these helpers only wrote a fixed
+  minimal column set and assumed a single-column unique constraint on the
+  name/key column, which broke on any schema with its own required
+  business columns, or with department/role names unique per-org rather
+  than globally. Both new parameters are optional and additive — omitting
+  them behaves exactly as before. See `specs/admin-repository-extensibility/`.
+- **Schema-qualified `SchemaMapping`:** a new optional `schema` field on
+  `SchemaMapping` (defaults to `public`) schema-qualifies every generated
+  query's table references (e.g. `"zg_core"."assignments"`) instead of
+  relying on the connection's `search_path`, which was previously the only
+  way to point the adapter/admin-repo/row-policy/column-policy SQL at a
+  non-default Postgres schema and carried an unpublicized connect-listener
+  race. `toRowPolicyCoreMapping` now inherits `schemaMapping.schema`
+  automatically (an explicit `opts.schema` still overrides it). Also adds
+  `loadSchemaMappingFromFile(path)`, which reads and validates a
+  `PartialSchemaMapping` from a JSON file at an explicitly given path —
+  never auto-discovered. See `specs/schema-qualified-mapping/`.
+- **Created/updated metadata on every library-owned table:** `created_at`/
+  `updated_at` timestamps and `created_by`/`updated_by` caller-id columns
+  on every table this library owns (`orgs`/`departments`/`modules`/
+  `roles`/`grants`/`assignments`/`role_parents`/`module_field_catalog`,
+  plus `row_policies`/`column_policies`), populated entirely at the
+  database level — zero function signature changes anywhere.
+  `created_at`/`updated_at` default via column defaults; `created_by`/
+  `updated_by` are stamped by a new shared `zg_set_audit_columns()`
+  `BEFORE UPDATE` trigger (reusing a new `zg_current_caller_id()` helper
+  that reads the same `zapgrant.user_id` session GUC row-level policies
+  already use), with `created_at`/`created_by` kept immutable after
+  insert. Writes made outside an identity-bound session simply get `NULL`
+  caller columns — never an error, never a required refactor. Core tables
+  and the two Drizzle-managed feature tables get these via the usual
+  `pg-schema.ts` + generated migration; `row_policies`/`column_policies`
+  get them via `generateRowPolicyBaseSql`/`generateColumnPolicyBaseSql`,
+  consistent with how those two tables are already provisioned. See
+  `specs/audit-metadata/`.
+- **Multi-parent role inheritance, with grant overriding:** a new
+  `role_parents` table (Drizzle schema-as-code + `drizzle-kit`-generated
+  migration, many-to-many so a role may have more than one parent), admin
+  functions `addRoleParent`/`removeRoleParent`/`listRoleParents`/
+  `listRoleAncestors`, and override-aware grant resolution baked into
+  `check()`/`explain()` via the Postgres adapter: a role with no parents
+  behaves exactly as before, a role with parents inherits grants from them
+  transitively, and — unlike plain union — a role's own explicit grant for
+  a given `(department, module)` pair is always final for that pair,
+  blocking inheritance only for that specific pair, not globally. `isAdmin`
+  is never inherited, and an admin role cannot itself be assigned a parent.
+  Adds `CyclicRoleInheritanceError`/`createCyclicRoleInheritanceError`/
+  `isCyclicRoleInheritanceError` (self-reference or transitive cycle) and
+  `DuplicateRoleParentError`/`createDuplicateRoleParentError`/
+  `isDuplicateRoleParentError` (the exact edge already exists). See
+  `specs/role-inheritance/`.
+- **Persisted module field catalog:** a new `module_field_catalog` table
+  (Drizzle schema-as-code + `drizzle-kit`-generated migration, same path as
+  `orgs`/`modules`/`roles`/etc., not the review-and-apply DDL path used for
+  row/column policies), a `ModuleFieldCatalogRepository` with a Postgres
+  implementation (`createPgModuleFieldCatalogRepository`), data-only CRUD
+  pass-through functions (`createModuleFieldCatalogEntry`/
+  `updateModuleFieldCatalogEntry`/`deleteModuleFieldCatalogEntry`/
+  `listModuleFieldCatalogEntries`/`getModuleFieldCatalogEntry`), and a new
+  `loadModuleFieldCatalog(repository, filter?)` that builds the exact same
+  in-memory `ModuleFieldCatalog` shape `createModuleFieldCatalog` already
+  returns, so `grantModuleColumnAccess`/`grantModuleRowConstraint`/
+  `grantModuleScope` work unchanged against either source. Adds
+  `DuplicateCatalogEntryError`/`createDuplicateCatalogEntryError`/
+  `isDuplicateCatalogEntryError` for the new repository's duplicate
+  `(moduleKey, fieldKey)` case. See `specs/module-field-catalog-persistence/`.
 - **Row-level policies (Postgres RLS, experimental, read-only):** DDL generators
   `generateRowPolicyBaseSql`/`generateRowPolicyTableSql` (review/apply, no
   auto-exec), data-only policy CRUD (`createRowPolicy`/`updateRowPolicy`/

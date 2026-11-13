@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { createConfigError } from '@/shared/errors.js';
 
 /**
@@ -12,6 +13,13 @@ import { createConfigError } from '@/shared/errors.js';
  * this mapping has no effect on them.
  */
 export interface SchemaMapping {
+  /**
+   * Postgres schema containing every table below. Defaults to `public`.
+   * When set to anything else, every generated SQL statement
+   * schema-qualifies its table references (e.g. `"zg_core"."organizations"`)
+   * instead of relying on the connection's `search_path`.
+   */
+  schema?: string;
   orgs: { table: string; id: string; name: string };
   departments: { table: string; id: string; name: string };
   modules: { table: string; id: string; key: string };
@@ -28,6 +36,7 @@ export type PartialSchemaMapping = {
 };
 
 export const DEFAULT_SCHEMA_MAPPING: SchemaMapping = {
+  schema: 'public',
   orgs: { table: 'orgs', id: 'id', name: 'name' },
   departments: { table: 'departments', id: 'id', name: 'name' },
   modules: { table: 'modules', id: 'id', key: 'key' },
@@ -69,6 +78,7 @@ function assertValidIdentifier(fieldPath: string, value: string): void {
  */
 export function resolveSchemaMapping(partial: PartialSchemaMapping = {}): SchemaMapping {
   const resolved: SchemaMapping = {
+    schema: partial.schema ?? DEFAULT_SCHEMA_MAPPING.schema,
     orgs: { ...DEFAULT_SCHEMA_MAPPING.orgs, ...partial.orgs },
     departments: { ...DEFAULT_SCHEMA_MAPPING.departments, ...partial.departments },
     modules: { ...DEFAULT_SCHEMA_MAPPING.modules, ...partial.modules },
@@ -79,9 +89,13 @@ export function resolveSchemaMapping(partial: PartialSchemaMapping = {}): Schema
     roleParents: { ...DEFAULT_SCHEMA_MAPPING.roleParents, ...partial.roleParents },
   };
 
-  // Every property of every table shape in SchemaMapping is a string; the cast reflects
-  // that without needing a second assertion inside the inner loop.
+  assertValidIdentifier('schema', resolved.schema ?? 'public');
+
+  // Every property of every table shape in SchemaMapping (other than `schema`,
+  // validated above) is a string; the cast reflects that without needing a
+  // second assertion inside the inner loop.
   for (const [tableKey, columns] of Object.entries(resolved) as [string, Record<string, string>][]) {
+    if (tableKey === 'schema') continue;
     for (const [columnKey, value] of Object.entries(columns)) {
       assertValidIdentifier(`${tableKey}.${columnKey}`, value);
     }
@@ -93,4 +107,48 @@ export function resolveSchemaMapping(partial: PartialSchemaMapping = {}): Schema
 /** Double-quotes a validated SQL identifier (escaping an embedded `"`, defense in depth). */
 export function quoteIdent(identifier: string): string {
   return `"${identifier.replace(/"/g, '""')}"`;
+}
+
+/**
+ * Qualifies `table` with `schema`, unless `schema` is `public` or omitted —
+ * in which case the output is identical to {@link quoteIdent}'s, preserving
+ * today's unqualified SQL for consumers who never set a custom schema.
+ */
+export function quoteQualified(schema: string | undefined, table: string): string {
+  if (!schema || schema === 'public') return quoteIdent(table);
+  return `${quoteIdent(schema)}.${quoteIdent(table)}`;
+}
+
+/**
+ * Reads a JSON file at `path` as a {@link PartialSchemaMapping} and resolves
+ * it via {@link resolveSchemaMapping} — same deep-merge-onto-defaults and
+ * identifier validation, just sourced from a file instead of an inline
+ * object. Never scans the filesystem or looks for a conventional filename;
+ * `path` must always be supplied explicitly by the caller.
+ *
+ * @throws {ConfigError} naming `path` if the file is missing/unreadable, is
+ *   not valid JSON, or resolves to an invalid identifier anywhere.
+ * @example
+ * const mapping = loadSchemaMappingFromFile('./zapgrant.schema.json');
+ */
+export function loadSchemaMappingFromFile(path: string): SchemaMapping {
+  let raw: string;
+  try {
+    raw = readFileSync(path, 'utf8');
+  } catch {
+    throw createConfigError(`schemaMapping (file: ${path}, not found or unreadable)`);
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw createConfigError(`schemaMapping (file: ${path}, invalid JSON)`);
+  }
+
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    throw createConfigError(`schemaMapping (file: ${path}, expected a JSON object)`);
+  }
+
+  return resolveSchemaMapping(parsed);
 }

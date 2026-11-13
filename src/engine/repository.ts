@@ -32,7 +32,8 @@ export interface AccessRepository {
   moduleExists(moduleKey: string): Promise<boolean>;
   /** @throws {DuplicateAssignmentError} if this exact (user, role, org, department) assignment already exists. */
   assignRole(input: AssignRoleInput): Promise<void>;
-  revokeRole(input: RevokeRoleInput): Promise<void>;
+  /** Removes the assignment if it exists. Returns `true` if a row was actually removed, `false` if no matching assignment existed (not an error). */
+  revokeRole(input: RevokeRoleInput): Promise<boolean>;
   /** Copies assignments, skipping any that would duplicate one the target user already has. */
   copyAssignments(input: CopyAssignmentsInput): Promise<void>;
   /** Inserts or replaces the actions a role may perform on a module in a department. */

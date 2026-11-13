@@ -233,6 +233,86 @@ mapping only; it has no effect on `src/adapters/backends/pg-schema.ts`/
 default-named tables — if you're using `schemaMapping` for pre-existing
 tables, you don't need that migration at all.
 
+#### Extra required columns and non-default uniqueness
+
+`upsertOrg`/`createRole`/`createDepartment`/`createModule` only read/write
+the minimal columns this library's own concept needs by default (`id`/
+`name`/`key`, plus `isAdmin` for roles), with a single-column `ON CONFLICT`
+on the name/key column. If your table has its own required business
+columns, or role/department names unique *per org* rather than globally,
+pass `extraColumns` and (for `createRole`/`createDepartment`) a
+`conflictTarget` matching your real unique constraint:
+
+```ts
+const admin = createPgAdminRepository(pool, { orgs: { table: 'orgs' } });
+
+await admin.upsertOrg(orgId, 'Acme', { org_code: 'ACME' }); // orgs.org_code is NOT NULL
+
+await admin.createDepartment(
+  'Marketing',
+  { org_id: orgId, dept_code: 'MKT' },
+  { conflictTarget: ['org_id', 'dept_code'] } // composite unique, not a single column on name
+);
+
+await admin.createRole(
+  'manager',
+  false,
+  { org_id: orgId },
+  { conflictTarget: ['org_id', 'name'] } // role names unique per-org, not globally
+);
+```
+
+`extraColumns` keys and `conflictTarget` entries are validated against the
+same identifier allow-list — an invalid one throws `ConfigError` naming the
+field. Omitting both arguments behaves exactly as before.
+
+#### Tables in a non-`public` schema
+
+Pass `schema` on `schemaMapping` to point every generated query at a
+non-default Postgres schema — this is the supported way to target a custom
+schema; the library does not read or require `search_path` at all:
+
+```ts
+const schemaMapping = { schema: 'zg_core' };
+const repository = createPgAdapter(pool, schemaMapping);
+// every query is schema-qualified: "zg_core"."assignments", "zg_core"."roles", etc.
+```
+
+Avoid relying on `search_path` instead: setting it via
+`pool.on('connect', client => client.query('SET search_path...'))` races —
+the pool can hand the freshly connected client to the next `.query()` call
+before that `SET` necessarily finishes, which can surface as a
+"client already executing a query" error under load. `schema` has no such
+race, since it's spliced directly into each generated statement.
+
+`schema` also flows into `toRowPolicyCoreMapping(schemaMapping)` automatically
+(see section 8), so a custom schema is configured once, not once per
+subsystem. An explicit `opts.schema` passed to `toRowPolicyCoreMapping`
+still overrides it when both are given.
+
+#### Loading `schemaMapping` from a JSON file
+
+`loadSchemaMappingFromFile(path)` reads and validates a `PartialSchemaMapping`
+from a JSON file you point it at explicitly — it never scans the filesystem
+or looks for a conventional filename:
+
+```ts
+import { loadSchemaMappingFromFile } from 'zap-grant';
+
+const schemaMapping = loadSchemaMappingFromFile('./zapgrant.schema.json');
+const repository = createPgAdapter(pool, schemaMapping);
+```
+
+```json
+// zapgrant.schema.json
+{ "schema": "zg_core", "orgs": { "table": "organizations" } }
+```
+
+Any table/column omitted from the file falls back to its default
+individually, exactly like passing a `PartialSchemaMapping` object inline. A
+missing file, malformed JSON, or an invalid identifier anywhere in the file
+throws `ConfigError` naming the path.
+
 ### 8. Row-level policies (Postgres RLS, experimental)
 
 In addition to app-applied `scopeWhere()`, `zap-grant` can generate
@@ -361,6 +441,54 @@ the app threat model). See `specs/column-level-security/requirements.md`,
 `specs/column-level-security/design.md`, and `specs/column-level-security/progress.md`
 for details and evolving semantics.
 
+**One location, every column-policy call site:** `generateColumnPolicyBaseSql`,
+`generateColumnMaskViewSql`, `assertColumnsWritable`, and
+`createPgColumnPolicyRepository` each take their own `schema`/`policySchema`
+option independently — easy to set it at one call site and forget another
+when column-policy objects live in a non-`public` schema. Construct a
+`ColumnPolicyLocation` once and pass it to all four instead:
+
+```ts
+import {
+  generateColumnPolicyBaseSql,
+  generateColumnMaskViewSql,
+  assertColumnsWritable,
+  type ColumnPolicyLocation,
+} from 'zap-grant';
+import { createPgColumnPolicyRepository } from 'zap-grant/adapters/backends/pg';
+
+const location: ColumnPolicyLocation = { schema: 'zg_sec' };
+
+await pool.query(generateColumnPolicyBaseSql({ location }).sql);
+await pool.query(generateColumnMaskViewSql({ table: 'widgets', columns: [...], location }).sql);
+
+const columnPolicyRepo = createPgColumnPolicyRepository(pool, { location });
+await assertColumnsWritable(db, { tableName: 'widgets', columns: ['secret'] }, { location });
+```
+
+An explicit `schema`/`policySchema`/`policyTable` passed directly to any of
+these functions still wins over the matching `location` field — `location`
+is additive sugar, not a silent override.
+
+**View in a separate schema from the base table:** `schema` on
+`generateColumnMaskViewSql` qualifies the base table (`FROM`); `viewSchema`
+(defaults to `schema`) independently qualifies the view's own location —
+set it to put masked views in a separate, more-restricted schema from the
+tables they read, without the view qualifier having to match the table's:
+
+```ts
+await pool.query(
+  generateColumnMaskViewSql({
+    schema: 'biz',
+    viewSchema: 'biz_read', // view created here, reading from biz.widgets
+    table: 'widgets',
+    columns: ['id', 'org_id', 'secret'],
+    exemptColumns: ['id', 'org_id'],
+  }).sql
+);
+// -> CREATE VIEW "biz_read"."widgets_secured" ... FROM "biz"."widgets";
+```
+
 **Write permission check** (`specs/column-level-crud/`): `canWrite` on a
 column policy is checked, not enforced by a generated write surface — call
 `assertColumnsWritable` immediately before your own ordinary `INSERT`/
@@ -387,6 +515,139 @@ directly was implemented, found to have confirmed data-loss and `RETURNING`
 bugs, and discarded — see `specs/column-level-crud/requirements.md`'s
 "Status" section.)
 
+### 10. Module field catalog (bridging modules to RLS/CLSV, experimental)
+
+Row-level policies and column-level masking are always table/column-based
+— but the base access-control model's `modules` are an admin-facing
+abstraction with no fixed shape in the database (one module can span
+several tables, each with several columns). This bridges the two: a
+developer registers, once in reviewed code, a mapping from
+`(moduleKey, fieldKey)` to the real `(tableName, columnName)` it lives on.
+Admin-facing grant functions built on top accept only `moduleKey`/
+`fieldKey` — human-chosen names — and never a table or column name, at any
+point, in any request or response.
+
+```ts
+import {
+  createModuleFieldCatalog,
+  grantModuleColumnAccess,
+  grantModuleRowConstraint,
+  grantModuleScope,
+} from 'zap-grant';
+
+// Once, at startup, in your own reviewed code — never from a request handler:
+const catalog = createModuleFieldCatalog([
+  { moduleKey: 'email_management', fieldKey: 'name', tableName: 'contacts', columnName: 'name' },
+  { moduleKey: 'email_management', fieldKey: 'surname', tableName: 'contacts', columnName: 'surname' },
+  { moduleKey: 'email_management', fieldKey: 'age', tableName: 'profiles', columnName: 'age' },
+  { moduleKey: 'email_management', fieldKey: 'profession', tableName: 'profiles', columnName: 'profession' },
+]);
+
+// Admin-facing code only ever sees moduleKey/fieldKey — never 'contacts'/'profiles':
+await grantModuleColumnAccess(catalog, columnPolicyRepo, {
+  moduleKey: 'email_management', fieldKey: 'age', roleId, orgId, canRead: true,
+});
+
+await grantModuleRowConstraint(catalog, rowPolicyRepo, {
+  moduleKey: 'email_management',
+  fields: [{ fieldKey: 'age', allowedValues: [30, 40, 50] }],
+  roleId, orgId,
+});
+
+// Scopes a role to an org/department across every table the module spans,
+// in one call — creates one dimension-only row policy per distinct table
+// (here: one for `contacts`, one for `profiles`) without the caller ever
+// knowing there were two:
+await grantModuleScope(catalog, rowPolicyRepo, { moduleKey: 'email_management', roleId, orgId, departmentId });
+```
+
+Any registered field can be used for a column grant, a row constraint,
+both, or neither — registering it only makes it *eligible*, never
+*subject to*, either mechanism; RLS/CLSV adoption per field stays entirely
+optional. See `specs/module-field-catalog/requirements.md` and
+`specs/module-field-catalog/design.md` for the full model, including why
+the catalog is a plain in-process object (not a database table) and why
+that's what makes "never admin-writable" an actual guarantee rather than
+a convention.
+
+`createModuleFieldCatalog` above is the in-memory option: entries live in
+reviewed application code, loaded once at startup. If you'd rather manage
+entries through an admin UI the same way roles/grants/policies already are,
+use the persisted option instead — a `module_field_catalog` table, a
+`ModuleFieldCatalogRepository` with a Postgres implementation, and
+`loadModuleFieldCatalog` to build the identical `ModuleFieldCatalog` shape
+from it:
+
+```ts
+import {
+  createPgModuleFieldCatalogRepository,
+  createModuleFieldCatalogEntry,
+  loadModuleFieldCatalog,
+} from 'zap-grant';
+
+const repository = createPgModuleFieldCatalogRepository(pool);
+
+await createModuleFieldCatalogEntry(repository, {
+  moduleKey: 'email_management',
+  fieldKey: 'age',
+  tableName: 'profiles',
+  columnName: 'age',
+});
+
+// A one-shot, synchronous snapshot — same resolve/listFields/tablesForModule
+// shape as createModuleFieldCatalog. Does not reflect later writes; call
+// again to see updates.
+const catalog = await loadModuleFieldCatalog(repository);
+```
+
+See `specs/module-field-catalog-persistence/` for the full requirements and
+design of the persisted option.
+
+If you're not using the library's own Drizzle-managed migrations (e.g. a
+custom schema/table name), `generateModuleFieldCatalogBaseSql` generates the
+catalog table's DDL — matching `PersistedModuleFieldCatalogEntry`
+field-by-field — the same way `generateRowPolicyBaseSql`/
+`generateColumnPolicyBaseSql` generate the other two policy subsystems'
+base tables:
+
+```ts
+import { generateModuleFieldCatalogBaseSql } from 'zap-grant';
+
+const { sql } = generateModuleFieldCatalogBaseSql({ schema: 'zg_sec' });
+// review, then apply as your own migration — never executed by the library
+```
+
+Like the row/column-policy generators, this never executes anything — it
+only returns SQL text for you to review and apply.
+
+### 11. Created/updated metadata (`created_at`/`updated_at`/`created_by`/`updated_by`)
+
+Every table this library owns (`orgs`/`departments`/`modules`/`roles`/
+`grants`/`assignments`/`role_parents`/`module_field_catalog`, plus
+`row_policies`/`column_policies`) carries `created_at`/`updated_at`
+timestamps and `created_by`/`updated_by` caller-id columns, populated
+entirely by the database — no function signature changes anywhere.
+Timestamps are always correct, with zero setup. Caller ids need nothing
+beyond what you've likely already adopted for row-level policies: wrap the
+write in `withCallerIdentity` (or `withRowPolicyIdentity`), the same call
+you already make there.
+
+```ts
+import { withCallerIdentity } from 'zap-grant';
+
+await withCallerIdentity({ userId, orgId }, async () => {
+  await assignRole(repository, { userId: newUserId, roleId, orgId, departmentId });
+  // the new assignments row's created_by/updated_by are now userId — no other code change.
+});
+```
+
+A write made with no identity bound (no enclosing `withCallerIdentity`)
+still gets correct `created_at`/`updated_at`; `created_by`/`updated_by`
+are simply `NULL` — never an error, never a required refactor. See
+`specs/audit-metadata/` for the full model, including why
+`created_at`/`created_by` are immutable even against an `UPDATE` that
+explicitly tries to change them.
+
 ## Config reference
 
 | Concept | Shape |
@@ -394,7 +655,7 @@ bugs, and discarded — see `specs/column-level-crud/requirements.md`'s
 | `AccessRepository` | `{ findCheckRows, findExplainRows, moduleExists, assignRole, revokeRole, copyAssignments, setGrants }` — the only boundary core logic uses to reach a backend; implement this to add a new adapter |
 | `AdminRepository` | `{ listRoles, listDepartments, listModules, listUsers, listOrgs, listAssignments, listGrants, upsertUser, upsertOrg, createRole, createDepartment, createModule }` — the admin-backoffice reads/writes `AccessRepository` doesn't own |
 | `AccessMap` | `Record<endpointKey, [module, action]>` |
-| `SchemaMapping` / `PartialSchemaMapping` | `{ orgs, departments, modules, roles, grants, assignments, users }`, each `{ table, ...columns }` — optional override for pre-existing tables, passed to `createPgAdapter(pool, schemaMapping)` / `createPgAdminRepository(pool, schemaMapping)` |
+| `SchemaMapping` / `PartialSchemaMapping` | `{ schema?, orgs, departments, modules, roles, grants, assignments, users }`, each table `{ table, ...columns }` — optional override for pre-existing tables/schema, passed to `createPgAdapter(pool, schemaMapping)` / `createPgAdminRepository(pool, schemaMapping)`; `loadSchemaMappingFromFile(path)` loads one from a JSON file |
 | `TableScopeDeclaration` | `{ org?, department?, nullDepartmentIsShared? }` |
 | `Scope` | `{ orgId, wholeOrg, departmentIds }` |
 | `EnforceContext` | `{ userId, orgId, ...anything else your app wants }` |

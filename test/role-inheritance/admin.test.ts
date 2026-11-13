@@ -41,8 +41,26 @@ describe('role parent admin operations', () => {
     const parents = await admin.listRoleParents(child.id);
     expect(parents.map((r) => r.id)).toEqual([parent.id]);
 
-    await admin.removeRoleParent({ childRoleId: child.id, parentRoleId: parent.id });
+    const removed = await admin.removeRoleParent({ childRoleId: child.id, parentRoleId: parent.id });
+    expect(removed).toBe(true);
     expect(await admin.listRoleParents(child.id)).toEqual([]);
+  });
+
+  it('removeRoleParent returns false for an edge that never existed, not an error', async () => {
+    const child = await makeRole('child');
+    const parent = await makeRole('parent');
+
+    const removed = await admin.removeRoleParent({ childRoleId: child.id, parentRoleId: parent.id });
+    expect(removed).toBe(false);
+  });
+
+  it('removeRoleParent returns false on a second removal of the same edge', async () => {
+    const child = await makeRole('child');
+    const parent = await makeRole('parent');
+    await admin.addRoleParent({ childRoleId: child.id, parentRoleId: parent.id });
+
+    expect(await admin.removeRoleParent({ childRoleId: child.id, parentRoleId: parent.id })).toBe(true);
+    expect(await admin.removeRoleParent({ childRoleId: child.id, parentRoleId: parent.id })).toBe(false);
   });
 
   it('supports multiple parents on the same child', async () => {

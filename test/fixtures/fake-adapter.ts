@@ -109,8 +109,9 @@ export class FakeAdapter implements AccessRepository {
   }
 
   // eslint-disable-next-line @typescript-eslint/require-await -- synchronous store implementing an async interface
-  async revokeRole(input: RevokeRoleInput): Promise<void> {
+  async revokeRole(input: RevokeRoleInput): Promise<boolean> {
     const departmentId = input.departmentId ?? null;
+    let removed = false;
     for (let i = this.data.assignments.length - 1; i >= 0; i -= 1) {
       const a = this.data.assignments[i];
       if (
@@ -120,8 +121,10 @@ export class FakeAdapter implements AccessRepository {
         a.departmentId === departmentId
       ) {
         this.data.assignments.splice(i, 1);
+        removed = true;
       }
     }
+    return removed;
   }
 
   // eslint-disable-next-line @typescript-eslint/require-await -- synchronous store implementing an async interface

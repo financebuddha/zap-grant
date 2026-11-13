@@ -360,14 +360,15 @@ export function runRepositoryContractTests(
         ).rejects.toSatisfy(isInvalidReferenceError);
       });
 
-      it('revokeRole: removes the assignment', async () => {
+      it('revokeRole: removes the assignment and returns true', async () => {
         const { repository, ids } = fixture;
-        await revokeRole(repository, {
+        const removed = await revokeRole(repository, {
           userId: ids.userNew,
           roleId: ids.roleHead,
           orgId: ids.orgApple,
           departmentId: ids.deptMarketing,
         });
+        expect(removed).toBe(true);
         const result = await check(repository, {
           userId: ids.userNew,
           orgId: ids.orgApple,
@@ -375,6 +376,17 @@ export function runRepositoryContractTests(
           action: 'read',
         });
         expect(result.allowed).toBe(false);
+      });
+
+      it('revokeRole: returns false for an assignment that never existed, not an error', async () => {
+        const { repository, ids } = fixture;
+        const removed = await revokeRole(repository, {
+          userId: ids.userNew,
+          roleId: ids.roleHead,
+          orgId: ids.orgApple,
+          departmentId: ids.deptMarketing,
+        });
+        expect(removed).toBe(false);
       });
 
       it('copyAssignments: copies from an existing user, skipping duplicates', async () => {

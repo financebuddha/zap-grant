@@ -12,6 +12,12 @@ export interface PersistedModuleFieldCatalogEntry {
 }
 
 export interface CreateModuleFieldCatalogEntryInput {
+  /**
+   * Must reference an existing module's `key` column, NOT its `id` — unlike
+   * every other admin FK in this library (`grants.roleId`, `roleParents.*`,
+   * etc.), which reference `id`. Passing a module `id` here throws
+   * `InvalidReferenceError`.
+   */
   moduleKey: string;
   fieldKey: string;
   tableName: string;
