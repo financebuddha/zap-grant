@@ -21,6 +21,8 @@ function fakeAdminRepository(): AdminRepository &
     createRole: vi.fn(),
     createDepartment: vi.fn(),
     createModule: vi.fn(),
+    updateRole: vi.fn(),
+    updateDepartment: vi.fn(),
     addRoleParent: vi.fn(() => Promise.resolve(undefined)),
     removeRoleParent: vi.fn(() => Promise.resolve(true)),
     listRoleParents: vi.fn(() => Promise.resolve([])),

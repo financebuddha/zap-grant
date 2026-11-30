@@ -19,6 +19,8 @@ export type {
   AdminRepository,
   AdminRole,
   AdminUser,
+  ExtraValues,
+  ListOptions,
 } from '@/engine/admin-repository.js';
 export { check } from '@/engine/check.js';
 export { explain } from '@/engine/explain.js';
@@ -31,19 +33,31 @@ export {
   copyAssignments,
   listRoleAncestors,
   listRoleParents,
+  removeGrant,
   removeRoleParent,
   revokeRole,
+  setAssignmentActive,
+  setGrantActive,
   setGrants,
+  setUserAssignmentsActive,
   syncUsers,
+  updateDepartment,
+  updateRole,
 } from '@/admin/admin.js';
 export type { ExternalUser } from '@/admin/admin.js';
 export type {
   AddRoleParentInput,
   AssignRoleInput,
   CopyAssignmentsInput,
+  RemoveGrantInput,
   RemoveRoleParentInput,
   RevokeRoleInput,
+  SetAssignmentActiveInput,
+  SetGrantActiveInput,
   SetGrantsInput,
+  SetUserAssignmentsActiveInput,
+  UpdateDepartmentInput,
+  UpdateRoleInput,
 } from '@/admin/types.js';
 
 // Row-level policies (Postgres RLS), experimental / in-progress API

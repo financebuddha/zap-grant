@@ -1,8 +1,12 @@
 import type {
   AssignRoleInput,
   CopyAssignmentsInput,
+  RemoveGrantInput,
   RevokeRoleInput,
+  SetAssignmentActiveInput,
+  SetGrantActiveInput,
   SetGrantsInput,
+  SetUserAssignmentsActiveInput,
 } from '@/admin/types.js';
 
 /** One matching assignment row for {@link check}: null department means whole-org. */
@@ -34,10 +38,48 @@ export interface AccessRepository {
   assignRole(input: AssignRoleInput): Promise<void>;
   /** Removes the assignment if it exists. Returns `true` if a row was actually removed, `false` if no matching assignment existed (not an error). */
   revokeRole(input: RevokeRoleInput): Promise<boolean>;
-  /** Copies assignments, skipping any that would duplicate one the target user already has. */
+  /**
+   * Copies assignments, skipping any that would duplicate one the target user already has.
+   * With `schemaMapping.assignments.active` mapped, only the source's active assignments are copied.
+   */
   copyAssignments(input: CopyAssignmentsInput): Promise<void>;
-  /** Inserts or replaces the actions a role may perform on a module in a department. */
+  /**
+   * Inserts or replaces the actions a role may perform on a module in a
+   * department (in one org when `input.orgId` is given). Leaves `active` untouched.
+   * @throws {ConfigError} naming `schemaMapping.grants.orgId` if `input.orgId` is given but that column is not mapped.
+   * @throws {InvalidReferenceError} if `input.orgId` references a missing org (field `orgId`).
+   */
   setGrants(input: SetGrantsInput): Promise<void>;
+  /**
+   * Deletes the grant row for (role, department, module). Returns `true` if a
+   * row was removed, `false` if none existed (not an error). Afterwards `check`
+   * and `explain` treat the pair as having no grant. With `input.orgId` it
+   * targets the org-specific row; without it, the org-less row.
+   * @throws {ConfigError} naming `schemaMapping.grants.orgId` if `input.orgId` is given but that column is not mapped.
+   */
+  removeGrant(input: RemoveGrantInput): Promise<boolean>;
+  /**
+   * Switches one assignment on or off without deleting it. Returns `true` if a
+   * row matched (even if it already had that value), else `false`. Inactive
+   * assignments are ignored by `check` and `explain`.
+   * @throws {ConfigError} naming `schemaMapping.assignments.active` if that column is not mapped.
+   */
+  setAssignmentActive(input: SetAssignmentActiveInput): Promise<boolean>;
+  /**
+   * Switches every assignment of a user on or off (optionally limited to one
+   * org), which is how "deactivate a user" is expressed without touching the
+   * app-owned users table. Returns the number of assignments matched.
+   * @throws {ConfigError} naming `schemaMapping.assignments.active` if that column is not mapped.
+   */
+  setUserAssignmentsActive(input: SetUserAssignmentsActiveInput): Promise<number>;
+  /**
+   * Switches one grant on or off without deleting it. An inactive grant still
+   * counts as the role's own grant (it blocks inheritance and the org-less
+   * fallback) but contributes no actions. Returns `true` if a row matched.
+   * @throws {ConfigError} naming `schemaMapping.grants.active` if that column is not mapped,
+   *   or `schemaMapping.grants.orgId` if `input.orgId` is given but that column is not mapped.
+   */
+  setGrantActive(input: SetGrantActiveInput): Promise<boolean>;
 }
 
 /**

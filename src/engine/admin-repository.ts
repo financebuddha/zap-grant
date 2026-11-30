@@ -1,4 +1,9 @@
-import type { AddRoleParentInput, RemoveRoleParentInput } from '@/admin/types.js';
+import type {
+  AddRoleParentInput,
+  RemoveRoleParentInput,
+  UpdateDepartmentInput,
+  UpdateRoleInput,
+} from '@/admin/types.js';
 
 /** A plain scalar value for an extra, consumer-defined column. */
 export type ExtraColumnValue = string | number | boolean | null;
@@ -12,31 +17,55 @@ export interface ConflictTargetOptions {
   conflictTarget?: string[];
 }
 
+/** Options for the `listRoles` / `listDepartments` / `listModules` / `listUsers` / `listOrgs` methods. */
+export interface ListOptions {
+  /**
+   * Extra column names to read back, beyond the fixed ones. Each name is
+   * validated as an identifier (`ConfigError` naming the field if not) and the
+   * values come back under the row's `extra` object. Pairs with the
+   * `extraColumns` that `createModule` / `upsertOrg` / `createRole` can write.
+   */
+  extraColumns?: string[];
+}
+
+/** Values of the extra columns requested through {@link ListOptions.extraColumns}, keyed by column name. */
+export type ExtraValues = Record<string, unknown>;
+
 export interface AdminRole {
   id: string;
   name: string;
   isAdmin: boolean;
+  /** Present only when `extraColumns` was passed to the list call. */
+  extra?: ExtraValues;
 }
 
 export interface AdminDepartment {
   id: string;
   name: string;
+  /** Present only when `extraColumns` was passed to the list call. */
+  extra?: ExtraValues;
 }
 
 export interface AdminModule {
   id: string;
   key: string;
+  /** Present only when `extraColumns` was passed to the list call. */
+  extra?: ExtraValues;
 }
 
 export interface AdminUser {
   id: string;
   email: string | null;
   name: string | null;
+  /** Present only when `extraColumns` was passed to the list call. */
+  extra?: ExtraValues;
 }
 
 export interface AdminOrg {
   id: string;
   name: string;
+  /** Present only when `extraColumns` was passed to the list call. */
+  extra?: ExtraValues;
 }
 
 /** One role assignment, joined with role/org/department names for display. */
@@ -49,6 +78,8 @@ export interface AdminAssignment {
   orgName: string;
   departmentId: string | null;
   departmentName: string | null;
+  /** `false` if the assignment was switched off with `setAssignmentActive`; always `true` when `assignments.active` is not mapped. */
+  active: boolean;
 }
 
 /** One grant row, joined with role/department/module names for display. */
@@ -60,6 +91,12 @@ export interface AdminGrant {
   moduleId: string;
   moduleKey: string;
   actions: string[];
+  /** `false` if the grant was switched off with `setGrantActive`; always `true` when `grants.active` is not mapped. */
+  active: boolean;
+  /** The org this grant is scoped to; `null` for an org-less grant (applies in every org) or when `grants.orgId` is not mapped. */
+  orgId: string | null;
+  /** Name of {@link AdminGrant.orgId}'s org; `null` when `orgId` is `null`. */
+  orgName: string | null;
 }
 
 /**
@@ -76,11 +113,11 @@ export interface AdminGrant {
  * just a different named-operations surface for a different job.
  */
 export interface AdminRepository {
-  listRoles(): Promise<AdminRole[]>;
-  listDepartments(): Promise<AdminDepartment[]>;
-  listModules(): Promise<AdminModule[]>;
-  listUsers(): Promise<AdminUser[]>;
-  listOrgs(): Promise<AdminOrg[]>;
+  listRoles(opts?: ListOptions): Promise<AdminRole[]>;
+  listDepartments(opts?: ListOptions): Promise<AdminDepartment[]>;
+  listModules(opts?: ListOptions): Promise<AdminModule[]>;
+  listUsers(opts?: ListOptions): Promise<AdminUser[]>;
+  listOrgs(opts?: ListOptions): Promise<AdminOrg[]>;
   listAssignments(): Promise<AdminAssignment[]>;
   listGrants(): Promise<AdminGrant[]>;
   /**
@@ -130,6 +167,23 @@ export interface AdminRepository {
    *   schema with its own required business columns on this table (e.g. `display_name`).
    */
   createModule(key: string, extraColumns?: ExtraColumns): Promise<AdminModule>;
+  /**
+   * Renames a role and/or changes `isAdmin` in place, so assignments, grants and
+   * inheritance edges that reference its id stay intact. Returns the updated
+   * role, or `null` if no role has that id. Runs under the role-parents advisory
+   * lock, so promoting a role to admin cannot race with `addRoleParent`.
+   * @throws {DuplicateNameError} If the new name collides with another role's unique name.
+   * @throws {ConfigError} If `isAdmin` is set to `true` for a role that has parents
+   *   (an admin role cannot be assigned a parent, per `addRoleParent`), or an extra-column name is invalid.
+   */
+  updateRole(input: UpdateRoleInput): Promise<AdminRole | null>;
+  /**
+   * Renames a department in place, so assignments and grants that reference its
+   * id stay intact. Returns the updated department, or `null` if no department has that id.
+   * @throws {DuplicateNameError} If the new name collides with another department's unique name.
+   * @throws {ConfigError} If an extra-column name is invalid.
+   */
+  updateDepartment(input: UpdateDepartmentInput): Promise<AdminDepartment | null>;
   /**
    * Records that `childRoleId` inherits from `parentRoleId`.
    * @throws {ConfigError} If the child role's `isAdmin` is `true`.

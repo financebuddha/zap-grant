@@ -1,12 +1,18 @@
 import type { AccessRepository } from '@/engine/repository.js';
-import type { AdminRepository, AdminRole, AdminUser } from '@/engine/admin-repository.js';
+import type { AdminDepartment, AdminRepository, AdminRole, AdminUser } from '@/engine/admin-repository.js';
 import type {
   AddRoleParentInput,
   AssignRoleInput,
   CopyAssignmentsInput,
+  RemoveGrantInput,
   RemoveRoleParentInput,
   RevokeRoleInput,
+  SetAssignmentActiveInput,
+  SetGrantActiveInput,
   SetGrantsInput,
+  SetUserAssignmentsActiveInput,
+  UpdateDepartmentInput,
+  UpdateRoleInput,
 } from '@/admin/types.js';
 
 /**
@@ -35,6 +41,11 @@ export async function revokeRole(repository: AccessRepository, input: RevokeRole
 /**
  * Copies one user's role assignments to another user, skipping any that
  * would duplicate an assignment the target user already has.
+ *
+ * When `schemaMapping.assignments.active` is mapped, only the source user's
+ * **active** assignments are copied, so a copy never turns inactive access into
+ * active access. Copying from a fully deactivated user therefore copies nothing,
+ * and returns no count or error. Copies are created active.
  * @param repository Backend access, injected by the app.
  * @example
  * await copyAssignments(repository, { fromUserId, toUserId, orgId });
@@ -48,12 +59,100 @@ export async function copyAssignments(
 
 /**
  * Sets (inserts or replaces) the actions a role may perform on a module in a department.
+ *
+ * An empty `actions` list keeps a row with no actions (the role has a grant
+ * for the pair, so it still blocks inheritance). To delete the row instead,
+ * use {@link removeGrant}. An existing grant keeps its `active` flag.
+ *
+ * With `schemaMapping.grants.orgId` mapped, pass `orgId` to set the grant for
+ * one org only; omit it for the org-less grant that applies in every org.
  * @param repository Backend access, injected by the app.
+ * @throws {ConfigError} Naming `schemaMapping.grants.orgId` if `orgId` is given but that column is not mapped.
+ * @throws {InvalidReferenceError} With field `orgId` if the org does not exist.
  * @example
  * await setGrants(repository, { roleId, departmentId, moduleId, actions: ['read', 'update'] });
  */
 export async function setGrants(repository: AccessRepository, input: SetGrantsInput): Promise<void> {
   await repository.setGrants(input);
+}
+
+/**
+ * Deletes a role's grant for a (department, module) pair, so the role has no
+ * entry for it at all (unlike `setGrants` with an empty list, which leaves a
+ * row behind). Afterwards `check` denies and `explain` reports
+ * `no_grant_for_role_department`, unless the role inherits a grant from a parent.
+ *
+ * Without `orgId` it removes the org-less grant; with `orgId` (requires
+ * `schemaMapping.grants.orgId`) it removes only that org's grant.
+ * @param repository Backend access, injected by the app.
+ * @throws {ConfigError} Naming `schemaMapping.grants.orgId` if `orgId` is given but that column is not mapped.
+ * @returns `true` if the grant existed and was removed, `false` if it did not
+ *   exist: a no-op removal is not an error (same as {@link revokeRole}).
+ * @example
+ * const removed = await removeGrant(repository, { roleId, departmentId, moduleId });
+ */
+export async function removeGrant(repository: AccessRepository, input: RemoveGrantInput): Promise<boolean> {
+  return repository.removeGrant(input);
+}
+
+/**
+ * Switches one assignment on or off without deleting it, so an admin can
+ * deactivate access temporarily and restore exactly what was there. Inactive
+ * assignments are ignored by `check`, `explain` and the generated row/column
+ * policy SQL. Requires `schemaMapping.assignments.active` (see
+ * `ADMIN_UI_SCHEMA_MAPPING`).
+ *
+ * `assignRole` on an inactive assignment throws `DuplicateAssignmentError`
+ * (the slot is taken); re-activate it with this function instead.
+ * @param repository Backend access, injected by the app.
+ * @returns `true` if a matching assignment existed (even if it already had that
+ *   value), `false` if none matched.
+ * @throws {ConfigError} Naming `schemaMapping.assignments.active` if that column is not mapped.
+ * @example
+ * await setAssignmentActive(repository, { userId, roleId, orgId, departmentId, active: false });
+ */
+export async function setAssignmentActive(
+  repository: AccessRepository,
+  input: SetAssignmentActiveInput
+): Promise<boolean> {
+  return repository.setAssignmentActive(input);
+}
+
+/**
+ * Switches every assignment of a user on or off, optionally limited to one
+ * org. This is how "deactivate a user" is expressed without touching the
+ * app-owned `users` table. Requires `schemaMapping.assignments.active`.
+ * @param repository Backend access, injected by the app.
+ * @returns The number of assignments matched (including ones already in that state).
+ * @throws {ConfigError} Naming `schemaMapping.assignments.active` if that column is not mapped.
+ * @example
+ * const n = await setUserAssignmentsActive(repository, { userId, active: false });
+ */
+export async function setUserAssignmentsActive(
+  repository: AccessRepository,
+  input: SetUserAssignmentsActiveInput
+): Promise<number> {
+  return repository.setUserAssignmentsActive(input);
+}
+
+/**
+ * Switches one grant on or off without deleting it. An inactive grant still
+ * counts as the role's own grant (so it blocks inheritance from a parent, and
+ * the org-less fallback when it is org-specific) but contributes no actions.
+ * Requires `schemaMapping.grants.active`. Without `orgId` it targets the
+ * org-less grant; with `orgId` it targets that org's grant.
+ * @param repository Backend access, injected by the app.
+ * @returns `true` if a matching grant existed (even if it already had that value), else `false`.
+ * @throws {ConfigError} Naming `schemaMapping.grants.active` if that column is not mapped,
+ *   or `schemaMapping.grants.orgId` if `orgId` is given but that column is not mapped.
+ * @example
+ * await setGrantActive(repository, { roleId, departmentId, moduleId, active: false });
+ */
+export async function setGrantActive(
+  repository: AccessRepository,
+  input: SetGrantActiveInput
+): Promise<boolean> {
+  return repository.setGrantActive(input);
 }
 
 /** The subset of a user's data an external identity provider (Clerk, Auth0, etc.) hands you, for {@link syncUsers}. */
@@ -169,4 +268,45 @@ export async function listRoleParents(admin: AdminRepository, roleId: string): P
  */
 export async function listRoleAncestors(admin: AdminRepository, roleId: string): Promise<AdminRole[]> {
   return admin.listRoleAncestors(roleId);
+}
+
+/**
+ * Renames a role and/or changes its `isAdmin` flag in place, so assignments,
+ * grants and inheritance edges that reference its id stay intact (unlike
+ * `createRole`, which only updates `isAdmin` on a name conflict).
+ *
+ * This library does not gate, check, or assume any particular caller role
+ * for this function; deciding who may call it is your application's job.
+ *
+ * @param admin Admin access, injected by the app.
+ * @returns The updated role, or `null` if no role has that id.
+ * @throws {DuplicateNameError} If the new name collides with another role's unique name.
+ * @throws {ConfigError} If `isAdmin` is set to `true` for a role that has parents,
+ *   or an extra-column name is not a valid identifier.
+ * @example
+ * const role = await updateRole(admin, { id: roleId, name: 'Regional head' });
+ */
+export async function updateRole(admin: AdminRepository, input: UpdateRoleInput): Promise<AdminRole | null> {
+  return admin.updateRole(input);
+}
+
+/**
+ * Renames a department in place, so assignments and grants that reference its
+ * id stay intact.
+ *
+ * This library does not gate, check, or assume any particular caller role
+ * for this function; deciding who may call it is your application's job.
+ *
+ * @param admin Admin access, injected by the app.
+ * @returns The updated department, or `null` if no department has that id.
+ * @throws {DuplicateNameError} If the new name collides with another department's unique name.
+ * @throws {ConfigError} If an extra-column name is not a valid identifier.
+ * @example
+ * const dept = await updateDepartment(admin, { id: departmentId, name: 'Marketing & Growth' });
+ */
+export async function updateDepartment(
+  admin: AdminRepository,
+  input: UpdateDepartmentInput
+): Promise<AdminDepartment | null> {
+  return admin.updateDepartment(input);
 }

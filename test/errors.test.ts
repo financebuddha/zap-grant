@@ -3,11 +3,13 @@ import {
   createConfigError,
   createCyclicRoleInheritanceError,
   createDuplicateCatalogEntryError,
+  createDuplicateNameError,
   createDuplicateRoleParentError,
   createForbiddenError,
   isConfigError,
   isCyclicRoleInheritanceError,
   isDuplicateCatalogEntryError,
+  isDuplicateNameError,
   isDuplicateRoleParentError,
   isForbiddenError,
 } from '@/shared/errors.js';
@@ -85,6 +87,26 @@ describe('createDuplicateCatalogEntryError', () => {
   it('works without a cause', () => {
     const err = createDuplicateCatalogEntryError('m', 'f');
     expect(err.cause).toBeUndefined();
+  });
+});
+
+describe('createDuplicateNameError', () => {
+  it('carries entity, name and cause, and is identified by its guard', () => {
+    const cause = new Error('driver');
+    const err = createDuplicateNameError('role', 'head', cause);
+    expect(err).toBeInstanceOf(Error);
+    expect(isDuplicateNameError(err)).toBe(true);
+    expect(err.entity).toBe('role');
+    expect(err.duplicateName).toBe('head');
+    expect(err.cause).toBe(cause);
+    expect(err.message).toContain('"head"');
+  });
+
+  it('omits cause when none is given, and the guard rejects other errors', () => {
+    const err = createDuplicateNameError('department', 'Ops');
+    expect(err.cause).toBeUndefined();
+    expect(isDuplicateNameError(new Error('x'))).toBe(false);
+    expect(isDuplicateNameError(undefined)).toBe(false);
   });
 });
 

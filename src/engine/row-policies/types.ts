@@ -27,6 +27,8 @@ export interface RowPolicyCoreMapping {
     roleId: string;
     orgId: string;
     departmentId: string;
+    /** Optional boolean column; when set, inactive assignments are ignored by the generated SQL. */
+    active?: string;
   };
   roles: { schema?: string; table: string; id: string };
 }

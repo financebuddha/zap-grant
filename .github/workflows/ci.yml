@@ -43,4 +43,7 @@ jobs:
 
       - run: npm run test:coverage
 
+      # Same suites again with the opt-in admin-UI columns mapped (specs/admin-ui-gaps Task 13).
+      - run: npm run test:mapped
+
       - run: npm pack --dry-run

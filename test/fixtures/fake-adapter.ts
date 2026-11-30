@@ -1,12 +1,20 @@
 import type {
   AssignRoleInput,
   CopyAssignmentsInput,
+  RemoveGrantInput,
   RevokeRoleInput,
+  SetAssignmentActiveInput,
+  SetGrantActiveInput,
   SetGrantsInput,
+  SetUserAssignmentsActiveInput,
 } from '@/admin/types.js';
 import type { AccessRepository, CheckRow, ExplainRow } from '@/engine/repository.js';
 import { matchesCheckRow } from '@/engine/repository.js';
-import { createDuplicateAssignmentError, createInvalidReferenceError } from '@/shared/errors.js';
+import {
+  createConfigError,
+  createDuplicateAssignmentError,
+  createInvalidReferenceError,
+} from '@/shared/errors.js';
 
 export interface FakeRole {
   id: string;
@@ -162,6 +170,31 @@ export class FakeAdapter implements AccessRepository {
         actions: input.actions,
       });
     }
+  }
+
+  // eslint-disable-next-line @typescript-eslint/require-await -- synchronous store implementing an async interface
+  async removeGrant(input: RemoveGrantInput): Promise<boolean> {
+    const i = this.data.grants.findIndex(
+      (g) =>
+        g.roleId === input.roleId && g.departmentId === input.departmentId && g.moduleKey === input.moduleId
+    );
+    if (i < 0) return false;
+    this.data.grants.splice(i, 1);
+    return true;
+  }
+
+  // The active flag is a Postgres-adapter feature (opt-in via schemaMapping); this
+  // in-memory double models the unmapped adapter, which rejects it the same way.
+  setAssignmentActive(_input: SetAssignmentActiveInput): Promise<boolean> {
+    return Promise.reject(createConfigError('schemaMapping.assignments.active'));
+  }
+
+  setUserAssignmentsActive(_input: SetUserAssignmentsActiveInput): Promise<number> {
+    return Promise.reject(createConfigError('schemaMapping.assignments.active'));
+  }
+
+  setGrantActive(_input: SetGrantActiveInput): Promise<boolean> {
+    return Promise.reject(createConfigError('schemaMapping.grants.active'));
   }
 }
 

@@ -286,3 +286,60 @@ export function createDuplicateCatalogEntryError(
 export function isDuplicateCatalogEntryError(err: unknown): err is DuplicateCatalogEntryError {
   return err instanceof Error && err.name === 'DuplicateCatalogEntryError';
 }
+
+/**
+ * Thrown by `updateRole` / `updateDepartment` when the new name collides with
+ * another row's unique name. Every shipped adapter normalizes its backend's
+ * native uniqueness error to this, same discipline as {@link DuplicateAssignmentError}.
+ */
+export interface DuplicateNameError extends Error {
+  name: 'DuplicateNameError';
+  /** What was being renamed, e.g. `role` or `department`. */
+  entity: string;
+  /** The name that is already taken. */
+  duplicateName: string;
+  cause?: unknown;
+}
+
+/**
+ * Creates a {@link DuplicateNameError}.
+ * @example
+ * try {
+ *   await updateRole(admin, { id, name: 'head' });
+ * } catch (err) {
+ *   if (isDuplicateNameError(err)) {
+ *     console.log(err.entity, err.duplicateName); // 'role', 'head'
+ *   }
+ * }
+ */
+export function createDuplicateNameError(
+  entity: string,
+  duplicateName: string,
+  cause?: unknown
+): DuplicateNameError {
+  const err = new Error(
+    `A ${entity} named "${duplicateName}" already exists`,
+    cause !== undefined ? { cause } : undefined
+  ) as DuplicateNameError;
+  err.name = 'DuplicateNameError';
+  err.entity = entity;
+  err.duplicateName = duplicateName;
+  err.cause = cause;
+  return err;
+}
+
+/**
+ * Type guard for {@link DuplicateNameError}; checks `err.name`, like every other guard here.
+ * @param err Any caught value.
+ * @returns `true` if `err` is a `DuplicateNameError`, narrowing it to expose `entity` and `duplicateName`.
+ * @example
+ * try {
+ *   await updateDepartment(admin, { id, name });
+ * } catch (err) {
+ *   if (isDuplicateNameError(err)) showMessage(`"${err.duplicateName}" is already used`);
+ *   else throw err;
+ * }
+ */
+export function isDuplicateNameError(err: unknown): err is DuplicateNameError {
+  return err instanceof Error && err.name === 'DuplicateNameError';
+}

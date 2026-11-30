@@ -88,6 +88,11 @@ function resolveBaseOptions(opts: ColumnPolicyBaseSqlOptions = {}) {
       core.assignments.departmentId,
       'columnPolicy.core.assignments.departmentId'
     ),
+    // Optional: only validated and emitted when the mapping carries it.
+    active:
+      core.assignments.active === undefined
+        ? undefined
+        : assertIdentifier(core.assignments.active, 'columnPolicy.core.assignments.active'),
   };
   return { schema, policyTable, core: { assignments } };
 }
@@ -167,7 +172,7 @@ AS $fn$
         WHERE a.${q(a.userId)} = c.user_id
           AND a.${q(a.orgId)} = c.org_id
           AND a.${q(a.roleId)} = p.role_id
-          AND (p.department_id IS NULL OR a.${q(a.departmentId)} = p.department_id)
+          AND (p.department_id IS NULL OR a.${q(a.departmentId)} = p.department_id)${a.active ? `\n          AND a.${q(a.active)}` : ''}
       )
   );
 $fn$;
@@ -208,7 +213,7 @@ AS $fn$
         WHERE a.${q(a.userId)} = c.user_id
           AND a.${q(a.orgId)} = c.org_id
           AND a.${q(a.roleId)} = p.role_id
-          AND (p.department_id IS NULL OR a.${q(a.departmentId)} = p.department_id)
+          AND (p.department_id IS NULL OR a.${q(a.departmentId)} = p.department_id)${a.active ? `\n          AND a.${q(a.active)}` : ''}
       )
   );
 $fn$;

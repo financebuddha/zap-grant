@@ -648,21 +648,101 @@ are simply `NULL` — never an error, never a required refactor. See
 `created_at`/`created_by` are immutable even against an `UPDATE` that
 explicitly tries to change them.
 
+### 12. Remove, rename, deactivate and org-scoped grants (admin UIs)
+
+Five things an admin backoffice needs beyond `assignRole`/`setGrants`. All are
+plain functions, and everything that touches a new column is **opt-in**, so
+upgrading changes nothing until you use it.
+
+```ts
+import {
+  removeGrant,
+  setGrants,
+  setGrantActive,
+  setAssignmentActive,
+  setUserAssignmentsActive,
+  updateRole,
+  updateDepartment,
+  ADMIN_UI_SCHEMA_MAPPING,
+} from 'zap-grant';
+import { createPgAdapter, createPgAdminRepository } from 'zap-grant/adapters/backends/pg';
+
+// Opt in once, on both adapters, after applying migrations/0003_admin_ui_gaps.sql
+const repository = createPgAdapter(pool, ADMIN_UI_SCHEMA_MAPPING);
+const admin = createPgAdminRepository(pool, ADMIN_UI_SCHEMA_MAPPING);
+
+// Delete a grant row (true if it existed). setGrants with [] keeps an empty row instead.
+await removeGrant(repository, { roleId, departmentId, moduleId });
+
+// Rename in place: assignments, grants and inheritance keep pointing at the same id.
+await updateRole(admin, { id: roleId, name: 'Regional head' });       // AdminRole | null
+await updateDepartment(admin, { id: departmentId, name: 'Growth' });  // AdminDepartment | null
+
+// Switch access off and on without deleting it (needs the `active` mapping).
+await setAssignmentActive(repository, { userId, roleId, orgId, departmentId, active: false });
+await setUserAssignmentsActive(repository, { userId, orgId, active: false }); // "deactivate a user"; returns a count
+await setGrantActive(repository, { roleId, departmentId, moduleId, active: false });
+
+// A grant for one org only (needs the `grants.orgId` mapping).
+await setGrants(repository, { roleId, departmentId, moduleId, actions: ['read'], orgId });
+
+// Read extra columns back from any list call.
+const modules = await admin.listModules({ extraColumns: ['display_name'] });
+modules[0]?.extra?.display_name;
+```
+
+How the pieces behave:
+
+- **Inactive assignments** are ignored by `check`, `explain`, the generated
+  row-policy and column-policy SQL, and `copyAssignments` (it copies only active
+  source rows). `assignRole` on an inactive assignment throws
+  `DuplicateAssignmentError`: re-activate it instead.
+- **Inactive grants** contribute no actions but still count as the role's own
+  grant, so they block inheritance from a parent. `explain` reports
+  `action_not_granted`. `setGrants` on an existing grant leaves `active` alone.
+- **Org-scoped grants:** for a role in org `O`, an org-specific grant for `O`
+  *replaces* the org-less grant for the same role, department and module (it is
+  not a union). Org-less grants still apply in every other org. Without an
+  `orgId`, `removeGrant` and `setGrantActive` target the org-less row.
+  A missing org throws `InvalidReferenceError` with field `orgId`.
+- **Renames:** a name clash throws `DuplicateNameError` (`entity`, `duplicateName`);
+  `updateRole` with `isAdmin: true` on a role that has parents throws `ConfigError`.
+- **`extraColumns`** names are checked against the same identifier allow-list as
+  every other mapped name (`ConfigError` naming the field). Omit the argument and
+  rows have exactly the old shape, with no `extra` key.
+
+If you use a function without its mapping field (`setGrantActive` without
+`grants.active`, an `orgId` without `grants.orgId`), it throws `ConfigError`
+naming `schemaMapping.<field>`. Without the mapping, no generated SQL mentions
+the new columns, so a database that never applied the migration keeps working.
+Map only what you need, e.g. `{ assignments: { active: 'is_enabled' } }`, or
+spread `ADMIN_UI_SCHEMA_MAPPING` and override.
+
+**Migration `0003_admin_ui_gaps.sql`** (re-runnable) adds `assignments.active`,
+`grants.active` (both `boolean NOT NULL DEFAULT true`) and a nullable
+`grants.org_id` referencing `orgs`. Existing rows become active and org-less, so
+every existing result is unchanged. One step is not purely additive: **`grants`'
+primary key `(role_id, department_id, module_id)` is replaced by a unique
+constraint over those columns plus `org_id`, `NULLS NOT DISTINCT`** (Postgres
+15+, which the `assignments` constraint already needs), because a primary key
+cannot contain a nullable column. Your own tables (for example with TEXT ids)
+need the equivalent change; see `specs/admin-ui-gaps/consumer-migration.md`.
+
 ## Config reference
 
 | Concept | Shape |
 | --- | --- |
-| `AccessRepository` | `{ findCheckRows, findExplainRows, moduleExists, assignRole, revokeRole, copyAssignments, setGrants }` — the only boundary core logic uses to reach a backend; implement this to add a new adapter |
-| `AdminRepository` | `{ listRoles, listDepartments, listModules, listUsers, listOrgs, listAssignments, listGrants, upsertUser, upsertOrg, createRole, createDepartment, createModule }` — the admin-backoffice reads/writes `AccessRepository` doesn't own |
+| `AccessRepository` | `{ findCheckRows, findExplainRows, moduleExists, assignRole, revokeRole, copyAssignments, setGrants, removeGrant, setGrantActive, setAssignmentActive, setUserAssignmentsActive }` — the only boundary core logic uses to reach a backend; implement this to add a new adapter |
+| `AdminRepository` | `{ listRoles, listDepartments, listModules, listUsers, listOrgs, listAssignments, listGrants, upsertUser, upsertOrg, createRole, createDepartment, createModule, updateRole, updateDepartment, addRoleParent, removeRoleParent, listRoleParents, listRoleAncestors }` — the admin-backoffice reads/writes `AccessRepository` doesn't own; the five `list*` reference-data methods take an optional `{ extraColumns }` |
 | `AccessMap` | `Record<endpointKey, [module, action]>` |
-| `SchemaMapping` / `PartialSchemaMapping` | `{ schema?, orgs, departments, modules, roles, grants, assignments, users }`, each table `{ table, ...columns }` — optional override for pre-existing tables/schema, passed to `createPgAdapter(pool, schemaMapping)` / `createPgAdminRepository(pool, schemaMapping)`; `loadSchemaMappingFromFile(path)` loads one from a JSON file |
+| `SchemaMapping` / `PartialSchemaMapping` | `{ schema?, orgs, departments, modules, roles, grants, assignments, users }`, each table `{ table, ...columns }` — optional override for pre-existing tables/schema, passed to `createPgAdapter(pool, schemaMapping)` / `createPgAdminRepository(pool, schemaMapping)`; `loadSchemaMappingFromFile(path)` loads one from a JSON file. Optional columns, unset by default: `assignments.active`, `grants.active`, `grants.orgId`; `ADMIN_UI_SCHEMA_MAPPING` sets all three (`active`, `active`, `org_id`) |
 | `TableScopeDeclaration` | `{ org?, department?, nullDepartmentIsShared? }` |
 | `Scope` | `{ orgId, wholeOrg, departmentIds }` |
 | `EnforceContext` | `{ userId, orgId, ...anything else your app wants }` |
 | `ExternalUser` | `{ id, email, name }` — what `syncUsers` expects per user from your identity provider |
 
 Errors (`ConfigError`, `ForbiddenError`, `DuplicateAssignmentError`,
-`InvalidReferenceError`) are plain `Error` instances built by a
+`InvalidReferenceError`, `DuplicateNameError`) are plain `Error` instances built by a
 `createXError(...)` factory and identified with a matching `isXError(err)`
 type guard (e.g. `createConfigError('pool')` / `isConfigError(err)`) — never
 a class, never a framework-specific base. `DuplicateAssignmentError` is
@@ -671,7 +751,8 @@ assignment already exists — the adapter normalizes the backend's native
 uniqueness error to this. `InvalidReferenceError` is thrown by
 `assignRole`/`setGrants`/`copyAssignments` when a referenced `roleId`/
 `moduleId`/`toUserId` was never registered — Postgres enforces this via
-foreign keys, normalized from the raw constraint-violation error. Translating
+foreign keys, normalized from the raw constraint-violation error. `DuplicateNameError`
+is thrown by `updateRole`/`updateDepartment` when the new name is already taken. Translating
 any of these into a transport response (GraphQL error, HTTP 403) is your
 app's job.
 

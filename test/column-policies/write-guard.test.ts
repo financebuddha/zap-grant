@@ -7,7 +7,7 @@ import { generateColumnPolicyBaseSql } from '@/engine/column-policies/sql.js';
 import { assertColumnsWritable } from '@/engine/column-policies/write-guard.js';
 import { withRowPolicyIdentity } from '@/engine/row-policies/session.js';
 import { isConfigError, isForbiddenError } from '@/shared/errors.js';
-import { freshTestPool } from '../helpers/test-db.js';
+import { freshTestPool, testPolicyCore } from '../helpers/test-db.js';
 
 let pool: pg.Pool;
 
@@ -21,7 +21,7 @@ beforeAll(async () => {
   await pool.query('DROP TABLE IF EXISTS column_policies CASCADE');
   await pool.query('DROP FUNCTION IF EXISTS public.zg_column_visible(text, text) CASCADE');
   await pool.query('DROP FUNCTION IF EXISTS public.zg_column_writable(text, text) CASCADE');
-  await pool.query(generateColumnPolicyBaseSql().sql);
+  await pool.query(generateColumnPolicyBaseSql({ core: testPolicyCore() }).sql);
 
   await pool.query('INSERT INTO roles (id, name, is_admin) VALUES ($1, $2, false), ($3, $4, false)', [
     ROLE_ALLOWED,

@@ -8,14 +8,14 @@ import {
   isDuplicateRoleParentError,
   isInvalidReferenceError,
 } from '@/shared/errors.js';
-import { freshTestPool } from '../helpers/test-db.js';
+import { freshTestPool, testSchemaMapping } from '../helpers/test-db.js';
 
 let pool: pg.Pool;
 let admin: AdminRepository;
 
 beforeAll(async () => {
   pool = await freshTestPool();
-  admin = createPgAdminRepository(pool);
+  admin = createPgAdminRepository(pool, testSchemaMapping());
 });
 
 afterAll(async () => {
