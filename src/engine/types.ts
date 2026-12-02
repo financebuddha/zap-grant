@@ -24,15 +24,29 @@ export type ExplainReason =
 
 export type ExplainResult = { allowed: true; scope: Scope } | { allowed: false; reason: ExplainReason };
 
-/** How a protected table is scoped, in terms of its own column names. */
-export interface TableScopeDeclaration {
-  /** Column holding the org id. Omit if the table has no org column. */
-  org?: string;
-  /** Column holding the department id. Omit if the table has no department column. */
-  department?: string;
-  /** When true, a row with a null department is visible to any department-scoped user with module access, not only whole-org scope. */
-  nullDepartmentIsShared?: boolean;
-}
+/**
+ * How a protected table is scoped, in terms of its own column names.
+ *
+ * Either `{}` (unscoped shared data, no filter) or an org column with an
+ * optional department column. A department column without an org column is
+ * not a valid declaration: department ids alone cannot keep a whole-org user
+ * inside their own org, so {@link scopeWhere} rejects it rather than
+ * filtering on less than was declared.
+ */
+export type TableScopeDeclaration =
+  | {
+      org?: undefined;
+      department?: undefined;
+      nullDepartmentIsShared?: undefined;
+    }
+  | {
+      /** Column holding the org id. */
+      org: string;
+      /** Column holding the department id. Omit if the table has no department column. */
+      department?: string;
+      /** When true, a row with a null department is visible to any department-scoped user with module access, not only whole-org scope. */
+      nullDepartmentIsShared?: boolean;
+    };
 
 export interface ScopeWhereResult {
   /** SQL boolean condition using the given alias and positional params starting at paramOffset. */

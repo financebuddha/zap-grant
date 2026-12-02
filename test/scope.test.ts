@@ -3,6 +3,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import pg from 'pg';
 import { scopeWhere } from '@/engine/scope.js';
 import type { Scope, TableScopeDeclaration } from '@/engine/types.js';
+import { isConfigError, type ConfigError } from '@/shared/errors.js';
 import { testDatabaseUrl } from './helpers/test-db.js';
 
 const pool = new pg.Pool({ connectionString: testDatabaseUrl() });
@@ -144,5 +145,50 @@ describe('scopeWhere — blueprint row-filtering scenarios (section 6, #11-17)',
     expect(where.sql).toContain('t.org_id');
     expect(where.sql).toContain('t.department_id');
     expect(where.params).toEqual([APPLE, [MARKETING]]);
+  });
+});
+
+describe('scopeWhere — fails closed on unsupported declarations (design-review requirement 4.2, 4.3)', () => {
+  const trainee: Scope = { orgId: APPLE, wholeOrg: false, departmentIds: [MARKETING] };
+  const admin: Scope = { orgId: APPLE, wholeOrg: true, departmentIds: [] };
+
+  it('rejects a department-only declaration instead of returning an unrestricted TRUE', () => {
+    for (const scope of [trainee, admin]) {
+      let thrown: unknown;
+      try {
+        // @ts-expect-error a department column without an org column is not a valid declaration
+        scopeWhere(scope, { department: 'department_id' }, 't', 1);
+      } catch (err) {
+        thrown = err;
+      }
+      expect(isConfigError(thrown)).toBe(true);
+      expect((thrown as ConfigError).field).toBe('scopeWhere.decl.org');
+    }
+  });
+
+  it('rejects nullDepartmentIsShared without an org column', () => {
+    expect(() =>
+      // @ts-expect-error nullDepartmentIsShared needs an org (and department) column
+      scopeWhere(trainee, { nullDepartmentIsShared: true }, 't', 1)
+    ).toThrow(/scopeWhere\.decl\.org/);
+  });
+
+  it('rejects an empty org or department column name instead of treating it as omitted', () => {
+    expect(() => scopeWhere(trainee, { org: '' }, 't', 1)).toThrow(/scopeWhere\.decl\.org/);
+    expect(() => scopeWhere(trainee, { org: '', department: 'department_id' }, 't', 1)).toThrow(
+      /scopeWhere\.decl\.org/
+    );
+    expect(() => scopeWhere(trainee, { org: 'org_id', department: '' }, 't', 1)).toThrow(
+      /scopeWhere\.decl\.department/
+    );
+  });
+
+  it('rejects a department-only declaration arriving untyped (e.g. from JSON config)', () => {
+    const decl = JSON.parse('{"department":"department_id"}') as TableScopeDeclaration;
+    expect(() => scopeWhere(trainee, decl, 't', 1)).toThrow(/scopeWhere\.decl\.org/);
+  });
+
+  it('{} is the only declaration that returns TRUE with no params', () => {
+    expect(scopeWhere(trainee, {}, 't', 1)).toEqual({ sql: 'TRUE', params: [] });
   });
 });

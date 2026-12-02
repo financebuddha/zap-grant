@@ -18,6 +18,12 @@ breaks a shipped consumer — the package has never been published.
 
 ### Fixed
 
+- **`scopeWhere` no longer drops a declared department restriction.** A declaration with `department` (or
+  `nullDepartmentIsShared`) but no `org` used to return `TRUE`, making every row visible. It now throws a
+  `ConfigError` (field `scopeWhere.decl.org`), as does an empty `org`/`department` column name.
+  `TableScopeDeclaration` is now a union (`{}` or `{ org, department?, nullDepartmentIsShared? }`), so the
+  department-only shape is also a compile error. **Breaking** for any caller relying on the old shape; such a
+  caller was not getting row filtering. (design-review requirement 4.2, 4.3)
 - **A failed `ROLLBACK` no longer returns the connection to the pool.** `withRowPolicyIdentity`,
   `withCallerIdentity`'s per-query transaction and the new `withCallerTransaction` now share one helper that
   destroys the connection (`release(err)`) when the rollback itself fails, so a caller's transaction-local

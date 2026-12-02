@@ -148,6 +148,11 @@ const w = scopeWhere(scope, scopedTables.marketing_reports, 'r', 1);
 db.query(`SELECT * FROM marketing_reports r WHERE ${w.sql}`, w.params);
 ```
 
+`scopeWhere` fails closed: a table with a department column must also declare
+its org column. `{ department: 'department_id' }` on its own throws a
+`ConfigError` rather than returning an unfiltered `TRUE`. Only `{}` means
+"no filter".
+
 ### 5. Admin operations
 
 ```ts
@@ -768,7 +773,7 @@ need the equivalent change; see `specs/admin-ui-gaps/consumer-migration.md`.
 | `AdminRepository` | `{ listRoles, listDepartments, listModules, listUsers, listOrgs, listAssignments, listGrants, upsertUser, upsertOrg, createRole, createDepartment, createModule, updateRole, updateDepartment, addRoleParent, removeRoleParent, listRoleParents, listRoleAncestors }` — the admin-backoffice reads/writes `AccessRepository` doesn't own; the five `list*` reference-data methods take an optional `{ extraColumns }` |
 | `AccessMap` | `Record<endpointKey, [module, action]>` |
 | `SchemaMapping` / `PartialSchemaMapping` | `{ schema?, orgs, departments, modules, roles, grants, assignments, users }`, each table `{ table, ...columns }` — optional override for pre-existing tables/schema, passed to `createPgAdapter(pool, schemaMapping)` / `createPgAdminRepository(pool, schemaMapping)`; `loadSchemaMappingFromFile(path)` loads one from a JSON file. Optional columns, unset by default: `assignments.active`, `grants.active`, `grants.orgId`; `ADMIN_UI_SCHEMA_MAPPING` sets all three (`active`, `active`, `org_id`) |
-| `TableScopeDeclaration` | `{ org?, department?, nullDepartmentIsShared? }` |
+| `TableScopeDeclaration` | `{}` (no filter) or `{ org, department?, nullDepartmentIsShared? }`. A `department` without an `org` is rejected by the type and by `scopeWhere` (`ConfigError`, field `scopeWhere.decl.org`) |
 | `Scope` | `{ orgId, wholeOrg, departmentIds }` |
 | `EnforceContext` | `{ userId, orgId, ...anything else your app wants }` |
 | `ExternalUser` | `{ id, email, name }` — what `syncUsers` expects per user from your identity provider |
