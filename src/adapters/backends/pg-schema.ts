@@ -79,9 +79,15 @@ export const grants = pgTable(
       .notNull()
       .references(() => modules.id),
     actions: text('actions').array().notNull(),
+    // Admin-UI gaps (specs/admin-ui-gaps): optional columns, read only when
+    // the matching `schemaMapping` field is set. `org_id` is nullable (null =
+    // applies in every org), so the old three-column primary key becomes a
+    // unique constraint over four columns with NULLS NOT DISTINCT.
+    active: boolean('active').notNull().default(true),
+    orgId: uuid('org_id').references(() => orgs.id),
     ...auditColumns,
   },
-  (table) => [primaryKey({ columns: [table.roleId, table.departmentId, table.moduleId] })]
+  (table) => [unique().on(table.roleId, table.departmentId, table.moduleId, table.orgId).nullsNotDistinct()]
 );
 
 export const roleParents = pgTable(
@@ -127,6 +133,7 @@ export const assignments = pgTable(
       .notNull()
       .references(() => orgs.id),
     departmentId: uuid('department_id').references(() => departments.id),
+    active: boolean('active').notNull().default(true),
     ...auditColumns,
   },
   (table) => [unique().on(table.userId, table.roleId, table.orgId, table.departmentId).nullsNotDistinct()]

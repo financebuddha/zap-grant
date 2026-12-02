@@ -37,6 +37,11 @@ function resolveBaseOptions(opts: RowPolicyBaseSqlOptions = {}) {
     roleId: assertIdentifier(core.assignments.roleId, 'rowPolicy.core.assignments.roleId'),
     orgId: assertIdentifier(core.assignments.orgId, 'rowPolicy.core.assignments.orgId'),
     departmentId: assertIdentifier(core.assignments.departmentId, 'rowPolicy.core.assignments.departmentId'),
+    // Optional: only validated and emitted when the mapping carries it.
+    active:
+      core.assignments.active === undefined
+        ? undefined
+        : assertIdentifier(core.assignments.active, 'rowPolicy.core.assignments.active'),
   };
   const roles = {
     schema: assertIdentifier(core.roles.schema ?? 'public', 'rowPolicy.core.roles.schema'),
@@ -200,7 +205,7 @@ AS $fn$
         WHERE a.${q(a.userId)} = c.user_id
           AND a.${q(a.orgId)} = c.org_id
           AND a.${q(a.roleId)} = p.role_id
-          AND (p.department_id IS NULL OR a.${q(a.departmentId)} = p.department_id)
+          AND (p.department_id IS NULL OR a.${q(a.departmentId)} = p.department_id)${a.active ? `\n          AND a.${q(a.active)}` : ''}
       )
   )
   SELECT EXISTS (

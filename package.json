@@ -51,6 +51,7 @@
     "build": "tsx scripts/build.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:mapped": "ZG_TEST_SCHEMA_MAPPING=admin-ui vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "lint": "eslint .",

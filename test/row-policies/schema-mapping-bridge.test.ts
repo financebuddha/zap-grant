@@ -67,3 +67,15 @@ describe('toRowPolicyCoreMapping', () => {
     expect(core.roles.schema).toBe('authz');
   });
 });
+
+describe('toRowPolicyCoreMapping with assignments.active', () => {
+  it('omits `active` entirely when the column is not mapped', () => {
+    const core = toRowPolicyCoreMapping(resolveSchemaMapping());
+    expect(core.assignments).not.toHaveProperty('active');
+  });
+
+  it('forwards the mapped `active` column', () => {
+    const core = toRowPolicyCoreMapping(resolveSchemaMapping({ assignments: { active: 'is_enabled' } }));
+    expect(core.assignments.active).toBe('is_enabled');
+  });
+});

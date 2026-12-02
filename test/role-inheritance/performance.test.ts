@@ -5,7 +5,7 @@ import { createPgAdapter, createPgAdminRepository } from '@/adapters/backends/pg
 import type { AccessRepository } from '@/engine/repository.js';
 import type { AdminRepository } from '@/engine/admin-repository.js';
 import { check } from '@/engine/check.js';
-import { freshTestPool } from '../helpers/test-db.js';
+import { freshTestPool, testSchemaMapping } from '../helpers/test-db.js';
 
 /**
  * Lightweight regression guard (specs/role-inheritance R5.4), not a
@@ -29,8 +29,8 @@ const DEPTH = 12;
 
 beforeAll(async () => {
   pool = await freshTestPool();
-  repository = createPgAdapter(pool);
-  admin = createPgAdminRepository(pool);
+  repository = createPgAdapter(pool, testSchemaMapping());
+  admin = createPgAdminRepository(pool, testSchemaMapping());
   await pool.query('INSERT INTO orgs (id, name) VALUES ($1, $2)', [ORG, 'Acme']);
   await pool.query('INSERT INTO departments (id, name) VALUES ($1, $2)', [DEPARTMENT, 'tech']);
   await pool.query('INSERT INTO modules (id, key) VALUES ($1, $2)', [randomUUID(), MODULE]);

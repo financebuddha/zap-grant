@@ -12,7 +12,7 @@ import {
   grantModuleRowConstraint,
   grantModuleScope,
 } from '@/engine/module-field-catalog/admin.js';
-import { freshTestPool } from '../helpers/test-db.js';
+import { freshTestPool, testPolicyCore } from '../helpers/test-db.js';
 
 let pool: pg.Pool;
 
@@ -26,11 +26,11 @@ beforeAll(async () => {
   pool = await freshTestPool();
   await pool.query('DROP TABLE IF EXISTS row_policies CASCADE');
   await pool.query('DROP FUNCTION IF EXISTS public.zg_row_visible(text, jsonb) CASCADE');
-  await pool.query(generateRowPolicyBaseSql().sql);
+  await pool.query(generateRowPolicyBaseSql({ core: testPolicyCore() }).sql);
   await pool.query('DROP TABLE IF EXISTS column_policies CASCADE');
   await pool.query('DROP FUNCTION IF EXISTS public.zg_column_visible(text, text) CASCADE');
   await pool.query('DROP FUNCTION IF EXISTS public.zg_column_writable(text, text) CASCADE');
-  await pool.query(generateColumnPolicyBaseSql().sql);
+  await pool.query(generateColumnPolicyBaseSql({ core: testPolicyCore() }).sql);
 
   await pool.query('DROP VIEW IF EXISTS processing_emails_secured CASCADE');
   await pool.query('DROP TABLE IF EXISTS processing_emails CASCADE');

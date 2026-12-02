@@ -43,6 +43,8 @@ export function toRowPolicyCoreMapping(
       roleId: mapping.assignments.roleId,
       orgId: mapping.assignments.orgId,
       departmentId: mapping.assignments.departmentId,
+      // Only forwarded when mapped, so unmapped consumers get unchanged SQL.
+      ...(mapping.assignments.active !== undefined ? { active: mapping.assignments.active } : {}),
     },
     roles: {
       schema,

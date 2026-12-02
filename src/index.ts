@@ -19,6 +19,8 @@ export type {
   AdminRepository,
   AdminRole,
   AdminUser,
+  ExtraValues,
+  ListOptions,
 } from '@/engine/admin-repository.js';
 export { check } from '@/engine/check.js';
 export { explain } from '@/engine/explain.js';
@@ -31,19 +33,31 @@ export {
   copyAssignments,
   listRoleAncestors,
   listRoleParents,
+  removeGrant,
   removeRoleParent,
   revokeRole,
+  setAssignmentActive,
+  setGrantActive,
   setGrants,
+  setUserAssignmentsActive,
   syncUsers,
+  updateDepartment,
+  updateRole,
 } from '@/admin/admin.js';
 export type { ExternalUser } from '@/admin/admin.js';
 export type {
   AddRoleParentInput,
   AssignRoleInput,
   CopyAssignmentsInput,
+  RemoveGrantInput,
   RemoveRoleParentInput,
   RevokeRoleInput,
+  SetAssignmentActiveInput,
+  SetGrantActiveInput,
   SetGrantsInput,
+  SetUserAssignmentsActiveInput,
+  UpdateDepartmentInput,
+  UpdateRoleInput,
 } from '@/admin/types.js';
 
 // Row-level policies (Postgres RLS), experimental / in-progress API
@@ -55,7 +69,12 @@ export {
   listRowPolicies,
   updateRowPolicy,
 } from '@/engine/row-policies/admin.js';
-export { setRowPolicyIdentity, withRowPolicyIdentity } from '@/engine/row-policies/session.js';
+export {
+  setCallerIdentity,
+  setRowPolicyIdentity,
+  withCallerTransaction,
+  withRowPolicyIdentity,
+} from '@/engine/row-policies/session.js';
 export { createIdentityAwarePool, withCallerIdentity } from '@/engine/row-policies/async-pool.js';
 export type { IdentityAwarePoolOptions } from '@/engine/row-policies/async-pool.js';
 export type {
@@ -75,7 +94,12 @@ export type {
   RowPolicyStoreOptions,
   UpdateRowPolicyInput,
 } from '@/engine/row-policies/policy-types.js';
-export type { RowPolicyIdentity, PgExecutor, PgPoolLike } from '@/engine/row-policies/session.js';
+export type {
+  CallerIdentity,
+  RowPolicyIdentity,
+  PgExecutor,
+  PgPoolLike,
+} from '@/engine/row-policies/session.js';
 export { toRowPolicyCoreMapping } from '@/engine/row-policies/schema-mapping-bridge.js';
 export type { ToRowPolicyCoreMappingOptions } from '@/engine/row-policies/schema-mapping-bridge.js';
 

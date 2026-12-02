@@ -9,6 +9,27 @@ This release cuts scope significantly ahead of the first real publish: down
 to a single Postgres adapter and a functions-only public API. Nothing below
 breaks a shipped consumer — the package has never been published.
 
+### Added
+
+- **`withCallerTransaction(pool, { userId, orgId? }, work)`** and **`setCallerIdentity(db, { userId, orgId? })`**:
+  bind the caller for the `created_by`/`updated_by` audit columns with an **optional** `orgId` (only row-level
+  policies need one), and keep a multi-statement unit of work in one transaction. `withCallerTransaction` hands
+  `work` a single client to build repositories on. New exported type `CallerIdentity`.
+
+### Fixed
+
+- **A failed `ROLLBACK` no longer returns the connection to the pool.** `withRowPolicyIdentity`,
+  `withCallerIdentity`'s per-query transaction and the new `withCallerTransaction` now share one helper that
+  destroys the connection (`release(err)`) when the rollback itself fails, so a caller's transaction-local
+  identity cannot reach the next user of that connection.
+
+### Changed
+
+- `withCallerIdentity` accepts an identity without `orgId` (still rejects an empty `userId`, or an `orgId`
+  that is given but empty). `setRowPolicyIdentity`/`withRowPolicyIdentity` still require both.
+- Documented that `createIdentityAwarePool` runs each query in its own transaction, and when to use
+  `withCallerTransaction` instead.
+
 ### Removed
 
 - **MongoDB and in-memory `AccessRepository` adapters**
@@ -62,9 +83,59 @@ breaks a shipped consumer — the package has never been published.
   hand-maintained `ALTER TABLE ... REFERENCES users(id)` statement that
   Drizzle can't express on its own (`users` is app-owned). Apply all `.sql`
   files under `migrations/` in filename order.
+- **Type-level break for custom implementers (admin-UI gaps, minor release):**
+  `AccessRepository` gains `removeGrant`, `setGrantActive`,
+  `setAssignmentActive` and `setUserAssignmentsActive`, and `AdminRepository`
+  gains `updateRole` and `updateDepartment`. Anyone who *implements* these
+  interfaces themselves must add the methods; the shipped Postgres adapter is
+  the only implementation in this package and needs no change. Callers are
+  unaffected. The `listRoles` / `listDepartments` / `listModules` /
+  `listUsers` / `listOrgs` methods also accept an optional options argument.
+  See `specs/admin-ui-gaps/`.
+- **`AdminAssignment` and `AdminGrant` gain fields** (additive): `active` on
+  both, and `orgId` / `orgName` on `AdminGrant`. Unmapped adapters report
+  `active: true`, `orgId: null`, `orgName: null`, so existing values are unchanged.
+- **`setGrants`' SQL changed shape** when `grants.orgId` is not mapped: it is now
+  a single update-then-insert statement instead of `ON CONFLICT (role_id,
+  department_id, module_id)`. Behaviour is the same, and it works on a database
+  with or without migration `0003`, whose `grants` unique constraint now has a
+  fourth column.
 
 ### Added
 
+- **Admin-UI gaps** (`specs/admin-ui-gaps/`). Five generic gaps any admin
+  backoffice hits, all opt-in so an upgrade changes nothing until you use them:
+  - **`removeGrant`** deletes a grant row (returns `true`/`false`, like
+    `revokeRole`); `setGrants` with an empty list keeps its old behaviour.
+  - **`updateRole` / `updateDepartment`** rename in place (and `updateRole`
+    changes `isAdmin`), so assignments, grants and inheritance edges stay
+    intact. A name clash throws the new **`DuplicateNameError`**
+    (`createDuplicateNameError` / `isDuplicateNameError`); promoting a role that
+    has parents to admin throws `ConfigError`.
+  - **Deactivate without deleting:** `setAssignmentActive`,
+    `setUserAssignmentsActive` ("deactivate a user") and `setGrantActive`.
+    Inactive assignments are ignored by `check`, `explain`, the row-policy and
+    column-policy SQL, and `copyAssignments`; an inactive grant contributes no
+    actions but still blocks inheritance.
+  - **Org-scoped grants:** an optional `orgId` on `setGrants`, `removeGrant` and
+    `setGrantActive`. An org-specific grant takes precedence over the org-less
+    grant in its org; org-less grants keep applying everywhere else.
+  - **`extraColumns` on the list functions:** `listRoles`, `listDepartments`,
+    `listModules`, `listUsers` and `listOrgs` accept `{ extraColumns: [...] }`
+    and return the values under `extra`.
+  - **`ADMIN_UI_SCHEMA_MAPPING`** turns on `assignments.active`, `grants.active`
+    and `grants.orgId`. These are new optional `schemaMapping` fields; unless
+    mapped, no generated SQL mentions them, and the functions that need one
+    throw `ConfigError` naming the field.
+  - **Migration `0003_admin_ui_gaps.sql`** (re-runnable) adds
+    `assignments.active`, `grants.active` and a nullable `grants.org_id`. Existing
+    rows become active and org-less. **`grants`' primary key `(role_id,
+    department_id, module_id)` is replaced by a unique constraint over those
+    three plus `org_id` (`NULLS NOT DISTINCT`, Postgres 15+)**, because a primary
+    key cannot hold a nullable column. Consumers with their own table
+    definitions apply the equivalent change themselves (see
+    `specs/admin-ui-gaps/consumer-migration.md`).
+  - **`npm run test:mapped`** reruns the Postgres suites with the new columns mapped.
 - **`ColumnPolicyLocation`:** a new optional `location` option on
   `generateColumnPolicyBaseSql`, `generateColumnMaskViewSql`,
   `assertColumnsWritable`, and `createPgColumnPolicyRepository` lets a

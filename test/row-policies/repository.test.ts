@@ -11,13 +11,13 @@ import {
 } from '@/engine/row-policies/admin.js';
 import { generateRowPolicyBaseSql } from '@/engine/row-policies/sql.js';
 import { isConfigError } from '@/shared/errors.js';
-import { freshTestPool } from '../helpers/test-db.js';
+import { freshTestPool, testPolicyCore } from '../helpers/test-db.js';
 
 let pool: pg.Pool;
 
 beforeAll(async () => {
   pool = await freshTestPool();
-  const { sql } = generateRowPolicyBaseSql();
+  const { sql } = generateRowPolicyBaseSql({ core: testPolicyCore() });
   await pool.query(sql);
 });
 

@@ -24,8 +24,35 @@ export interface SchemaMapping {
   departments: { table: string; id: string; name: string };
   modules: { table: string; id: string; key: string };
   roles: { table: string; id: string; name: string; isAdmin: string };
-  grants: { table: string; roleId: string; departmentId: string; moduleId: string; actions: string };
-  assignments: { table: string; userId: string; roleId: string; orgId: string; departmentId: string };
+  grants: {
+    table: string;
+    roleId: string;
+    departmentId: string;
+    moduleId: string;
+    actions: string;
+    /**
+     * Optional. Boolean column that switches a grant off without deleting it.
+     * When omitted, no generated SQL mentions it (see `ADMIN_UI_SCHEMA_MAPPING`).
+     */
+    active?: string;
+    /**
+     * Optional. Nullable org column that scopes a grant to one org; a null value
+     * means the grant applies in every org. When omitted, grants are org-less.
+     */
+    orgId?: string;
+  };
+  assignments: {
+    table: string;
+    userId: string;
+    roleId: string;
+    orgId: string;
+    departmentId: string;
+    /**
+     * Optional. Boolean column that switches an assignment off without deleting
+     * it. When omitted, no generated SQL mentions it.
+     */
+    active?: string;
+  };
   users: { table: string; id: string; email: string; name: string };
   roleParents: { table: string; childRoleId: string; parentRoleId: string };
 }
@@ -57,6 +84,22 @@ export const DEFAULT_SCHEMA_MAPPING: SchemaMapping = {
   },
   users: { table: 'users', id: 'id', email: 'email', name: 'name' },
   roleParents: { table: 'role_parents', childRoleId: 'child_role_id', parentRoleId: 'parent_role_id' },
+};
+
+/**
+ * Partial mapping that turns on the three optional admin-UI columns
+ * (`assignments.active`, `grants.active`, `grants.orgId`) with their default
+ * names. Use it for a database that applied migration `0003`. It is opt-in:
+ * {@link DEFAULT_SCHEMA_MAPPING} does not set them, so a database that never
+ * applied that migration keeps working.
+ *
+ * @example
+ * const repository = createPgAdapter(pool, ADMIN_UI_SCHEMA_MAPPING);
+ * const withSchema = { ...ADMIN_UI_SCHEMA_MAPPING, schema: 'access' };
+ */
+export const ADMIN_UI_SCHEMA_MAPPING: PartialSchemaMapping = {
+  assignments: { active: 'active' },
+  grants: { active: 'active', orgId: 'org_id' },
 };
 
 const IDENTIFIER_PATTERN = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
@@ -92,11 +135,17 @@ export function resolveSchemaMapping(partial: PartialSchemaMapping = {}): Schema
   assertValidIdentifier('schema', resolved.schema ?? 'public');
 
   // Every property of every table shape in SchemaMapping (other than `schema`,
-  // validated above) is a string; the cast reflects that without needing a
-  // second assertion inside the inner loop.
-  for (const [tableKey, columns] of Object.entries(resolved) as [string, Record<string, string>][]) {
+  // validated above) is a string, except the optional admin-UI columns, which
+  // may be absent; the cast reflects that without a second assertion inside
+  // the inner loop.
+  for (const [tableKey, columns] of Object.entries(resolved) as [
+    string,
+    Record<string, string | undefined>,
+  ][]) {
     if (tableKey === 'schema') continue;
     for (const [columnKey, value] of Object.entries(columns)) {
+      // Optional mapping fields (active, orgId) are validated only when present.
+      if (value === undefined) continue;
       assertValidIdentifier(`${tableKey}.${columnKey}`, value);
     }
   }

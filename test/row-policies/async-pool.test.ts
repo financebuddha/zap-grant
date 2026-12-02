@@ -103,7 +103,18 @@ describe('createIdentityAwarePool / withCallerIdentity (transparent identity pro
     expect(isConfigError(caught)).toBe(true);
   });
 
-  it('rejects an identity missing userId/orgId', async () => {
+  it('accepts an identity with no organization (audit columns only)', async () => {
+    const identity = await withCallerIdentity({ userId: USER }, () => readIdentity(pool));
+    expect(identity).toEqual({ user_id: USER, org_id: null });
+  });
+
+  it('rejects an organization that is given but empty', async () => {
+    await expect(
+      withCallerIdentity({ userId: USER, orgId: '' }, () => pool.query('SELECT 1'))
+    ).rejects.toSatisfy(isConfigError);
+  });
+
+  it('rejects an identity missing userId', async () => {
     await expect(
       withCallerIdentity({ userId: '', orgId: ORG }, () => pool.query('SELECT 1'))
     ).rejects.toSatisfy(isConfigError);

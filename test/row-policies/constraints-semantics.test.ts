@@ -5,7 +5,7 @@ import { createPgRowPolicyRepository } from '@/adapters/backends/pg-row-policies
 import { createRowPolicy } from '@/engine/row-policies/admin.js';
 import { generateRowPolicyBaseSql, generateRowPolicyTableSql } from '@/engine/row-policies/sql.js';
 import { withRowPolicyIdentity } from '@/engine/row-policies/session.js';
-import { freshTestPool } from '../helpers/test-db.js';
+import { freshTestPool, testPolicyCore } from '../helpers/test-db.js';
 
 let pool: pg.Pool;
 
@@ -18,7 +18,7 @@ beforeAll(async () => {
   pool = await freshTestPool();
   await pool.query('DROP TABLE IF EXISTS row_policies CASCADE');
   await pool.query('DROP FUNCTION IF EXISTS public.zg_row_visible(text, jsonb) CASCADE');
-  await pool.query(generateRowPolicyBaseSql().sql);
+  await pool.query(generateRowPolicyBaseSql({ core: testPolicyCore() }).sql);
 
   await pool.query('DROP TABLE IF EXISTS typed_rows CASCADE');
   await pool.query(`

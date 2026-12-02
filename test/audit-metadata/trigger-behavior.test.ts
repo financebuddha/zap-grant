@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type pg from 'pg';
 import { generateRowPolicyBaseSql } from '@/engine/row-policies/sql.js';
 import { withRowPolicyIdentity } from '@/engine/row-policies/session.js';
-import { freshTestPool } from '../helpers/test-db.js';
+import { freshTestPool, testPolicyCore } from '../helpers/test-db.js';
 
 let pool: pg.Pool;
 
@@ -13,7 +13,7 @@ beforeAll(async () => {
   // its base SQL (including the audit columns/trigger) so task 5.5 can
   // prove the shared trigger function behaves identically on both DDL
   // paths.
-  const { sql } = generateRowPolicyBaseSql();
+  const { sql } = generateRowPolicyBaseSql({ core: testPolicyCore() });
   await pool.query(sql);
 });
 

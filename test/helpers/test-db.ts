@@ -2,6 +2,10 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import pg from 'pg';
+import { ADMIN_UI_SCHEMA_MAPPING, resolveSchemaMapping } from '@/engine/schema-mapping.js';
+import type { PartialSchemaMapping } from '@/engine/schema-mapping.js';
+import { toRowPolicyCoreMapping } from '@/engine/row-policies/schema-mapping-bridge.js';
+import type { RowPolicyCoreMapping } from '@/engine/row-policies/types.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const migrationsDir = path.join(here, '..', '..', 'migrations');
@@ -29,4 +33,22 @@ export async function freshTestPool(): Promise<pg.Pool> {
     await pool.query(migrationSql);
   }
   return pool;
+}
+
+/**
+ * Regression switch (specs/admin-ui-gaps Task 13): with
+ * `ZG_TEST_SCHEMA_MAPPING=admin-ui` (npm run test:mapped) the suites that run
+ * against the library's own default tables build their adapters with
+ * `ADMIN_UI_SCHEMA_MAPPING`; otherwise they run unmapped. The same assertions
+ * must hold either way, which is what proves the opt-in mapping changes nothing
+ * for callers who never use the new features.
+ */
+export function testSchemaMapping(): PartialSchemaMapping | undefined {
+  return process.env.ZG_TEST_SCHEMA_MAPPING === 'admin-ui' ? ADMIN_UI_SCHEMA_MAPPING : undefined;
+}
+
+/** The row/column-policy `core` option matching {@link testSchemaMapping}; undefined (the library default) when unmapped. */
+export function testPolicyCore(): RowPolicyCoreMapping | undefined {
+  const mapping = testSchemaMapping();
+  return mapping ? toRowPolicyCoreMapping(resolveSchemaMapping(mapping)) : undefined;
 }

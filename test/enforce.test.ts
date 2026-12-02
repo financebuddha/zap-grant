@@ -61,6 +61,30 @@ class QuerySpyAdapter implements AccessRepository {
     this.calls += 1;
     return this.inner.setGrants(...args);
   }
+  removeGrant(
+    ...args: Parameters<AccessRepository['removeGrant']>
+  ): ReturnType<AccessRepository['removeGrant']> {
+    this.calls += 1;
+    return this.inner.removeGrant(...args);
+  }
+  setAssignmentActive(
+    ...args: Parameters<AccessRepository['setAssignmentActive']>
+  ): ReturnType<AccessRepository['setAssignmentActive']> {
+    this.calls += 1;
+    return this.inner.setAssignmentActive(...args);
+  }
+  setUserAssignmentsActive(
+    ...args: Parameters<AccessRepository['setUserAssignmentsActive']>
+  ): ReturnType<AccessRepository['setUserAssignmentsActive']> {
+    this.calls += 1;
+    return this.inner.setUserAssignmentsActive(...args);
+  }
+  setGrantActive(
+    ...args: Parameters<AccessRepository['setGrantActive']>
+  ): ReturnType<AccessRepository['setGrantActive']> {
+    this.calls += 1;
+    return this.inner.setGrantActive(...args);
+  }
 }
 
 const accessMap: AccessMap = {

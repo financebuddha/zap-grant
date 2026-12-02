@@ -112,6 +112,7 @@ export function runAdminRepositoryContractTests(
         orgName: 'Apple Inc.',
         departmentId: department.id,
         departmentName: 'marketing',
+        active: true,
       });
     });
 
@@ -143,6 +144,9 @@ export function runAdminRepositoryContractTests(
         moduleId: mod.id,
         moduleKey: 'digital_marketing',
         actions: ['read'],
+        active: true,
+        orgId: null,
+        orgName: null,
       });
 
       const result = await check(repository, { userId, orgId, module: 'digital_marketing', action: 'read' });

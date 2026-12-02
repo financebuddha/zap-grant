@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { isConfigError, type ConfigError } from '@/shared/errors.js';
 import {
+  ADMIN_UI_SCHEMA_MAPPING,
   DEFAULT_SCHEMA_MAPPING,
   quoteIdent,
   quoteQualified,
@@ -126,5 +127,50 @@ describe('quoteQualified', () => {
 
   it('qualifies with a non-public schema', () => {
     expect(quoteQualified('zg_core', 'orgs')).toBe('"zg_core"."orgs"');
+  });
+});
+
+describe('optional admin-UI mapping fields', () => {
+  it('leaves the three optional columns unset in the defaults', () => {
+    expect(DEFAULT_SCHEMA_MAPPING.assignments).not.toHaveProperty('active');
+    expect(DEFAULT_SCHEMA_MAPPING.grants).not.toHaveProperty('active');
+    expect(DEFAULT_SCHEMA_MAPPING.grants).not.toHaveProperty('orgId');
+    const resolved = resolveSchemaMapping();
+    expect(resolved.assignments.active).toBeUndefined();
+    expect(resolved.grants.active).toBeUndefined();
+    expect(resolved.grants.orgId).toBeUndefined();
+  });
+
+  it('ADMIN_UI_SCHEMA_MAPPING turns all three on with the default column names', () => {
+    const resolved = resolveSchemaMapping(ADMIN_UI_SCHEMA_MAPPING);
+    expect(resolved.assignments.active).toBe('active');
+    expect(resolved.grants.active).toBe('active');
+    expect(resolved.grants.orgId).toBe('org_id');
+    // everything else is still the default
+    expect(resolved.grants.roleId).toBe('role_id');
+    expect(resolved.assignments.table).toBe('assignments');
+  });
+
+  it.each([
+    ['assignments.active', { assignments: { active: 'bad name' } }],
+    ['grants.active', { grants: { active: '1active' } }],
+    ['grants.orgId', { grants: { orgId: 'org_id; DROP TABLE x' } }],
+  ])('rejects an invalid %s, naming the field', (field, partial) => {
+    try {
+      resolveSchemaMapping(partial);
+      expect.unreachable();
+    } catch (err) {
+      expect(isConfigError(err)).toBe(true);
+      expect((err as ConfigError).field).toContain(field);
+    }
+  });
+
+  it('accepts custom valid names for the optional fields', () => {
+    const resolved = resolveSchemaMapping({
+      assignments: { active: 'is_enabled' },
+      grants: { active: 'enabled', orgId: 'company_id' },
+    });
+    expect(resolved.assignments.active).toBe('is_enabled');
+    expect(resolved.grants.orgId).toBe('company_id');
   });
 });

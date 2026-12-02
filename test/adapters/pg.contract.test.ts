@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type pg from 'pg';
 import { createPgAdapter } from '@/adapters/backends/pg.js';
-import { freshTestPool } from '../helpers/test-db.js';
+import { freshTestPool, testSchemaMapping } from '../helpers/test-db.js';
 import { runRepositoryContractTests } from './repository.contract.js';
 import type { ContractFixture } from './repository.contract.js';
 
@@ -11,7 +11,7 @@ runRepositoryContractTests(
   'createPgAdapter',
   async (): Promise<ContractFixture> => {
     pool = await freshTestPool();
-    const repository = createPgAdapter(pool);
+    const repository = createPgAdapter(pool, testSchemaMapping());
 
     const orgApple = randomUUID();
     const orgBanana = randomUUID();

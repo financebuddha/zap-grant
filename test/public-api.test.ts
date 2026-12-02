@@ -137,3 +137,68 @@ describe('public API surface (dist/esm/adapters/backends/*.js — AdminRepositor
     ).toBe('function');
   });
 });
+
+/**
+ * specs/admin-ui-gaps: every export added by that change, checked against the
+ * built ESM and CJS entry points so an accidental removal fails here.
+ */
+describe('public API surface: admin-ui-gaps exports', () => {
+  const newFunctions = [
+    'removeGrant',
+    'setGrantActive',
+    'setAssignmentActive',
+    'setUserAssignmentsActive',
+    'updateRole',
+    'updateDepartment',
+    'createDuplicateNameError',
+    'isDuplicateNameError',
+  ];
+
+  async function load(format: 'esm' | 'cjs'): Promise<AccessControlModule> {
+    if (format === 'esm') {
+      // @ts-expect-error — dist/ is excluded from the typecheck project; this import is only resolved at runtime, after `npm run build`.
+      return (await import('../dist/esm/index.js')) as AccessControlModule;
+    }
+    const { createRequire } = await import('node:module');
+    return createRequire(import.meta.url)('../dist/cjs/index.cjs') as AccessControlModule;
+  }
+
+  it.each(['esm', 'cjs'] as const)(
+    '%s build exports the new functions and the mapping constant',
+    async (format) => {
+      const mod = await load(format);
+      for (const name of newFunctions) {
+        expect(typeof mod[name], `expected ${name} to be exported (${format})`).toBe('function');
+      }
+      expect(mod.ADMIN_UI_SCHEMA_MAPPING).toEqual({
+        assignments: { active: 'active' },
+        grants: { active: 'active', orgId: 'org_id' },
+      });
+      // the defaults must stay opt-out: the three columns are not in DEFAULT_SCHEMA_MAPPING
+      const defaults = mod.DEFAULT_SCHEMA_MAPPING as {
+        assignments: Record<string, unknown>;
+        grants: Record<string, unknown>;
+      };
+      expect(defaults.assignments).not.toHaveProperty('active');
+      expect(defaults.grants).not.toHaveProperty('active');
+      expect(defaults.grants).not.toHaveProperty('orgId');
+    }
+  );
+
+  it('DuplicateNameError round-trips through its factory and guard', async () => {
+    const mod = await load('esm');
+    const create = mod.createDuplicateNameError as (e: string, n: string, c?: unknown) => Error;
+    const is = mod.isDuplicateNameError as (err: unknown) => boolean;
+    const err = create('role', 'head', new Error('driver'));
+    expect(is(err)).toBe(true);
+    expect(err).toMatchObject({ entity: 'role', duplicateName: 'head' });
+    expect(is(new Error('x'))).toBe(false);
+  });
+
+  it('the Postgres entry still exposes the adapter factories that carry the new behaviour', async () => {
+    // @ts-expect-error — dist/ is excluded from the typecheck project; this import is only resolved at runtime, after `npm run build`.
+    const mod = (await import('../dist/esm/adapters/backends/pg.js')) as Record<string, unknown>;
+    expect(typeof mod.createPgAdapter).toBe('function');
+    expect(typeof mod.createPgAdminRepository).toBe('function');
+  });
+});
