@@ -69,7 +69,12 @@ export {
   listRowPolicies,
   updateRowPolicy,
 } from '@/engine/row-policies/admin.js';
-export { setRowPolicyIdentity, withRowPolicyIdentity } from '@/engine/row-policies/session.js';
+export {
+  setCallerIdentity,
+  setRowPolicyIdentity,
+  withCallerTransaction,
+  withRowPolicyIdentity,
+} from '@/engine/row-policies/session.js';
 export { createIdentityAwarePool, withCallerIdentity } from '@/engine/row-policies/async-pool.js';
 export type { IdentityAwarePoolOptions } from '@/engine/row-policies/async-pool.js';
 export type {
@@ -89,7 +94,12 @@ export type {
   RowPolicyStoreOptions,
   UpdateRowPolicyInput,
 } from '@/engine/row-policies/policy-types.js';
-export type { RowPolicyIdentity, PgExecutor, PgPoolLike } from '@/engine/row-policies/session.js';
+export type {
+  CallerIdentity,
+  RowPolicyIdentity,
+  PgExecutor,
+  PgPoolLike,
+} from '@/engine/row-policies/session.js';
 export { toRowPolicyCoreMapping } from '@/engine/row-policies/schema-mapping-bridge.js';
 export type { ToRowPolicyCoreMappingOptions } from '@/engine/row-policies/schema-mapping-bridge.js';
 

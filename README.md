@@ -368,6 +368,13 @@ are also exported — `work` receives the `client` directly, so call sites
 using this form do need to run through it explicitly, unlike
 `createIdentityAwarePool`/`withCallerIdentity` above.
 
+**Transactions:** `createIdentityAwarePool` runs each `pool.query(...)` in its
+own transaction (that is how the identity reaches the database), so several
+queries issued through it are **not** atomic together, and a client obtained
+with `pool.connect()` is not identity-bound. For work that must commit or roll
+back as one unit, hold one connection with `withRowPolicyIdentity` (needs an
+`orgId`) or `withCallerTransaction` (below; `orgId` optional).
+
 Notes: generated base SQL can be configured for core `assignments` schema/mapping
 and session GUC names — use `toRowPolicyCoreMapping(schemaMapping)` if you already
 pass a custom `schemaMapping` to `createPgAdapter`, rather than configuring it twice;
@@ -640,6 +647,31 @@ await withCallerIdentity({ userId, orgId }, async () => {
   // the new assignments row's created_by/updated_by are now userId — no other code change.
 });
 ```
+
+**No organization? No problem.** Only `userId` is needed for the audit
+columns; `orgId` is optional in `withCallerIdentity`, `setCallerIdentity` and
+`withCallerTransaction` (row-level policies are the only feature that needs
+it, and fail closed without it). For an admin API that has a caller but no
+organization, and wants several writes to commit or roll back together:
+
+```ts
+import { assignRole, withCallerTransaction } from 'zap-grant';
+import { createPgAdapter, createPgAdminRepository } from 'zap-grant/adapters/backends/pg';
+
+await withCallerTransaction(pool, { userId }, async (client) => {
+  const admin = createPgAdminRepository(client); // both bound to this one transaction
+  const access = createPgAdapter(client);
+  const role = await admin.createRole('Auditor', false); // created_by/updated_by = userId
+  await assignRole(access, { userId: memberId, roleId: role.id, orgId, departmentId }); // all or nothing
+});
+```
+
+`withCallerTransaction` opens one transaction on one connection, binds the
+caller, commits on success and rolls back on error. If the ROLLBACK itself
+fails, the connection is destroyed (`release(err)`) instead of being returned
+to the pool, so one caller's identity can never reach the next. If you already
+manage the transaction yourself, call `setCallerIdentity(client, { userId })`
+right after `BEGIN`.
 
 A write made with no identity bound (no enclosing `withCallerIdentity`)
 still gets correct `created_at`/`updated_at`; `created_by`/`updated_by`

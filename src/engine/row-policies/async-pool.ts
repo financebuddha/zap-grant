@@ -1,21 +1,11 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import type { Pool, PoolClient, QueryConfig, QueryResult, QueryResultRow } from 'pg';
+import type { Pool, QueryConfig, QueryResult, QueryResultRow } from 'pg';
 import { createConfigError } from '@/shared/errors.js';
-import { setRowPolicyIdentity } from '@/engine/row-policies/session.js';
-import type { RowPolicyIdentity } from '@/engine/row-policies/session.js';
+import { assertCallerIdentity, withCallerTransaction } from '@/engine/row-policies/session.js';
+import type { CallerIdentity } from '@/engine/row-policies/session.js';
 import type { RowPolicySessionConfig } from '@/engine/row-policies/types.js';
 
-const identityStorage = new AsyncLocalStorage<RowPolicyIdentity>();
-
-function assertIdentity(identity: RowPolicyIdentity): void {
-  const value = identity as unknown as { userId?: unknown; orgId?: unknown } | null | undefined;
-  if (value == null || typeof value.userId !== 'string' || value.userId.length === 0) {
-    throw createConfigError('rowPolicy.identity.userId');
-  }
-  if (typeof value.orgId !== 'string' || value.orgId.length === 0) {
-    throw createConfigError('rowPolicy.identity.orgId');
-  }
-}
+const identityStorage = new AsyncLocalStorage<CallerIdentity>();
 
 /**
  * Binds caller identity for the duration of `fn` (including nested async
@@ -23,10 +13,16 @@ function assertIdentity(identity: RowPolicyIdentity): void {
  * `createIdentityAwarePool` during that call. Call once per logical unit of
  * work (e.g. once per request) — never per query.
  *
- * @throws {ConfigError} if `identity.userId`/`identity.orgId` is missing.
+ * Each query is wrapped in its OWN transaction (that is how the identity reaches the database), so two queries
+ * are not atomic together. For multi-statement work that must commit or roll back as one, use
+ * `withCallerTransaction`, which holds one connection and one transaction for the whole unit.
+ *
+ * `orgId` is optional: leave it out for work with no organization (audit columns only).
+ *
+ * @throws {ConfigError} if `identity.userId` is missing, or `identity.orgId` is given but empty.
  */
-export async function withCallerIdentity<T>(identity: RowPolicyIdentity, fn: () => Promise<T>): Promise<T> {
-  assertIdentity(identity);
+export async function withCallerIdentity<T>(identity: CallerIdentity, fn: () => Promise<T>): Promise<T> {
+  assertCallerIdentity(identity);
   return identityStorage.run(identity, fn);
 }
 
@@ -37,35 +33,20 @@ export interface IdentityAwarePoolOptions {
 
 async function runWithIdentity<R extends QueryResultRow>(
   pool: Pool,
-  identity: RowPolicyIdentity,
+  identity: CallerIdentity,
   textOrConfig: string | QueryConfig<unknown[]>,
   values: unknown[] | undefined,
   session: RowPolicySessionConfig | undefined
 ): Promise<QueryResult<R>> {
-  const client: PoolClient = await pool.connect();
-  try {
-    await client.query('BEGIN');
-    await setRowPolicyIdentity(client, identity, { session });
-    const result =
+  return withCallerTransaction(
+    pool,
+    identity,
+    (client) =>
       typeof textOrConfig === 'string'
-        ? await client.query<R>(textOrConfig, values)
-        : await client.query<R>(textOrConfig);
-    await client.query('COMMIT');
-    return result;
-  } catch (err) {
-    try {
-      await client.query('ROLLBACK');
-    } catch {
-      // best-effort rollback; connection state is unknown either way, and
-      // it is released (not reused) below via a non-pg-managed destroy path
-      // is not available here, so we still release — pg detects a
-      // still-open transaction on release and will not silently recycle it
-      // with leaked identity, since COMMIT/ROLLBACK already failed closed.
-    }
-    throw err;
-  } finally {
-    client.release();
-  }
+        ? client.query<R>(textOrConfig, values)
+        : client.query<R>(textOrConfig),
+    { session }
+  );
 }
 
 /**

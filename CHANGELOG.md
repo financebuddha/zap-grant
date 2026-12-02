@@ -9,6 +9,27 @@ This release cuts scope significantly ahead of the first real publish: down
 to a single Postgres adapter and a functions-only public API. Nothing below
 breaks a shipped consumer — the package has never been published.
 
+### Added
+
+- **`withCallerTransaction(pool, { userId, orgId? }, work)`** and **`setCallerIdentity(db, { userId, orgId? })`**:
+  bind the caller for the `created_by`/`updated_by` audit columns with an **optional** `orgId` (only row-level
+  policies need one), and keep a multi-statement unit of work in one transaction. `withCallerTransaction` hands
+  `work` a single client to build repositories on. New exported type `CallerIdentity`.
+
+### Fixed
+
+- **A failed `ROLLBACK` no longer returns the connection to the pool.** `withRowPolicyIdentity`,
+  `withCallerIdentity`'s per-query transaction and the new `withCallerTransaction` now share one helper that
+  destroys the connection (`release(err)`) when the rollback itself fails, so a caller's transaction-local
+  identity cannot reach the next user of that connection.
+
+### Changed
+
+- `withCallerIdentity` accepts an identity without `orgId` (still rejects an empty `userId`, or an `orgId`
+  that is given but empty). `setRowPolicyIdentity`/`withRowPolicyIdentity` still require both.
+- Documented that `createIdentityAwarePool` runs each query in its own transaction, and when to use
+  `withCallerTransaction` instead.
+
 ### Removed
 
 - **MongoDB and in-memory `AccessRepository` adapters**
