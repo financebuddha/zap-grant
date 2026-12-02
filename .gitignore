@@ -1,0 +1,7 @@
+node_modules
+dist
+coverage
+api-docs
+*.tgz
+.local-releases
+.DS_Store

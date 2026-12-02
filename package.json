@@ -1,0 +1,98 @@
+{
+  "name": "zap-grant",
+  "version": "0.1.0",
+  "description": "Org/department/role access control: a plain data model, one check query, and framework-agnostic enforcement.",
+  "type": "module",
+  "private": true,
+  "license": "UNLICENSED",
+  "author": "Zap Data <engineering@zapdata.in>",
+  "keywords": [
+    "access-control",
+    "rbac",
+    "authorization",
+    "orgs",
+    "departments",
+    "roles",
+    "postgres"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=18"
+  },
+  "main": "./dist/cjs/index.cjs",
+  "module": "./dist/esm/index.js",
+  "types": "./dist/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/types/index.d.ts",
+      "import": "./dist/esm/index.js",
+      "require": "./dist/cjs/index.cjs"
+    },
+    "./adapters/backends/pg": {
+      "types": "./dist/types/adapters/backends/pg.d.ts",
+      "import": "./dist/esm/adapters/backends/pg.js",
+      "require": "./dist/cjs/adapters/backends/pg.cjs"
+    },
+    "./testing": {
+      "types": "./dist/types/testing/index.d.ts",
+      "import": "./dist/esm/testing/index.js",
+      "require": "./dist/cjs/testing/index.cjs"
+    }
+  },
+  "files": [
+    "dist",
+    "migrations",
+    "!migrations/meta",
+    "README.md",
+    "CHANGELOG.md"
+  ],
+  "scripts": {
+    "prepare": "npm run build",
+    "build": "tsx scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:mapped": "ZG_TEST_SCHEMA_MAPPING=admin-ui vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "db:generate": "drizzle-kit generate",
+    "docs": "typedoc",
+    "playground": "tsx scripts/playground.ts",
+    "playground:web": "tsx scripts/playground/web/server.ts",
+    "release:dry-run": "node scripts/release.mjs",
+    "release:local": "node scripts/release.mjs --local",
+    "release": "node scripts/release.mjs patch --publish",
+    "setup:hooks": "node scripts/install-git-hooks.mjs"
+  },
+  "peerDependencies": {
+    "pg": ">=8"
+  },
+  "peerDependenciesMeta": {
+    "pg": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22.0.0",
+    "@types/pg": "^8.11.0",
+    "@vitest/coverage-v8": "^2.1.9",
+    "drizzle-kit": "^0.31.11",
+    "drizzle-orm": "^0.45.4",
+    "eslint": "^10.13.0",
+    "eslint-config-prettier": "^10.1.8",
+    "globals": "^17.13.0",
+    "pg": "^8.13.0",
+    "prettier": "^3.9.10",
+    "tsup": "^8.3.0",
+    "tsx": "^4.23.15",
+    "typedoc": "^0.28.20",
+    "typescript": "^5.6.0",
+    "typescript-eslint": "^8.72.1",
+    "vite": "^5.4.21",
+    "vitest": "^2.1.0"
+  }
+}
