@@ -21,7 +21,9 @@ export type {
   AdminUser,
   ExtraValues,
   ListOptions,
+  ListOrderBy,
 } from '@/engine/admin-repository.js';
+export { AUDIT_COLUMNS } from '@/engine/admin-repository.js';
 export { check } from '@/engine/check.js';
 export { explain } from '@/engine/explain.js';
 export { scopeWhere } from '@/engine/scope.js';

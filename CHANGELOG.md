@@ -11,6 +11,12 @@ breaks a shipped consumer — the package has never been published.
 
 ### Added
 
+- **`orderBy` on every `list*` admin method** (`{ column, direction? }`, nulls last, the list's own order breaks
+  ties) so a list can come back newest first without client-side sorting, and **`extraColumns` on `listAssignments`
+  and `listGrants`** (previously only the five reference-data lists had it); both return `extra` like the others.
+  New exported `AUDIT_COLUMNS` (`created_at`, `updated_at`, `created_by`, `updated_by`) and type `ListOrderBy`.
+  `listAssignments`/`listGrants` now accept an optional `ListOptions` argument. Purely additive: with no options
+  the SQL and the returned rows are unchanged.
 - **`withCallerTransaction(pool, { userId, orgId? }, work)`** and **`setCallerIdentity(db, { userId, orgId? })`**:
   bind the caller for the `created_by`/`updated_by` audit columns with an **optional** `orgId` (only row-level
   policies need one), and keep a multi-statement unit of work in one transaction. `withCallerTransaction` hands

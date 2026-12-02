@@ -17,8 +17,28 @@ export interface ConflictTargetOptions {
   conflictTarget?: string[];
 }
 
-/** Options for the `listRoles` / `listDepartments` / `listModules` / `listUsers` / `listOrgs` methods. */
+/** Sort one column of a list's own table (`created_at`, `name`, ...). */
+export interface ListOrderBy {
+  /** Column of the listed table; validated as an identifier (`ConfigError` naming the field if not). */
+  column: string;
+  /** Defaults to `'asc'`. Rows with a null in the column always come last. */
+  direction?: 'asc' | 'desc';
+}
+
+/**
+ * The created/updated metadata columns every table this library owns carries (see README "Created/updated
+ * metadata"). Pass as `extraColumns` to read them back under `extra`, e.g.
+ * `listGrants({ extraColumns: [...AUDIT_COLUMNS], orderBy: { column: 'created_at', direction: 'desc' } })`.
+ */
+export const AUDIT_COLUMNS = ['created_at', 'updated_at', 'created_by', 'updated_by'] as const;
+
+/** Options for the `list*` methods (roles, departments, modules, users, orgs, assignments, grants). */
 export interface ListOptions {
+  /**
+   * Sort the list by a column of its own table (e.g. newest first by `created_at`). It comes before the list's
+   * default order, which still breaks ties, so the result stays deterministic. Omitted: the default order.
+   */
+  orderBy?: ListOrderBy;
   /**
    * Extra column names to read back, beyond the fixed ones. Each name is
    * validated as an identifier (`ConfigError` naming the field if not) and the
@@ -80,6 +100,8 @@ export interface AdminAssignment {
   departmentName: string | null;
   /** `false` if the assignment was switched off with `setAssignmentActive`; always `true` when `assignments.active` is not mapped. */
   active: boolean;
+  /** Present only when `extraColumns` was passed to the list call. */
+  extra?: ExtraValues;
 }
 
 /** One grant row, joined with role/department/module names for display. */
@@ -97,6 +119,8 @@ export interface AdminGrant {
   orgId: string | null;
   /** Name of {@link AdminGrant.orgId}'s org; `null` when `orgId` is `null`. */
   orgName: string | null;
+  /** Present only when `extraColumns` was passed to the list call. */
+  extra?: ExtraValues;
 }
 
 /**
@@ -118,8 +142,8 @@ export interface AdminRepository {
   listModules(opts?: ListOptions): Promise<AdminModule[]>;
   listUsers(opts?: ListOptions): Promise<AdminUser[]>;
   listOrgs(opts?: ListOptions): Promise<AdminOrg[]>;
-  listAssignments(): Promise<AdminAssignment[]>;
-  listGrants(): Promise<AdminGrant[]>;
+  listAssignments(opts?: ListOptions): Promise<AdminAssignment[]>;
+  listGrants(opts?: ListOptions): Promise<AdminGrant[]>;
   /**
    * Creates or updates a user record — call before `assignRole` for a user it's never seen.
    * Only writes `id`/`email`/`name` — this table has no extra-columns extension point

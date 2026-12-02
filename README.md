@@ -680,7 +680,30 @@ right after `BEGIN`.
 
 A write made with no identity bound (no enclosing `withCallerIdentity`)
 still gets correct `created_at`/`updated_at`; `created_by`/`updated_by`
-are simply `NULL` — never an error, never a required refactor. See
+are simply `NULL` — never an error, never a required refactor.
+
+**Reading the metadata back, and newest-first lists.** Every `list*` method on
+the admin repository (`listRoles`, `listDepartments`, `listModules`,
+`listUsers`, `listOrgs`, `listAssignments`, `listGrants`) takes
+`{ extraColumns?, orderBy? }`. `AUDIT_COLUMNS` names the four metadata columns;
+they come back under each row's `extra`, keyed by column name. `orderBy` sorts
+by a column of the list's own table; the list's usual order still breaks ties
+and rows with a null in that column come last. Without options nothing changes.
+
+```ts
+import { AUDIT_COLUMNS } from 'zap-grant';
+
+const grants = await admin.listGrants({
+  extraColumns: [...AUDIT_COLUMNS],
+  orderBy: { column: 'created_at', direction: 'desc' }, // newest first
+});
+grants[0].extra?.created_at; // Date
+```
+
+The column must exist on the listed table (an app-owned `users` table without
+`created_at` would make `listUsers({ orderBy: { column: 'created_at' } })` fail
+with Postgres's own "column does not exist"); names are validated as
+identifiers (`ConfigError` otherwise). See
 `specs/audit-metadata/` for the full model, including why
 `created_at`/`created_by` are immutable even against an `UPDATE` that
 explicitly tries to change them.
