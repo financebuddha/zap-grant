@@ -87,3 +87,26 @@ describe('generated SQL for a mapped adapter uses them', () => {
     expect(sql).toMatch(/g\."company_id"/);
   });
 });
+
+describe('list builders: extra columns and ordering (qualified in the joined lists)', () => {
+  const desc = { column: 'created_at', direction: 'DESC' as const };
+
+  it('listAssignments selects extra columns from the assignments alias and sorts by it first', () => {
+    const sql = buildListAssignmentsQuery(unmapped, ['created_at', 'created_by'], desc);
+    expect(sql).toContain('a."created_at" AS "extra__created_at"');
+    expect(sql).toContain('a."created_by" AS "extra__created_by"');
+    expect(sql).toMatch(/ORDER BY a\."created_at" DESC NULLS LAST, u\."email"/);
+  });
+
+  it('listGrants selects extra columns from the grants alias and sorts by it first', () => {
+    const sql = buildListGrantsQuery(unmapped, ['updated_at'], desc);
+    expect(sql).toContain('g."updated_at" AS "extra__updated_at"');
+    expect(sql).toMatch(/ORDER BY g\."created_at" DESC NULLS LAST, r\./);
+  });
+
+  it('without options the queries are exactly the old ones', () => {
+    expect(buildListAssignmentsQuery(unmapped)).not.toContain('extra__');
+    expect(buildListAssignmentsQuery(unmapped)).toMatch(/ORDER BY u\."email", o\./);
+    expect(buildListGrantsQuery(unmapped)).toMatch(/ORDER BY r\./);
+  });
+});

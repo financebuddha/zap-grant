@@ -50,6 +50,7 @@ import {
   buildListRolesQuery,
   buildListUsersQuery,
   resolveListExtraColumns,
+  resolveListOrderBy,
   withExtra,
 } from '@/adapters/backends/pg-admin-lists.js';
 
@@ -95,7 +96,9 @@ export function createPgAdminRepository(
 
     async listRoles(opts?: ListOptions): Promise<AdminRole[]> {
       const extra = resolveListExtraColumns(opts, 'listRoles');
-      const result = await pool.query(buildListRolesQuery(mapping, extra));
+      const result = await pool.query(
+        buildListRolesQuery(mapping, extra, resolveListOrderBy(opts, 'listRoles'))
+      );
       return (result.rows as (RoleRow & Record<string, unknown>)[]).map((r) =>
         withExtra({ id: r.id, name: r.name, isAdmin: r.is_admin }, r, extra)
       );
@@ -103,7 +106,9 @@ export function createPgAdminRepository(
 
     async listDepartments(opts?: ListOptions): Promise<AdminDepartment[]> {
       const extra = resolveListExtraColumns(opts, 'listDepartments');
-      const result = await pool.query(buildListDepartmentsQuery(mapping, extra));
+      const result = await pool.query(
+        buildListDepartmentsQuery(mapping, extra, resolveListOrderBy(opts, 'listDepartments'))
+      );
       return (result.rows as (AdminDepartment & Record<string, unknown>)[]).map((r) =>
         withExtra({ id: r.id, name: r.name }, r, extra)
       );
@@ -111,7 +116,9 @@ export function createPgAdminRepository(
 
     async listModules(opts?: ListOptions): Promise<AdminModule[]> {
       const extra = resolveListExtraColumns(opts, 'listModules');
-      const result = await pool.query(buildListModulesQuery(mapping, extra));
+      const result = await pool.query(
+        buildListModulesQuery(mapping, extra, resolveListOrderBy(opts, 'listModules'))
+      );
       return (result.rows as (AdminModule & Record<string, unknown>)[]).map((r) =>
         withExtra({ id: r.id, key: r.key }, r, extra)
       );
@@ -119,7 +126,9 @@ export function createPgAdminRepository(
 
     async listUsers(opts?: ListOptions): Promise<AdminUser[]> {
       const extra = resolveListExtraColumns(opts, 'listUsers');
-      const result = await pool.query(buildListUsersQuery(mapping, extra));
+      const result = await pool.query(
+        buildListUsersQuery(mapping, extra, resolveListOrderBy(opts, 'listUsers'))
+      );
       return (result.rows as (AdminUser & Record<string, unknown>)[]).map((r) =>
         withExtra({ id: r.id, email: r.email, name: r.name }, r, extra)
       );
@@ -127,16 +136,21 @@ export function createPgAdminRepository(
 
     async listOrgs(opts?: ListOptions): Promise<AdminOrg[]> {
       const extra = resolveListExtraColumns(opts, 'listOrgs');
-      const result = await pool.query(buildListOrgsQuery(mapping, extra));
+      const result = await pool.query(
+        buildListOrgsQuery(mapping, extra, resolveListOrderBy(opts, 'listOrgs'))
+      );
       return (result.rows as (AdminOrg & Record<string, unknown>)[]).map((r) =>
         withExtra({ id: r.id, name: r.name }, r, extra)
       );
     },
 
-    async listAssignments(): Promise<AdminAssignment[]> {
-      const result = await pool.query(buildListAssignmentsQuery(mapping));
+    async listAssignments(opts?: ListOptions): Promise<AdminAssignment[]> {
+      const extra = resolveListExtraColumns(opts, 'listAssignments');
+      const result = await pool.query(
+        buildListAssignmentsQuery(mapping, extra, resolveListOrderBy(opts, 'listAssignments'))
+      );
       return (
-        result.rows as {
+        result.rows as (Record<string, unknown> & {
           user_id: string;
           user_email: string | null;
           role_id: string;
@@ -146,24 +160,33 @@ export function createPgAdminRepository(
           department_id: string | null;
           department_name: string | null;
           active: boolean;
-        }[]
-      ).map((r) => ({
-        userId: r.user_id,
-        userEmail: r.user_email,
-        roleId: r.role_id,
-        roleName: r.role_name,
-        orgId: r.org_id,
-        orgName: r.org_name,
-        departmentId: r.department_id,
-        departmentName: r.department_name,
-        active: r.active,
-      }));
+        })[]
+      ).map((r) =>
+        withExtra(
+          {
+            userId: r.user_id,
+            userEmail: r.user_email,
+            roleId: r.role_id,
+            roleName: r.role_name,
+            orgId: r.org_id,
+            orgName: r.org_name,
+            departmentId: r.department_id,
+            departmentName: r.department_name,
+            active: r.active,
+          },
+          r,
+          extra
+        )
+      );
     },
 
-    async listGrants(): Promise<AdminGrant[]> {
-      const result = await pool.query(buildListGrantsQuery(mapping));
+    async listGrants(opts?: ListOptions): Promise<AdminGrant[]> {
+      const extra = resolveListExtraColumns(opts, 'listGrants');
+      const result = await pool.query(
+        buildListGrantsQuery(mapping, extra, resolveListOrderBy(opts, 'listGrants'))
+      );
       return (
-        result.rows as {
+        result.rows as (Record<string, unknown> & {
           role_id: string;
           role_name: string;
           department_id: string;
@@ -174,19 +197,25 @@ export function createPgAdminRepository(
           active: boolean;
           org_id: string | null;
           org_name: string | null;
-        }[]
-      ).map((r) => ({
-        roleId: r.role_id,
-        roleName: r.role_name,
-        departmentId: r.department_id,
-        departmentName: r.department_name,
-        moduleId: r.module_id,
-        moduleKey: r.module_key,
-        actions: r.actions,
-        active: r.active,
-        orgId: r.org_id,
-        orgName: r.org_name,
-      }));
+        })[]
+      ).map((r) =>
+        withExtra(
+          {
+            roleId: r.role_id,
+            roleName: r.role_name,
+            departmentId: r.department_id,
+            departmentName: r.department_name,
+            moduleId: r.module_id,
+            moduleKey: r.module_key,
+            actions: r.actions,
+            active: r.active,
+            orgId: r.org_id,
+            orgName: r.org_name,
+          },
+          r,
+          extra
+        )
+      );
     },
 
     async upsertUser(id, email, name): Promise<AdminUser> {
