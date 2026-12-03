@@ -215,6 +215,14 @@ and column policies are a database-level backstop for *within* an
 already-permitted table, so a forgotten `scopeWhere()` call can't expose
 unfiltered data the way it could before.
 
+### UC10 — Per-user visibility from your own mapping table (user row policies)
+
+Role policies cannot say "Aman sees only Unity Bank" without a role per person. User row policies read the mapping you
+already keep (`mis_lender_assignments(user_id, lender_code)`, arrays, or a user → team → lender junction) and filter the
+protected table by the bound user id; `whenNoRecord` decides whether a user with no mapping sees nothing or everything.
+They are `RESTRICTIVE`, so adding one to a table with role policies only narrows access. See the README, section 13,
+and `specs/user-row-policies/`.
+
 ## 5. Rollout safety — read this before enabling on a live table
 
 Enabling `FORCE ROW LEVEL SECURITY` (or switching app code to query a new

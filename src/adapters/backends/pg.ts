@@ -139,4 +139,6 @@ export function createPgAdapter(pool: PgQueryable, schemaMapping?: PartialSchema
 export { createPgAdminRepository } from '@/adapters/backends/pg-admin.js';
 export { createPgRowPolicyRepository } from '@/adapters/backends/pg-row-policies.js';
 export { createPgColumnPolicyRepository } from '@/adapters/backends/pg-column-policies.js';
+export { createPgUserRowPolicyRepository } from '@/adapters/backends/pg-user-row-policies.js';
+export type { UserRowPolicyStoreOptions } from '@/engine/user-row-policies/policy-types.js';
 export { createPgModuleFieldCatalogRepository } from '@/adapters/backends/pg-module-field-catalog.js';

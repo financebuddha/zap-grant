@@ -788,6 +788,89 @@ constraint over those columns plus `org_id`, `NULLS NOT DISTINCT`** (Postgres
 cannot contain a nullable column. Your own tables (for example with TEXT ids)
 need the equivalent change; see `specs/admin-ui-gaps/consumer-migration.md`.
 
+### 13. User row policies (per-user RLS from your own mapping table, experimental)
+
+Row-level policies (§8) decide visibility by **role**. User row policies decide it per **user**, from a mapping table you
+already own — e.g. `mis_lender_assignments(user_id, lender_code)` saying which lenders each person looks after. A policy
+is data: it names the protected table, the column to compare, and where a user's allowed values live. Creating or
+changing one never needs DDL; Postgres RLS enforces it against the user id bound by `withCallerIdentity` /
+`setCallerIdentity` (no `orgId` needed).
+
+```ts
+import {
+  generateUserRowPolicyBaseSql,
+  generateUserRowPolicyTableSql,
+  createUserRowPolicy,
+  withCallerIdentity,
+  createIdentityAwarePool,
+} from 'zap-grant';
+import { createPgUserRowPolicyRepository } from 'zap-grant/adapters/backends/pg';
+
+// 1) Once per database, and once per protected table: review, then apply in a migration.
+generateUserRowPolicyBaseSql({ schema: 'mis_ingestion' }).sql;
+generateUserRowPolicyTableSql({ schema: 'mis_ingestion', table: 'processing_email', policySchema: 'mis_ingestion' }).sql;
+
+// 2) Policies are data (an admin page can call these at runtime).
+const repo = createPgUserRowPolicyRepository(pool, { schema: 'mis_ingestion' });
+await createUserRowPolicy(repo, {
+  table: { schema: 'mis_ingestion', name: 'processing_email' },
+  targetColumn: 'lender_code',
+  support: { schema: 'mis_ingestion', table: 'mis_lender_assignments', userColumn: 'user_id', valueColumn: 'lender_code' },
+  whenNoRecord: 'deny', // a user with no assignment sees nothing ('allow': sees everything)
+});
+
+// 3) Bind the caller per request; queries are filtered by the database.
+const appPool = createIdentityAwarePool(rawPool);
+await withCallerIdentity({ userId }, () => appPool.query('SELECT * FROM mis_ingestion.processing_email'));
+```
+
+**What a user sees**, per policy:
+
+| Situation | Result |
+|---|---|
+| The support table has values for the user | only rows whose `targetColumn` is one of them (a NULL column never matches) |
+| No record (no rows, empty array, only NULLs, dangling junction) | `whenNoRecord`: `'deny'` (default) → nothing, `'allow'` → not restricted |
+| No / malformed user id bound | `whenNoIdentity`: `'deny'` (default) → nothing, `'allow'` → not restricted |
+| The user has an active assignment to a role in `bypassRoleIds` | not restricted |
+| Several active policies on one table | every one must allow the row (AND); inactive policies restrict nothing |
+
+**Support table shapes** — any cardinality, stored the way you already store it:
+
+| Shape | Declare |
+|---|---|
+| Pair rows (`user_id`, `value`) — 1:1, 1:N, N:1, N:N | defaults |
+| Array of values per user (`text[]` or `jsonb` array) | `valueKind: 'array'` |
+| Array of users per value (`uuid[]` or `jsonb` array) | `userKind: 'array'` |
+| user → group → values (`user_teams` + `team_lenders`) | `junction: { table, userColumn, keyColumn }` + `support.keyColumn` |
+| Only some support rows count | `support.scope: { column, value }` |
+
+Saving a policy checks every table/column against the catalog (`InvalidReferenceError` for a missing one or a kind that
+does not match the column), that compared columns are text-like, `uuid`, integers, `numeric` or `boolean`
+(`ConfigError` otherwise), and that no support/junction table is itself protected (no recursive evaluation).
+`listUserRowPolicies` reports `enforced: false` until the table SQL has been applied. `userRowWhere(repo, { userId,
+schema, table }, alias, paramOffset)` returns the same decision as a WHERE fragment for queries outside RLS (the
+repository must be built on a **pool**).
+
+**Generated table SQL options:** `includeWrites` (default `true`) filters writes too — `UPDATE` / `DELETE` reach only
+visible rows and writes producing invisible rows are rejected; `false` makes a reads-only policy (see the warning
+below). `standalone` (default `true`) adds a permissive allow-all policy — set it `false` when the table already has
+permissive policies (e.g. §8 role policies) that the user row policy should narrow. The user row policy is always
+`RESTRICTIVE`: it never widens access. Its decision is computed once per statement, not per row.
+
+**Read before enabling:**
+
+- **Role separation.** Owners, superusers and `BYPASSRLS` roles are never filtered. The app must connect as a non-owner
+  role with `SELECT` on the protected table, each support/junction table, the policy table, and (for `bypassRoleIds`)
+  the assignments table.
+- **`whenNoRecord: 'allow'` widens access when records disappear:** removing a user's last support record makes them
+  see every row, on the very next query.
+- **`includeWrites: false` leaves writes unprotected.** Postgres then applies the policy to `UPDATE` / `DELETE` only
+  when the statement reads columns, so a bare `DELETE FROM t` by a restricted user reaches every row. Keep the default
+  unless a table is truly read-only for the app. Run background writers (pipelines, imports) as the owner role, which
+  RLS never filters.
+- **Rollout:** once the table SQL is applied, active policies apply at once; create the policies and their support data
+  first.
+
 ## Config reference
 
 | Concept | Shape |

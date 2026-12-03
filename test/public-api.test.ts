@@ -202,3 +202,30 @@ describe('public API surface: admin-ui-gaps exports', () => {
     expect(typeof mod.createPgAdminRepository).toBe('function');
   });
 });
+
+describe('public API surface: user row policies (specs/user-row-policies)', () => {
+  it('the root entry exports the generators, admin functions and userRowWhere', async () => {
+    // @ts-expect-error — dist/ is excluded from the typecheck project; resolved at runtime after `npm run build`.
+    const mod = (await import('../dist/esm/index.js')) as Record<string, unknown>;
+    for (const name of [
+      'generateUserRowPolicyBaseSql',
+      'generateUserRowPolicyTableSql',
+      'createUserRowPolicy',
+      'updateUserRowPolicy',
+      'deleteUserRowPolicy',
+      'getUserRowPolicy',
+      'listUserRowPolicies',
+      'userRowWhere',
+    ]) {
+      expect(typeof mod[name], `expected ${name} to be exported`).toBe('function');
+    }
+    // The Postgres repository is only on the pg entry point, like the other repositories.
+    expect(mod.createPgUserRowPolicyRepository).toBeUndefined();
+  });
+
+  it('the Postgres entry exports createPgUserRowPolicyRepository', async () => {
+    // @ts-expect-error — dist/ is excluded from the typecheck project; resolved at runtime after `npm run build`.
+    const mod = (await import('../dist/esm/adapters/backends/pg.js')) as Record<string, unknown>;
+    expect(typeof mod.createPgUserRowPolicyRepository).toBe('function');
+  });
+});

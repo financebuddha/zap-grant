@@ -11,6 +11,16 @@ breaks a shipped consumer — the package has never been published.
 
 ### Added
 
+- **User row policies** (experimental, `specs/user-row-policies/`): per-user Postgres row-level security driven by an
+  integrator-owned support table that maps user ids to allowed values — pair rows, Postgres/`jsonb` arrays on either
+  side, or a user → group → values junction, with an optional scope. Policies are data, managed with
+  `createUserRowPolicy` / `updateUserRowPolicy` / `deleteUserRowPolicy` / `getUserRowPolicy` / `listUserRowPolicies`
+  on `createPgUserRowPolicyRepository` (pg entry point); every write is checked against the database catalog. Per
+  policy, `whenNoRecord` and `whenNoIdentity` (`'deny'` default / `'allow'`) decide what a user without records or
+  without identity sees, and `bypassRoleIds` exempts roles. Setup SQL from `generateUserRowPolicyBaseSql` and
+  `generateUserRowPolicyTableSql` (a `RESTRICTIVE` policy that filters reads and writes by default —
+  `includeWrites: false` for reads only — and an optional allow-all base policy via `standalone`); the decision is computed once per statement. `userRowWhere` returns the same decision as a
+  WHERE fragment. Purely additive.
 - **`orderBy` on every `list*` admin method** (`{ column, direction? }`, nulls last, the list's own order breaks
   ties) so a list can come back newest first without client-side sorting, and **`extraColumns` on `listAssignments`
   and `listGrants`** (previously only the five reference-data lists had it); both return `extra` like the others.

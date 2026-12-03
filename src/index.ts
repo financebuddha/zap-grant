@@ -6,7 +6,7 @@ export type { AccessRepository, CheckRow, ExplainRow } from '@/engine/repository
 /**
  * `AdminRepository` and its row types are defined here, but Postgres
  * implementations (`createPgAdminRepository`, `createPgAdapter`,
- * `createPgRowPolicyRepository`, `createPgColumnPolicyRepository`,
+ * `createPgRowPolicyRepository`, `createPgColumnPolicyRepository`, `createPgUserRowPolicyRepository`,
  * `createPgModuleFieldCatalogRepository`) are NOT exported from this root
  * entry point — import them from `zap-grant/adapters/backends/pg`.
  */
@@ -167,3 +167,32 @@ export type {
   ModuleFieldCatalogRepository,
   ModuleFieldCatalogStoreOptions,
 } from '@/engine/module-field-catalog/policy-types.js';
+
+// User row policies: userId-based row-level security from an integrator-owned support table
+// (specs/user-row-policies). The Postgres repository lives in `zap-grant/adapters/backends/pg`.
+export { generateUserRowPolicyBaseSql } from '@/engine/user-row-policies/sql-base.js';
+export type { UserRowPolicyBaseSqlOptions } from '@/engine/user-row-policies/sql-base.js';
+export { generateUserRowPolicyTableSql } from '@/engine/user-row-policies/sql-table.js';
+export type { UserRowPolicyTableSqlOptions } from '@/engine/user-row-policies/sql-table.js';
+export {
+  createUserRowPolicy,
+  deleteUserRowPolicy,
+  getUserRowPolicy,
+  listUserRowPolicies,
+  updateUserRowPolicy,
+} from '@/engine/user-row-policies/admin.js';
+export { userRowWhere } from '@/engine/user-row-policies/where.js';
+export type {
+  CreateUserRowPolicyInput,
+  ListUserRowPoliciesFilter,
+  UpdateUserRowPolicyInput,
+  UserRowColumnKind,
+  UserRowDecision,
+  UserRowJunction,
+  UserRowNoMatch,
+  UserRowPolicy,
+  UserRowPolicyRepository,
+  UserRowPolicyStoreOptions,
+  UserRowSupport,
+  UserRowTableRef,
+} from '@/engine/user-row-policies/policy-types.js';
