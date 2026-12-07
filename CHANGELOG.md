@@ -34,6 +34,20 @@ breaks a shipped consumer — the package has never been published.
 
 ### Fixed
 
+- **`scopeWhere` rejects malformed configuration instead of widening the filter.** A `nullDepartmentIsShared` that
+  is not a boolean (for example the string `"false"` from JSON or env config, which truthiness read as "share") now
+  throws `ConfigError` (`scopeWhere.decl.nullDepartmentIsShared`). Column names and the alias must be plain
+  identifiers (`scopeWhere.decl.org`, `scopeWhere.decl.department`, `scopeWhere.alias`): before, a value such as
+  `org_id = org_id OR TRUE OR org_id` produced a condition matching every org. `paramOffset` must be a positive
+  integer (`scopeWhere.paramOffset`): a string `"2"` used to produce `$21` for the department parameter. Valid
+  input produces exactly the same SQL as before. **Breaking** only for callers passing such values, which were not
+  getting the filter they declared. (design-review requirement 4)
+- **Row policy constraints reject allowed values JSON cannot hold.** `undefined`, `NaN` and `Infinity` used to be
+  stored as `null`, which then admitted every row whose column is NULL; objects and nested arrays never matched.
+  All now throw `ConfigError` naming the column. (10.1)
+- **`resolveSchemaMapping` rejects a column name that is not a string.** A boolean such as `active: true` from JSON
+  config passed the identifier check and became a column named `"true"`; it now throws `ConfigError` naming the
+  field. (10.2)
 - **Row and user row policies no longer fail open on a column named like its table.** The generated policies
   passed `to_jsonb("<table>")`, which Postgres resolves to a same-named column before the row: every row policy
   constraint then passed, and a user row policy read the target from a column the user could write. Both now pass

@@ -49,6 +49,7 @@
 4. WHEN `paramOffset` is not a positive integer THEN the library SHALL throw a `ConfigError`.
 5. WHEN `scope.wholeOrg` is false and `scope.departmentIds` is empty THEN the returned condition SHALL match no rows (covered by a test against real Postgres).
 6. Unit tests SHALL cover each rejection above and the existing accepted shapes, and the existing `scopeWhere` behaviour for valid declarations SHALL be unchanged.
+7. WHEN `decl.nullDepartmentIsShared` is set to anything but a boolean THEN the library SHALL throw a `ConfigError` (`scopeWhere.decl.nullDepartmentIsShared`) instead of reading it by truthiness. (PR #4 review)
 
 ### Requirement 5: RLS setup is verifiable, not only documented
 
@@ -112,6 +113,15 @@
 5. WHEN a support or junction user column stores the user id in a different letter case THEN `zg_user_row_filter` SHALL still match it, for scalar, Postgres-array and `jsonb`-array user columns.
 6. WHEN `setUserAssignmentsActive` or `copyAssignments` is given an org id that differs from the stored uuid only in letter case THEN it SHALL match the same assignments as `check()` does; a `text` org column SHALL still match exactly.
 7. Each criterion above SHALL have a regression test against real Postgres, run as a non-owner `NOBYPASSRLS` role where RLS is involved, that fails on the code before the fix.
+
+### Requirement 10: Malformed policy and mapping configuration is rejected
+
+**User story:** As a consumer whose configuration may come from JSON or environment variables, I want a value of the wrong type to be rejected so that it can never be stored or used in a form that widens access.
+
+**Acceptance criteria**
+1. WHEN a row policy constraint's allowed values include anything but a string, a finite number, a boolean or `null` (e.g. `undefined`, `NaN`, `Infinity`, an object, a nested array) THEN the library SHALL throw a `ConfigError` naming the column, instead of storing it as `null`.
+2. WHEN a schema mapping names a column with a value that is not a string (e.g. `true` from JSON) THEN `resolveSchemaMapping` SHALL throw a `ConfigError` naming the field, instead of accepting it as a column called `"true"`.
+3. Each criterion SHALL have a regression test that fails on the code before the fix.
 
 ## Out of scope
 
