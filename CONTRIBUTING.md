@@ -28,7 +28,7 @@ npm run lint
 npm run format:check   # or `npm run format` to auto-fix
 npm run typecheck
 npm test
-npm run test:coverage  # thresholds: 85% lines/stmts/funcs, 80% branches
+npm run test:coverage  # thresholds: 90% lines, statements, functions and branches
 npm run build
 ```
 
