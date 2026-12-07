@@ -104,8 +104,9 @@ export const ADMIN_UI_SCHEMA_MAPPING: PartialSchemaMapping = {
 
 const IDENTIFIER_PATTERN = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 
-function assertValidIdentifier(fieldPath: string, value: string): void {
-  if (!IDENTIFIER_PATTERN.test(value)) {
+function assertValidIdentifier(fieldPath: string, value: unknown): void {
+  // typeof first: RegExp.test coerces, so `true` (e.g. from JSON config) would pass as a column named "true".
+  if (typeof value !== 'string' || !IDENTIFIER_PATTERN.test(value)) {
     throw createConfigError(`schemaMapping.${fieldPath} (${JSON.stringify(value)})`);
   }
 }

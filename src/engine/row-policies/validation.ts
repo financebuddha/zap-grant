@@ -17,6 +17,11 @@ export function assertUuidLike(value: string, label: string): string {
   return value;
 }
 
+function isConstraintValue(value: unknown): value is RowPolicyConstraints[string][number] {
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return true;
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
 export function validateAndNormalizeConstraints(
   constraints: RowPolicyConstraints,
   labelPrefix = 'rowPolicy.constraints'
@@ -37,7 +42,12 @@ export function validateAndNormalizeConstraints(
     if (!Array.isArray(values) || values.length === 0) {
       throw createConfigError(`${labelPrefix}.${column} (allowed values must be a non-empty array)`);
     }
-    out[column] = values.map((v) => v as RowPolicyConstraints[string][number]);
+    // Only values JSON stores as themselves: undefined, NaN and Infinity would be stored as null (admitting every
+    // row whose column is NULL), and objects or nested arrays can never equal a column value.
+    if (!values.every(isConstraintValue)) {
+      throw createConfigError(`${labelPrefix}.${column}`);
+    }
+    out[column] = values;
   }
   return out;
 }
