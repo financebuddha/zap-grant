@@ -12,9 +12,13 @@ import { createConfigError } from '@/shared/errors.js';
  * @param paramOffset The next free positional parameter index (1-based) in the surrounding query.
  * @returns A SQL boolean condition and the params to splice in at `paramOffset`.
  * @throws {ConfigError} `field: 'scopeWhere.decl.org'` when `decl` declares a
- *   department (or `nullDepartmentIsShared`) without an org column, and
+ *   department (or `nullDepartmentIsShared`) without an org column;
  *   `'scopeWhere.decl.org'` / `'scopeWhere.decl.department'` when a declared
- *   column name is empty. Only `{}` yields an unrestricted `TRUE`.
+ *   column name is not a plain identifier (`/^[a-zA-Z_][a-zA-Z0-9_]*$/`);
+ *   `'scopeWhere.decl.nullDepartmentIsShared'` when it is set but not a boolean;
+ *   `'scopeWhere.alias'` for an alias that is not a plain identifier; and
+ *   `'scopeWhere.paramOffset'` unless it is a positive integer. Only `{}` yields
+ *   an unrestricted `TRUE`.
  * @example
  * const w = scopeWhere(scope, { org: 'org_id', department: 'department_id' }, 'r', 2);
  * db.query(`SELECT * FROM marketing_reports r WHERE r.org_id = $1 AND ${w.sql}`, [otherParam, ...w.params]);
@@ -26,6 +30,8 @@ export function scopeWhere(
   paramOffset: number
 ): ScopeWhereResult {
   assertSupportedDeclaration(decl);
+  if (!isIdentifier(alias)) throw createConfigError('scopeWhere.alias');
+  if (!Number.isInteger(paramOffset) || paramOffset < 1) throw createConfigError('scopeWhere.paramOffset');
 
   if (decl.org === undefined) {
     return { sql: 'TRUE', params: [] };
@@ -57,6 +63,17 @@ export function scopeWhere(
 }
 
 /**
+ * Column names and the alias are spliced into SQL unquoted, so they must be plain identifiers: anything else (spaces,
+ * operators, quotes) could rewrite the condition, e.g. `org_id = org_id OR TRUE OR org_id` would match every org.
+ * They are validated, not quoted, so valid input produces exactly the SQL it always did.
+ */
+const IDENTIFIER_PATTERN = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
+
+function isIdentifier(value: unknown): value is string {
+  return typeof value === 'string' && IDENTIFIER_PATTERN.test(value);
+}
+
+/**
  * Fails closed on declarations the filter cannot honour. Checked at runtime
  * as well as in the type, since declarations often come from untyped config.
  */
@@ -73,10 +90,14 @@ function assertSupportedDeclaration(decl: TableScopeDeclaration): void {
     }
     return;
   }
-  if (typeof org !== 'string' || org === '') {
+  if (!isIdentifier(org)) {
     throw createConfigError('scopeWhere.decl.org');
   }
-  if (department !== undefined && (typeof department !== 'string' || department === '')) {
+  if (department !== undefined && !isIdentifier(department)) {
     throw createConfigError('scopeWhere.decl.department');
+  }
+  // Read by truthiness below, so a string like "false" from JSON or env config would turn sharing ON.
+  if (nullDepartmentIsShared !== undefined && typeof nullDepartmentIsShared !== 'boolean') {
+    throw createConfigError('scopeWhere.decl.nullDepartmentIsShared');
   }
 }

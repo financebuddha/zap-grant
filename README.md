@@ -153,6 +153,12 @@ its org column. `{ department: 'department_id' }` on its own throws a
 `ConfigError` rather than returning an unfiltered `TRUE`. Only `{}` means
 "no filter".
 
+Declarations often come from untyped config, so `scopeWhere` also throws a
+`ConfigError` naming the field when the alias or a column name is not a plain
+identifier (`/^[a-zA-Z_][a-zA-Z0-9_]*$/`), when `nullDepartmentIsShared` is set
+but is not a boolean (a string `"false"` would otherwise read as true), or when
+`paramOffset` is not a positive integer.
+
 ### 5. Admin operations
 
 ```ts
