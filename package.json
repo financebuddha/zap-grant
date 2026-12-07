@@ -47,7 +47,6 @@
     "CHANGELOG.md"
   ],
   "scripts": {
-    "prepare": "npm run build",
     "build": "tsx scripts/build.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
