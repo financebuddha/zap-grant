@@ -353,8 +353,42 @@ describe('user row policy repository: validation against the catalog', () => {
     ],
     [
       'the support table is the protected table',
-      { support: { schema: URP_SCHEMA, table: 'reports', userColumn: 'id', valueColumn: 'lender_code' } },
+      {
+        support: {
+          schema: URP_SCHEMA,
+          table: 'reports',
+          userColumn: 'lender_code',
+          valueColumn: 'lender_code',
+        },
+      },
       { kind: 'ConfigError', field: 'userRowPolicy.support.table' },
+    ],
+    // A user column that cannot hold a uuid matches nobody, so the policy silently became "no record" for everyone.
+    [
+      'a support user column that cannot hold a user id (int)',
+      {
+        support: {
+          schema: URP_SCHEMA,
+          table: 'team_lenders',
+          userColumn: 'team_id',
+          valueColumn: 'lender_code',
+        },
+      },
+      { kind: 'ConfigError', field: 'userRowPolicy.support.userColumn' },
+    ],
+    [
+      'a junction user column that cannot hold a user id (int)',
+      {
+        support: {
+          schema: URP_SCHEMA,
+          table: 'team_lenders',
+          userColumn: 'team_id',
+          valueColumn: 'lender_code',
+          keyColumn: 'team_id',
+        },
+        junction: { schema: URP_SCHEMA, table: 'user_teams', userColumn: 'team_id', keyColumn: 'team_id' },
+      },
+      { kind: 'ConfigError', field: 'userRowPolicy.junction.userColumn' },
     ],
   ])('rejects %s', async (_label, over, expected) => {
     expect(await errorOf(createUserRowPolicy(repo, pairs(over)))).toEqual(expected);

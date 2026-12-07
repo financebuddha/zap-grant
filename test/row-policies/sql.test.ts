@@ -98,10 +98,10 @@ describe('generateRowPolicyTableSql', () => {
     expect(sql).toContain('CREATE POLICY "zg_row_access" ON "public"."marketing_reports"');
     expect(sql).toContain('FOR ALL');
     expect(sql).toContain(
-      'USING ("public"."zg_row_visible"(\'marketing_reports\', to_jsonb("marketing_reports")))'
+      'USING ("public"."zg_row_visible"(\'marketing_reports\', to_jsonb("marketing_reports".*)))'
     );
     expect(sql).toContain(
-      'WITH CHECK ("public"."zg_row_visible"(\'marketing_reports\', to_jsonb("marketing_reports")))'
+      'WITH CHECK ("public"."zg_row_visible"(\'marketing_reports\', to_jsonb("marketing_reports".*)))'
     );
   });
 
@@ -114,8 +114,8 @@ describe('generateRowPolicyTableSql', () => {
     });
     expect(sql).toContain('ON "app"."orders"');
     expect(sql).toContain('POLICY "orders_rls" ON "app"."orders"');
-    expect(sql).toContain('USING ("secure"."zg_row_visible"(\'orders\', to_jsonb("orders")))');
-    expect(sql).toContain('WITH CHECK ("secure"."zg_row_visible"(\'orders\', to_jsonb("orders")))');
+    expect(sql).toContain('USING ("secure"."zg_row_visible"(\'orders\', to_jsonb("orders".*)))');
+    expect(sql).toContain('WITH CHECK ("secure"."zg_row_visible"(\'orders\', to_jsonb("orders".*)))');
   });
 
   it('rejects invalid table identifiers with ConfigError', () => {
