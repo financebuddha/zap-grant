@@ -5,3 +5,9 @@ api-docs
 *.tgz
 .local-releases
 .DS_Store
+# Local secrets: never commit env files (a committed example stays allowed)
+.env
+.env.*
+!.env.example
+# Personal editor settings
+.vscode/

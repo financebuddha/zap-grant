@@ -38,11 +38,12 @@ export default defineConfig({
         'src/adapters/backends/pg-schema.ts', // dev-time-only drizzle-kit schema, never executed at runtime
       ],
       reporter: ['text', 'html', 'lcov'],
+      // Engineering-standards coverage policy: at least 90% on each of the four metrics, measured separately.
       thresholds: {
-        lines: 85,
-        branches: 80,
-        functions: 85,
-        statements: 85,
+        lines: 90,
+        branches: 90,
+        functions: 90,
+        statements: 90,
       },
     },
   },
