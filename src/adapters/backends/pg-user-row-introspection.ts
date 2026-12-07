@@ -171,12 +171,11 @@ export async function checkPolicyAgainstCatalog(
   // With a junction, the user is matched through the junction's user column; support.userColumn is not compared.
   if (p.junction === null && userKind === 'scalar') assertUserIdType(user.typname, userRef.field);
   if (p.junction === null && userKind === 'pg_array') assertUserIdType(user.elemTypname, userRef.field);
-  const junctionUser = refs.findIndex((r) => r.field === `${P}.junction.userColumn`);
-  if (junctionUser >= 0) {
-    const junctionInfo = info[junctionUser];
-    if (junctionInfo) {
-      assertUserIdType(junctionInfo.isArray ? null : junctionInfo.typname, `${P}.junction.userColumn`);
-    }
+  if (p.junction !== null) {
+    // columnRefs ends with the junction's userColumn then keyColumn. The junction user is compared as one value,
+    // so an array column there could never match a user.
+    const [junctionUser] = [info[refs.length - 2]] as [ColumnInfo];
+    assertUserIdType(junctionUser.isArray ? null : junctionUser.typname, `${P}.junction.userColumn`);
   }
   const valueKind = resolveKind(p.support.valueKind, value, valueRef);
   if (valueKind === 'scalar') assertComparable(value.typname, valueRef.field);

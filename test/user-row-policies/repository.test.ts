@@ -390,6 +390,25 @@ describe('user row policy repository: validation against the catalog', () => {
       },
       { kind: 'ConfigError', field: 'userRowPolicy.junction.userColumn' },
     ],
+    [
+      'a junction user column that is an array (compared as one value, it never matches)',
+      {
+        support: {
+          schema: URP_SCHEMA,
+          table: 'team_lenders',
+          userColumn: 'team_id',
+          valueColumn: 'lender_code',
+          keyColumn: 'team_id',
+        },
+        junction: {
+          schema: URP_SCHEMA,
+          table: 'lender_managers',
+          userColumn: 'manager_ids',
+          keyColumn: 'lender_code',
+        },
+      },
+      { kind: 'ConfigError', field: 'userRowPolicy.junction.userColumn' },
+    ],
   ])('rejects %s', async (_label, over, expected) => {
     expect(await errorOf(createUserRowPolicy(repo, pairs(over)))).toEqual(expected);
     expect(await listUserRowPolicies(repo)).toEqual([]);
