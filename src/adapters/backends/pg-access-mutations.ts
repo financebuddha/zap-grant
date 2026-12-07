@@ -101,11 +101,13 @@ export function buildSetUserAssignmentsActiveQuery(mapping: SchemaMapping, activ
   const a = mapping.assignments;
   const q = quoteIdent;
   const qt = (table: string) => quoteQualified(mapping.schema, table);
-  // ::text on both sides of the optional org filter: works for uuid and text id columns alike
-  // (same reasoning as the copyAssignments query).
+  // The org id is bound twice: $2::text only answers "is there a filter?", and $4 (untyped) is compared in the
+  // column's own type, like check() does. A uuid column then matches any letter case of the same uuid; a text
+  // column (e.g. a Clerk org id) still matches exactly. Comparing both sides as ::text matched nothing when the
+  // case differed, so a "deactivate" silently left the user active (see copyAssignments too).
   return `
 UPDATE ${qt(a.table)} SET ${q(activeColumn)} = $3
-WHERE ${q(a.userId)} = $1 AND ($2::text IS NULL OR ${q(a.orgId)}::text = $2::text)
+WHERE ${q(a.userId)} = $1 AND ($2::text IS NULL OR ${q(a.orgId)} = $4)
 `;
 }
 
@@ -180,6 +182,7 @@ export function createPgAccessMutations(pool: PgQueryable, mapping: SchemaMappin
         input.userId,
         input.orgId ?? null,
         input.active,
+        input.orgId ?? null,
       ]);
       return result.rowCount ?? 0;
     },

@@ -124,6 +124,7 @@ export function createPgAdapter(pool: PgQueryable, schemaMapping?: PartialSchema
           input.fromUserId,
           input.toUserId,
           input.orgId ?? null,
+          input.orgId ?? null,
         ]);
       } catch (err) {
         if (isForeignKeyViolation(err)) {
