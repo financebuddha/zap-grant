@@ -18,6 +18,13 @@ const COMPARABLE_TYPES = new Set([
   'bool',
 ]);
 
+/**
+ * Column types that can hold a user id: the bound id is a uuid, compared as its lowercase text form, so only these
+ * can ever match it. Anything else (int, serial, bool, ...) would silently match no user, turning the policy into
+ * "nobody has a record" — open or closed depending on `whenNoRecord`.
+ */
+const USER_ID_TYPES = new Set(['uuid', 'text', 'varchar']);
+
 interface ColumnRef {
   /** Field reported in errors, e.g. `support.userColumn`. */
   field: string;
@@ -131,6 +138,10 @@ function assertComparable(typname: string | null, field: string): void {
   if (typname === null || !COMPARABLE_TYPES.has(typname)) throw createConfigError(field);
 }
 
+function assertUserIdType(typname: string | null, field: string): void {
+  if (typname === null || !USER_ID_TYPES.has(typname)) throw createConfigError(field);
+}
+
 /** Resolved storage kinds for a policy that passed every catalog check. */
 export interface ResolvedKinds {
   userKind: StoredKind;
@@ -143,7 +154,8 @@ export interface ResolvedKinds {
  * resolved storage kinds.
  *
  * @throws {InvalidReferenceError} for a missing table/column or a kind mismatch.
- * @throws {ConfigError} for a target, value or array-element type that cannot be compared as text.
+ * @throws {ConfigError} for a target, value or array-element type that cannot be compared as text, or a user (or
+ *   junction user) column whose type cannot hold a user id (only `uuid`, `text`, `varchar`, their arrays, or `jsonb`).
  */
 export async function checkPolicyAgainstCatalog(
   db: PgQueryable,
@@ -156,6 +168,15 @@ export async function checkPolicyAgainstCatalog(
 
   assertComparable(target.isArray ? null : target.typname, targetRef.field);
   const userKind = resolveKind(p.support.userKind, user, userRef);
+  // With a junction, the user is matched through the junction's user column; support.userColumn is not compared.
+  if (p.junction === null && userKind === 'scalar') assertUserIdType(user.typname, userRef.field);
+  if (p.junction === null && userKind === 'pg_array') assertUserIdType(user.elemTypname, userRef.field);
+  if (p.junction !== null) {
+    // columnRefs ends with the junction's userColumn then keyColumn. The junction user is compared as one value,
+    // so an array column there could never match a user.
+    const [junctionUser] = [info[refs.length - 2]] as [ColumnInfo];
+    assertUserIdType(junctionUser.isArray ? null : junctionUser.typname, `${P}.junction.userColumn`);
+  }
   const valueKind = resolveKind(p.support.valueKind, value, valueRef);
   if (valueKind === 'scalar') assertComparable(value.typname, valueRef.field);
   if (valueKind === 'pg_array') assertComparable(value.elemTypname, valueRef.field);

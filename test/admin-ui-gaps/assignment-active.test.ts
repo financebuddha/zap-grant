@@ -174,6 +174,50 @@ describe('assignment active flag (mapped)', () => {
     );
     expect(rows).toEqual([{ role_id: r1, active: true }]);
   });
+
+  // The org filter used to compare both sides as text, so an org id in another letter case matched nothing:
+  // "deactivate the user in this org" returned 0 and left them active, and copyAssignments copied nothing.
+  describe('an org id in a different letter case (same uuid)', () => {
+    it('setUserAssignmentsActive still matches, and check() denies afterwards', async () => {
+      const s = await scenario();
+      const upper = s.orgId.toUpperCase();
+      expect(upper).not.toBe(s.orgId);
+
+      expect(
+        await setUserAssignmentsActive(w.repository, { userId: s.userId, orgId: upper, active: false })
+      ).toBe(1);
+      expect(await check(w.repository, s.input)).toEqual({ allowed: false });
+
+      expect(
+        await setUserAssignmentsActive(w.repository, { userId: s.userId, orgId: upper, active: true })
+      ).toBe(1);
+      expect((await check(w.repository, s.input)).allowed).toBe(true);
+    });
+
+    it('copyAssignments limited to that org still copies', async () => {
+      const s = await scenario();
+      const to = await w.user();
+      await copyAssignments(w.repository, {
+        fromUserId: s.userId,
+        toUserId: to,
+        orgId: s.orgId.toUpperCase(),
+      });
+      expect((await check(w.repository, { ...s.input, userId: to })).allowed).toBe(true);
+    });
+
+    it('a different org id still matches nothing', async () => {
+      const s = await scenario();
+      const otherOrg = await w.org();
+      expect(
+        await setUserAssignmentsActive(w.repository, {
+          userId: s.userId,
+          orgId: otherOrg.toUpperCase(),
+          active: false,
+        })
+      ).toBe(0);
+      expect((await check(w.repository, s.input)).allowed).toBe(true);
+    });
+  });
 });
 
 describe('assignment active flag (unmapped adapter)', () => {

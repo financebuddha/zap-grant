@@ -219,14 +219,17 @@ export function buildCopyAssignmentsQuery(mapping: SchemaMapping): string {
   // a `text` column storing an external id like a Clerk org id): comparing
   // `text_col = $3::uuid` fails outright, and even when $3 is null the cast
   // itself throws on a non-uuid-shaped string before NULL-ness is ever
-  // checked. Casting both sides to ::text works for any column type the
-  // mapping could reasonably point orgId at.
+  // checked. So $3::text only answers "is there a filter?", and the same org
+  // id bound again as $4 (untyped) is compared in the column's own type, like
+  // check() does: a uuid column matches any letter case of the same uuid, a
+  // text column still matches exactly. (Comparing both sides as ::text copied
+  // nothing, silently, when the uuid's case differed.)
   return `
 INSERT INTO ${qt(a.table)} (${q(a.userId)}, ${q(a.roleId)}, ${q(a.orgId)}, ${q(a.departmentId)})
 SELECT $2, ${q(a.roleId)}, ${q(a.orgId)}, ${q(a.departmentId)}
 FROM ${qt(a.table)}
 WHERE ${q(a.userId)} = $1
-  AND ($3::text IS NULL OR ${q(a.orgId)}::text = $3::text)${a.active ? `\n  AND ${q(a.active)}` : ''}
+  AND ($3::text IS NULL OR ${q(a.orgId)} = $4)${a.active ? `\n  AND ${q(a.active)}` : ''}
 ON CONFLICT DO NOTHING
 `;
 }

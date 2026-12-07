@@ -111,17 +111,20 @@ BEGIN
     END IF;
 
     -- 3. The user's values: value expression, FROM clause and user condition per support shape.
+    --    $1 is v_uid::text, the lowercase canonical uuid; stored ids are lowered so any letter case matches.
     v_from := format('%I.%I s', p.support_schema, p.support_table);
     IF p.junction_table IS NOT NULL THEN
       v_from := format('%I.%I j JOIN %s ON s.%I::text = j.%I::text',
         p.junction_schema, p.junction_table, v_from, p.support_key_column, p.junction_key_column);
-      v_user := format('j.%I::text = $1', p.junction_user_column);
+      v_user := format('lower(j.%I::text) = $1', p.junction_user_column);
     ELSIF p.support_user_kind = 'pg_array' THEN
-      v_user := format('$1 = ANY (s.%I::text[])', p.support_user_column);
+      v_user := format('EXISTS (SELECT 1 FROM unnest(s.%I::text[]) AS u(x) WHERE lower(u.x) = $1)', p.support_user_column);
     ELSIF p.support_user_kind = 'jsonb_array' THEN
-      v_user := format('(jsonb_typeof(s.%1$I) = ''array'' AND s.%1$I ? $1)', p.support_user_column);
+      v_user := format(
+        '(jsonb_typeof(s.%1$I) = ''array'' AND EXISTS (SELECT 1 FROM jsonb_array_elements_text(s.%1$I) AS u(x) WHERE lower(u.x) = $1))',
+        p.support_user_column);
     ELSE
-      v_user := format('s.%I::text = $1', p.support_user_column);
+      v_user := format('lower(s.%I::text) = $1', p.support_user_column);
     END IF;
 
     IF p.support_value_kind = 'pg_array' THEN

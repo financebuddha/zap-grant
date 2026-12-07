@@ -215,11 +215,16 @@ AS $fn$
       -- for each constrained column, row value must be in allowed values
       SELECT 1
       FROM jsonb_each(m.constraints) AS c(col, allowed)
-      WHERE NOT (
+      -- A constraint on a column the row does not have is a violation, never skipped:
+      -- without the key test and COALESCE, (row_data -> c.col) is NULL and the whole
+      -- NOT (...) is NULL, which this WHERE would read as "no violation" (fail-open).
+      WHERE NOT COALESCE(
         jsonb_typeof(allowed) = 'array'
+        AND row_data ? c.col
         AND (row_data -> c.col) IN (
           SELECT value FROM jsonb_array_elements(allowed) AS value
-        )
+        ),
+        false
       )
     )
   );
@@ -297,8 +302,8 @@ ALTER TABLE ${qualifiedTarget} ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS ${q(policyName)} ON ${qualifiedTarget};
 CREATE POLICY ${q(policyName)} ON ${qualifiedTarget}
   FOR ALL
-  USING (${qualifiedFn}(${l(table)}, to_jsonb(${q(table)})))
-  WITH CHECK (${qualifiedFn}(${l(table)}, to_jsonb(${q(table)})));
+  USING (${qualifiedFn}(${l(table)}, to_jsonb(${q(table)}.*)))
+  WITH CHECK (${qualifiedFn}(${l(table)}, to_jsonb(${q(table)}.*)));
 `;
 
   return { sql };

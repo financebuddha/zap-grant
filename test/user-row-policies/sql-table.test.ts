@@ -14,7 +14,7 @@ function fieldOf(fn: () => unknown): string {
 
 const VISIBLE =
   `"mis"."zg_user_row_check"((SELECT "mis"."zg_user_row_filter"('mis', 'processing_email')), ` +
-  `to_jsonb("processing_email"))`;
+  `to_jsonb("processing_email".*))`;
 
 describe('generateUserRowPolicyTableSql', () => {
   const opts = { schema: 'mis', table: 'processing_email', policySchema: 'mis' };

@@ -70,7 +70,7 @@ describe('generateUserRowPolicyBaseSql', () => {
     // Identifiers only through %I; the user id and scope value only as parameters.
     expect(sql).toContain('USING v_uid::text, p.scope_value');
     expect(sql).not.toMatch(/format\([^)]*%s[^)]*p\.scope_value/);
-    expect(sql).toContain("format('s.%I::text = $1', p.support_user_column)");
+    expect(sql).toContain("format('lower(s.%I::text) = $1', p.support_user_column)");
     expect(sql).toContain("format(' AND s.%I::text = $2', p.scope_column)");
   });
 

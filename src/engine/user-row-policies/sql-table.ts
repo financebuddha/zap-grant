@@ -98,7 +98,8 @@ export function generateUserRowPolicyTableSql(opts: UserRowPolicyTableSqlOptions
   const fn = (name: string): string => `${q(policySchema)}.${q(name)}`;
   // Literals are validated identifiers; doubling quotes is defense in depth.
   const lit = (value: string): string => `'${value.replace(/'/g, "''")}'`;
-  const visible = `${fn('zg_user_row_check')}((SELECT ${fn('zg_user_row_filter')}(${lit(schema)}, ${lit(table)})), to_jsonb(${q(table)}))`;
+  // `table.*`, never bare `table`: a bare name resolves to a same-named column before the row (fail-open).
+  const visible = `${fn('zg_user_row_check')}((SELECT ${fn('zg_user_row_filter')}(${lit(schema)}, ${lit(table)})), to_jsonb(${q(table)}.*))`;
 
   const base = standalone
     ? `-- Standalone: a permissive allow-all policy, so the restrictive one below decides alone.
