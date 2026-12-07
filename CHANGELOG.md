@@ -34,6 +34,24 @@ breaks a shipped consumer — the package has never been published.
 
 ### Fixed
 
+- **Row and user row policies no longer fail open on a column named like its table.** The generated policies
+  passed `to_jsonb("<table>")`, which Postgres resolves to a same-named column before the row: every row policy
+  constraint then passed, and a user row policy read the target from a column the user could write. Both now pass
+  `to_jsonb("<table>".*)`. **Re-apply** `generateRowPolicyTableSql` / `generateUserRowPolicyTableSql` output to pick
+  this up. (design-review requirement 9.1)
+- **A row policy constraint on a missing column now hides rows instead of being ignored.** `zg_row_visible` read
+  `row_data -> col` as `NULL` for a column the row does not have (a typo, or a later rename or drop) and skipped the
+  constraint, so the policy allowed every row. It now counts as a violation. A JSON `null` allowed value still
+  matches a SQL `NULL` column. **Re-apply** `generateRowPolicyBaseSql` output. (9.2, 9.3)
+- **User row policies check the user id column's type and match the id in any letter case.** A support (or
+  junction) user column that cannot hold a uuid, such as `int`, is now a `ConfigError` on create/update instead of a
+  policy that silently matched nobody. A `text` user column storing the id in upper case now matches; before, the
+  user "had no record", which `whenNoRecord: 'allow'` turned into "see every row". **Re-apply**
+  `generateUserRowPolicyBaseSql` output. (9.4, 9.5)
+- **`setUserAssignmentsActive` and `copyAssignments` match an org id in any letter case**, like `check()` does. Both
+  compared the org as text, so an upper-case uuid matched nothing: a "deactivate in this org" returned `0` and left
+  the user active. The org is now compared in the column's own type: a `text` org column still matches exactly,
+  and a non-uuid org id on a `uuid` column now throws the driver's error, as `setAssignmentActive` already did. (9.6)
 - **`scopeWhere` no longer drops a declared department restriction.** A declaration with `department` (or
   `nullDepartmentIsShared`) but no `org` used to return `TRUE`, making every row visible. It now throws a
   `ConfigError` (field `scopeWhere.decl.org`), as does an empty `org`/`department` column name.

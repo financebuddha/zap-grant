@@ -100,6 +100,19 @@
 5. The check query SHALL NOT silently deny based on a hard-coded depth that is not documented or enforced on write.
 6. A Postgres test SHALL create cycles of length 2 and 3 and an over-limit chain through raw SQL and assert rejection.
 
+### Requirement 9: Policy SQL and assignment filters fail closed (PR #4 library review)
+
+**User story:** As a consumer, I want row and user row policies, and the bulk assignment mutations, to fail closed on unusual but legal schemas and inputs so that a column name, a typo or an id's letter case can never widen access.
+
+**Acceptance criteria**
+1. WHEN a protected table has a column named like the table THEN the row policy and the user row policy SHALL evaluate the whole row (`to_jsonb(<table>.*)`), and a user SHALL see and write only rows whose real target column is allowed.
+2. WHEN a row policy constrains a column the row does not have THEN `zg_row_visible` SHALL treat the constraint as violated, so no row is visible or writable through that policy.
+3. WHEN a row policy allows JSON `null` for a column THEN a row whose value in that column is SQL `NULL` SHALL still match (unchanged behaviour).
+4. WHEN a user row policy is created or updated with a support user column (no junction) or a junction user column whose type cannot hold a user id THEN the library SHALL throw a `ConfigError` naming that field; accepted types are `uuid`, `text`, `varchar`, their arrays and `jsonb`.
+5. WHEN a support or junction user column stores the user id in a different letter case THEN `zg_user_row_filter` SHALL still match it, for scalar, Postgres-array and `jsonb`-array user columns.
+6. WHEN `setUserAssignmentsActive` or `copyAssignments` is given an org id that differs from the stored uuid only in letter case THEN it SHALL match the same assignments as `check()` does; a `text` org column SHALL still match exactly.
+7. Each criterion above SHALL have a regression test against real Postgres, run as a non-owner `NOBYPASSRLS` role where RLS is involved, that fails on the code before the fix.
+
 ## Out of scope
 
 - P1 items from the design review: exporting `matchesCheckRow`, the error-convention decision, audit DDL `public.` hardcoding, docs and spec drift cleanup, README/RLS wording fixes, the empty-constraint row-policy semantics, and constraint type-fragility.
