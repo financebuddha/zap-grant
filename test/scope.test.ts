@@ -192,3 +192,79 @@ describe('scopeWhere — fails closed on unsupported declarations (design-review
     expect(scopeWhere(trainee, {}, 't', 1)).toEqual({ sql: 'TRUE', params: [] });
   });
 });
+
+/** The ConfigError field a call fails with, or `undefined` when it does not throw a ConfigError. */
+function configErrorField(run: () => unknown): string | undefined {
+  try {
+    run();
+  } catch (err) {
+    if (isConfigError(err)) return err.field;
+    throw err;
+  }
+  return undefined;
+}
+
+describe('scopeWhere — rejects malformed configuration instead of widening the filter (design-review 4.1, 4.4, 4.7)', () => {
+  const trainee: Scope = { orgId: APPLE, wholeOrg: false, departmentIds: [MARKETING] };
+  const both = { org: 'org_id', department: 'department_id' };
+
+  it('rejects a non-boolean nullDepartmentIsShared, which truthiness used to read as "share"', () => {
+    for (const value of ['false', 'no', 'true', 1, 0, null, {}]) {
+      const decl = { ...both, nullDepartmentIsShared: value } as unknown as TableScopeDeclaration;
+      expect(configErrorField(() => scopeWhere(trainee, decl, 't', 1))).toBe(
+        'scopeWhere.decl.nullDepartmentIsShared'
+      );
+    }
+  });
+
+  it('still honours a real boolean nullDepartmentIsShared', () => {
+    expect(scopeWhere(trainee, { ...both, nullDepartmentIsShared: false }, 't', 1).sql).not.toContain(
+      'IS NULL'
+    );
+    expect(scopeWhere(trainee, { ...both, nullDepartmentIsShared: true }, 't', 1).sql).toContain(
+      't.department_id IS NULL'
+    );
+  });
+
+  it('rejects column names that are not plain identifiers, so they cannot inject SQL', () => {
+    expect(
+      configErrorField(() => scopeWhere(trainee, { org: 'org_id = org_id OR TRUE OR org_id' }, 't', 1))
+    ).toBe('scopeWhere.decl.org');
+    expect(
+      configErrorField(() =>
+        scopeWhere(trainee, { org: 'org_id', department: 'department_id OR TRUE' }, 't', 1)
+      )
+    ).toBe('scopeWhere.decl.department');
+    expect(configErrorField(() => scopeWhere(trainee, { org: '1org' }, 't', 1))).toBe('scopeWhere.decl.org');
+  });
+
+  it('rejects an alias that is not a plain identifier', () => {
+    for (const alias of ['t.org_id IS NOT NULL OR t', 't ', '', '1t']) {
+      expect(configErrorField(() => scopeWhere(trainee, both, alias, 1))).toBe('scopeWhere.alias');
+    }
+  });
+
+  it('rejects a paramOffset that is not a positive integer', () => {
+    for (const offset of ['2', 0, -1, 1.5, Number.NaN]) {
+      expect(configErrorField(() => scopeWhere(trainee, both, 't', offset as number))).toBe(
+        'scopeWhere.paramOffset'
+      );
+    }
+  });
+
+  it('keeps the generated SQL unchanged for valid input', () => {
+    expect(scopeWhere(trainee, both, 'r', 2)).toEqual({
+      sql: '(r.org_id = $2 AND (r.department_id = ANY($3)))',
+      params: [APPLE, [MARKETING]],
+    });
+  });
+
+  it('matches no rows for a department-scoped user with no departments (Postgres)', async () => {
+    await insertRows([
+      { orgId: APPLE, departmentId: MARKETING },
+      { orgId: APPLE, departmentId: null },
+    ]);
+    const noDepartments: Scope = { orgId: APPLE, wholeOrg: false, departmentIds: [] };
+    expect(await visibleRowIds(noDepartments, both)).toEqual([]);
+  });
+});

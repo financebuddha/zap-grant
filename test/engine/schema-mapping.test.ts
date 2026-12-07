@@ -55,6 +55,18 @@ describe('resolveSchemaMapping', () => {
     );
   });
 
+  it('rejects a column name that is not a string (e.g. a boolean from JSON config)', () => {
+    for (const value of [true, false, null, 1]) {
+      try {
+        resolveSchemaMapping({ assignments: { active: value as unknown as string } });
+        expect.unreachable();
+      } catch (err) {
+        expect(isConfigError(err)).toBe(true);
+        expect((err as ConfigError).field).toContain('assignments.active');
+      }
+    }
+  });
+
   it('accepts identifiers with letters, digits, and underscores', () => {
     expect(() => resolveSchemaMapping({ orgs: { table: 'org_v2', id: 'org_id_2' } })).not.toThrow();
   });
