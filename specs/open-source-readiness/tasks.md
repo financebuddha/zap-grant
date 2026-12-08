@@ -76,7 +76,7 @@ merged, with the maintainer confirming each step.
         log on failure. Run it locally against the packed tarball.
   - _Requirements: 5.1, 5.3_
 
-- [!] 8. CI jobs
+- [x] 8. CI jobs
   - [x] 8.1 Add a `denylist` job to `ci.yml`, running on push to `main` and on PRs from this repo. It runs
         `scan tree`, then `npm pack`, unpack and `scan dir`.
   - [x] 8.2 Add an `install-smoke` job. It installs the packed tarball into an empty project, then installs
@@ -84,11 +84,10 @@ merged, with the maintainer confirming each step.
         `require` of `zap-grant` and `zap-grant/adapters/backends/pg`.
   - [x] 8.3 Add an `example-smoke` job with a Postgres service. It installs the packed tarball into the example,
         runs the seed, then runs `smoke.mjs`.
-  - [!] 8.4 Maintainer step: add the repository secret `ZG_DENYLIST` with the reviewed denylist contents. All
+  - [x] 8.4 Maintainer step: add the repository secret `ZG_DENYLIST` with the reviewed denylist contents. All
         four jobs must be green on the PR.
-        _Blocked (2026-12-08): needs the maintainer to review the draft denylist, add the secret, and push the
-        branch. Simulated locally: `denylist` (secret passed as `ZG_DENYLIST` contents) is clean and exits 2 when
-        the secret is empty; `install-smoke` (tarball and `git+file` installs) and `example-smoke` steps pass._
+        _Done 2026-12-08: `ZG_DENYLIST` secret added; `test`, `denylist`, `install-smoke` and `example-smoke` all
+        pass on PR #17 (run 48008848244)._
   - _Requirements: 1.1, 1.4, 4.3, 5.2_
 
 - [x] 9. Changelog and progress

@@ -61,7 +61,7 @@ build output remains.
 | 5. License and package metadata | Done except 5.5: owner's approval must be recorded in the PR description before merge |
 | 6. README matches what ships | Done |
 | 7. Example uses public entry points only | Done |
-| 8. CI jobs | Jobs added and simulated locally; 8.4 needs the `ZG_DENYLIST` secret and a green PR run |
+| 8. CI jobs | Done: `ZG_DENYLIST` secret added; all four jobs green on PR #17 (run 48008848244) |
 | 9. Changelog and progress | Done |
 | 10. Final branch check | Done (results below) |
 | 11. GitHub cleanup | Not started. Runs after merge, each step confirmed by the maintainer (R2.6) |
