@@ -49,3 +49,19 @@ build output remains.
 - Also fixed while there: the error handler used `instanceof` on error types that are interfaces (it could not
   compile), and reseeding failed because the seed's `DROP TABLE` list missed `role_parents` and
   `module_field_catalog`.
+
+## Phase status (2026-12-08)
+
+| Task | Status |
+| --- | --- |
+| 1. Denylist scanner | Done. Draft denylist awaits maintainer review. |
+| 2. Scrub library source | Done |
+| 3. Scrub tests | Done |
+| 4. Scrub docs and specs | Done |
+| 5. License and package metadata | Done except 5.5: owner's approval must be recorded in the PR description before merge |
+| 6. README matches what ships | Done |
+| 7. Example uses public entry points only | Done |
+| 8. CI jobs | Jobs added and simulated locally; 8.4 needs the `ZG_DENYLIST` secret and a green PR run |
+| 9. Changelog and progress | Done |
+| 10. Final branch check | See below |
+| 11. GitHub cleanup | Not started. Runs after merge, each step confirmed by the maintainer (R2.6) |

@@ -91,10 +91,10 @@ merged, with the maintainer confirming each step.
         the secret is empty; `install-smoke` (tarball and `git+file` installs) and `example-smoke` steps pass._
   - _Requirements: 1.1, 1.4, 4.3, 5.2_
 
-- [~] 9. Changelog and progress
-  - [~] 9.1 Add `CHANGELOG.md` entries for the Apache-2.0 license, the public package metadata, the example fix and
+- [x] 9. Changelog and progress
+  - [x] 9.1 Add `CHANGELOG.md` entries for the Apache-2.0 license, the public package metadata, the example fix and
         the README install path.
-  - [~] 9.2 Update `docs/PROGRESS.md` and `specs/open-source-readiness/progress.md` with the phase status.
+  - [x] 9.2 Update `docs/PROGRESS.md` and `specs/open-source-readiness/progress.md` with the phase status.
   - _Requirements: 3.1, 4.4, 5.1_
 
 - [~] 10. Final branch check

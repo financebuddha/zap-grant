@@ -11,6 +11,17 @@ breaks a shipped consumer — the package has never been published.
 
 ### Added
 
+- **Open-source license: Apache-2.0.** `LICENSE` (the unmodified Apache License 2.0 text) and `NOTICE` (Copyright 2026
+  Zap Private Limited) replace the internal-use `LICENSE.md`, and both ship in the package. `SECURITY.md` describes
+  private vulnerability reporting; `CONTRIBUTING.md` now requires DCO sign-off (`git commit -s`).
+- **Public package metadata.** `package.json` drops `"private": true` and sets `"license": "Apache-2.0"`, `author`,
+  `repository`, `homepage` and `bugs`. The publish workflow now refuses a `"private": true` package or a license that
+  is not a valid SPDX expression. Distribution change only: no exported API changes.
+- **Installing from Git.** Until the package is on npm, the README documents
+  `npm install github:financebuddha/zap-grant#v0.1.0`; npm builds `dist/` through `prepare`. CI installs the packed
+  tarball and a Git checkout into empty projects and imports both entry points via ESM and CommonJS. The README
+  quickstart is now typechecked (`test/readme/quickstart.ts`), which fixed two snippets: the `accessMap` literal now
+  types as `AccessMap`, and `scopeWhere` is no longer called with a possibly-null scope.
 - **User row policies** (experimental, `specs/user-row-policies/`): per-user Postgres row-level security driven by an
   integrator-owned support table that maps user ids to allowed values — pair rows, Postgres/`jsonb` arrays on either
   side, or a user → group → values junction, with an optional scope. Policies are data, managed with
@@ -34,6 +45,13 @@ breaks a shipped consumer — the package has never been published.
 
 ### Fixed
 
+- **The bundled example starts again.** `examples/basic-app` imported the removed Express adapter and failed at
+  startup with `ERR_PACKAGE_PATH_NOT_EXPORTED`. It now uses only the public entry points, with a small local guard
+  that calls `enforce` and maps `ForbiddenError` to 403 through `isForbiddenError`. Its seed applies the migrations
+  shipped in the installed package and can be rerun, and CI runs it against the packed tarball
+  (`examples/basic-app/scripts/smoke.mjs`).
+- **`npm run docs` no longer deletes `docs/`.** Without an output directory TypeDoc wrote into, and wiped, `docs/`;
+  it now writes to the git-ignored `api-docs/` with the three entry points set explicitly.
 - **`scopeWhere` rejects malformed configuration instead of widening the filter.** A `nullDepartmentIsShared` that
   is not a boolean (for example the string `"false"` from JSON or env config, which truthiness read as "share") now
   throws `ConfigError` (`scopeWhere.decl.nullDepartmentIsShared`). Column names and the alias must be plain
@@ -79,6 +97,9 @@ breaks a shipped consumer — the package has never been published.
 
 ### Changed
 
+- **Examples use a synthetic sales/CRM domain.** README, `docs/`, TSDoc `@example` blocks (and so the published
+  `.d.ts` files and source maps), tests and `examples/basic-app` use `crm`, `accounts`, `region_code` and
+  `account_assignments`. No exported name, signature or default changed.
 - `withCallerIdentity` accepts an identity without `orgId` (still rejects an empty `userId`, or an `orgId`
   that is given but empty). `setRowPolicyIdentity`/`withRowPolicyIdentity` still require both.
 - Documented that `createIdentityAwarePool` runs each query in its own transaction, and when to use
