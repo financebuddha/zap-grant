@@ -32,21 +32,21 @@ beforeAll(async () => {
   await pool.query('DROP FUNCTION IF EXISTS public.zg_column_writable(text, text) CASCADE');
   await pool.query(generateColumnPolicyBaseSql({ core: testPolicyCore() }).sql);
 
-  await pool.query('DROP VIEW IF EXISTS processing_emails_secured CASCADE');
-  await pool.query('DROP TABLE IF EXISTS processing_emails CASCADE');
+  await pool.query('DROP VIEW IF EXISTS accounts_secured CASCADE');
+  await pool.query('DROP TABLE IF EXISTS accounts CASCADE');
   await pool.query(`
-    CREATE TABLE processing_emails (
+    CREATE TABLE accounts (
       id uuid PRIMARY KEY,
       org_id uuid NOT NULL,
-      lender_code text NOT NULL,
+      region_code text NOT NULL,
       ssn text NOT NULL
     )
   `);
-  await pool.query(generateRowPolicyTableSql({ table: 'processing_emails' }).sql);
+  await pool.query(generateRowPolicyTableSql({ table: 'accounts' }).sql);
   await pool.query(
     generateColumnMaskViewSql({
-      table: 'processing_emails',
-      columns: ['id', 'org_id', 'lender_code', 'ssn'],
+      table: 'accounts',
+      columns: ['id', 'org_id', 'region_code', 'ssn'],
       exemptColumns: ['id', 'org_id'],
     }).sql
   );
@@ -70,7 +70,7 @@ beforeAll(async () => {
   await pool.query(`CREATE ROLE ${APP_ROLE} NOLOGIN NOBYPASSRLS`);
   await pool.query(`GRANT USAGE ON SCHEMA public TO ${APP_ROLE}`);
   await pool.query(
-    `GRANT SELECT ON processing_emails, processing_emails_secured, row_policies, column_policies, assignments, roles, orgs, users, departments, modules, grants TO ${APP_ROLE}`
+    `GRANT SELECT ON accounts, accounts_secured, row_policies, column_policies, assignments, roles, orgs, users, departments, modules, grants TO ${APP_ROLE}`
   );
 });
 
@@ -81,15 +81,15 @@ afterAll(async () => {
 beforeEach(async () => {
   await pool.query('DELETE FROM row_policies');
   await pool.query('DELETE FROM column_policies');
-  await pool.query('DELETE FROM processing_emails');
+  await pool.query('DELETE FROM accounts');
 });
 
 async function seedRow() {
-  const row = { id: randomUUID(), org_id: ORG, lender_code: 'X', ssn: '111-11-1111' };
-  await pool.query('INSERT INTO processing_emails (id, org_id, lender_code, ssn) VALUES ($1,$2,$3,$4)', [
+  const row = { id: randomUUID(), org_id: ORG, region_code: 'X', ssn: '111-11-1111' };
+  await pool.query('INSERT INTO accounts (id, org_id, region_code, ssn) VALUES ($1,$2,$3,$4)', [
     row.id,
     row.org_id,
-    row.lender_code,
+    row.region_code,
     row.ssn,
   ]);
   return row;
@@ -98,8 +98,8 @@ async function seedRow() {
 async function selectSecuredAs(userId: string, orgId: string) {
   return withRowPolicyIdentity(pool, { userId, orgId }, async (client) => {
     await client.query(`SET LOCAL ROLE ${APP_ROLE}`);
-    const { rows } = await client.query<{ id: string; lender_code: string | null; ssn: string | null }>(
-      'SELECT id, lender_code, ssn FROM processing_emails_secured'
+    const { rows } = await client.query<{ id: string; region_code: string | null; ssn: string | null }>(
+      'SELECT id, region_code, ssn FROM accounts_secured'
     );
     return rows;
   });
@@ -107,8 +107,8 @@ async function selectSecuredAs(userId: string, orgId: string) {
 
 describe('module field catalog — end-to-end, indistinguishable from direct table/column calls', () => {
   const catalog = createModuleFieldCatalog([
-    { moduleKey: MODULE, fieldKey: 'lenderCode', tableName: 'processing_emails', columnName: 'lender_code' },
-    { moduleKey: MODULE, fieldKey: 'ssn', tableName: 'processing_emails', columnName: 'ssn' },
+    { moduleKey: MODULE, fieldKey: 'regionCode', tableName: 'accounts', columnName: 'region_code' },
+    { moduleKey: MODULE, fieldKey: 'ssn', tableName: 'accounts', columnName: 'ssn' },
   ]);
 
   it('grantModuleScope + grantModuleColumnAccess reproduce real row filtering and column masking', async () => {
@@ -119,7 +119,7 @@ describe('module field catalog — end-to-end, indistinguishable from direct tab
     await grantModuleScope(catalog, rowRepo, { moduleKey: MODULE, roleId: ROLE_AGENT, orgId: ORG });
     await grantModuleColumnAccess(catalog, colRepo, {
       moduleKey: MODULE,
-      fieldKey: 'lenderCode',
+      fieldKey: 'regionCode',
       roleId: ROLE_AGENT,
       orgId: ORG,
       canRead: true,
@@ -127,31 +127,31 @@ describe('module field catalog — end-to-end, indistinguishable from direct tab
 
     const rows = await selectSecuredAs(USER_A, ORG);
     expect(rows).toHaveLength(1);
-    expect(rows[0]?.lender_code).toBe('X'); // readable — column policy granted
+    expect(rows[0]?.region_code).toBe('X'); // readable — column policy granted
     expect(rows[0]?.ssn).toBeNull(); // masked — no column policy for ssn
   });
 
   it('grantModuleRowConstraint reproduces a real value-constrained row policy', async () => {
     await seedRow();
-    const row2 = { id: randomUUID(), org_id: ORG, lender_code: 'Y', ssn: '222-22-2222' };
-    await pool.query('INSERT INTO processing_emails (id, org_id, lender_code, ssn) VALUES ($1,$2,$3,$4)', [
+    const row2 = { id: randomUUID(), org_id: ORG, region_code: 'Y', ssn: '222-22-2222' };
+    await pool.query('INSERT INTO accounts (id, org_id, region_code, ssn) VALUES ($1,$2,$3,$4)', [
       row2.id,
       row2.org_id,
-      row2.lender_code,
+      row2.region_code,
       row2.ssn,
     ]);
     const rowRepo = createPgRowPolicyRepository(pool);
 
     await grantModuleRowConstraint(catalog, rowRepo, {
       moduleKey: MODULE,
-      fields: [{ fieldKey: 'lenderCode', allowedValues: ['X'] }],
+      fields: [{ fieldKey: 'regionCode', allowedValues: ['X'] }],
       roleId: ROLE_AGENT,
       orgId: ORG,
     });
 
     const rows = await selectSecuredAs(USER_A, ORG);
     expect(rows).toHaveLength(1);
-    expect(rows[0]?.lender_code).toBeNull(); // row visible, but no column policy was granted here
+    expect(rows[0]?.region_code).toBeNull(); // row visible, but no column policy was granted here
   });
 
   it('default deny: no catalog-driven grant at all means zero rows, matching direct-policy default deny', async () => {

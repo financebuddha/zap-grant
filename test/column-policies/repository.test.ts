@@ -35,16 +35,16 @@ describe('pg column policy repository (data-only CRUD)', () => {
     const repo = createPgColumnPolicyRepository(pool);
 
     const created = await createColumnPolicy(repo, {
-      tableName: 'processing_emails',
-      columnName: 'lender_code',
+      tableName: 'accounts',
+      columnName: 'region_code',
       roleId: ROLE_A,
       orgId: ORG_1,
       departmentId: null,
     });
 
     expect(created.id).toBeTruthy();
-    expect(created.tableName).toBe('processing_emails');
-    expect(created.columnName).toBe('lender_code');
+    expect(created.tableName).toBe('accounts');
+    expect(created.columnName).toBe('region_code');
     expect(created.roleId).toBe(ROLE_A);
     expect(created.orgId).toBe(ORG_1);
     expect(created.departmentId).toBeNull();
@@ -54,7 +54,7 @@ describe('pg column policy repository (data-only CRUD)', () => {
     const fetched = await getColumnPolicy(repo, created.id);
     expect(fetched).toEqual(created);
 
-    const listed = await listColumnPolicies(repo, { tableName: 'processing_emails' });
+    const listed = await listColumnPolicies(repo, { tableName: 'accounts' });
     expect(listed.map((p) => p.id)).toContain(created.id);
 
     const updated = await updateColumnPolicy(repo, {

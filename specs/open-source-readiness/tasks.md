@@ -22,12 +22,12 @@ merged, with the maintainer confirming each step.
   - [x] 2.2 `scan tree` reports zero hits under `src/`. `npm run docs` runs with no new warnings.
   - _Requirements: 1.1, 1.3, 1.6_
 
-- [~] 3. Scrub tests
-  - [~] 3.1 Rename fixture tables, columns, values and test names in `test/user-row-policies/`, then run both
+- [x] 3. Scrub tests
+  - [x] 3.1 Rename fixture tables, columns, values and test names in `test/user-row-policies/`, then run both
         test configurations.
-  - [~] 3.2 Do the same in `test/row-policies/`, `test/column-policies/`, `test/module-field-catalog/` and
+  - [x] 3.2 Do the same in `test/row-policies/`, `test/column-policies/`, `test/module-field-catalog/` and
         `test/adapters/pg.text-ids.test.ts`.
-  - [~] 3.3 `scan tree` reports zero hits under `test/`. The test count is unchanged from before task 3.
+  - [x] 3.3 `scan tree` reports zero hits under `test/`. The test count is unchanged from before task 3.
   - _Requirements: 1.1, 1.3, 1.6_
 
 - [~] 4. Scrub docs and specs

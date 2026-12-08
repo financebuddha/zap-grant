@@ -6,7 +6,7 @@ import type { AccessRepository } from '@/engine/repository.js';
 import {
   FakeAdapter,
   FakeDataset,
-  MODULE_DIGITAL_MARKETING,
+  MODULE_SALES,
   ORG_APPLE,
   ORG_BANANA,
   scenarioDataset,
@@ -88,8 +88,8 @@ class QuerySpyAdapter implements AccessRepository {
 }
 
 const accessMap: AccessMap = {
-  'Query.marketingReports': [MODULE_DIGITAL_MARKETING, 'read'],
-  'Mutation.updateCampaign': [MODULE_DIGITAL_MARKETING, 'update'],
+  'Query.salesReports': [MODULE_SALES, 'read'],
+  'Mutation.updateCampaign': [MODULE_SALES, 'update'],
 };
 const publicFields = ['Query.health'];
 
@@ -97,7 +97,7 @@ describe('enforce', () => {
   it('allows a mapped endpoint and returns the scope', async () => {
     const adapter = new FakeAdapter(scenarioDataset());
     const enforceAccess = enforce(accessMap, publicFields, adapter);
-    const scope = await enforceAccess('Query.marketingReports', { userId: USER_A, orgId: ORG_APPLE });
+    const scope = await enforceAccess('Query.salesReports', { userId: USER_A, orgId: ORG_APPLE });
     expect(scope).toEqual({ orgId: ORG_APPLE, wholeOrg: false, departmentIds: ['dept-marketing'] });
   });
 
@@ -133,7 +133,7 @@ describe('enforce', () => {
   it("denies when ctx.orgId does not match any of the user's assignments", async () => {
     const adapter = new FakeAdapter(scenarioDataset());
     const enforceAccess = enforce(accessMap, publicFields, adapter);
-    const err = await enforceAccess('Query.marketingReports', { userId: USER_A, orgId: ORG_BANANA }).catch(
+    const err = await enforceAccess('Query.salesReports', { userId: USER_A, orgId: ORG_BANANA }).catch(
       (e: unknown) => e
     );
     expect(isForbiddenError(err)).toBe(true);

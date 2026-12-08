@@ -23,7 +23,7 @@ let repository: AccessRepository;
 let admin: AdminRepository;
 
 const ORG = randomUUID();
-const MODULE = 'digital_marketing';
+const MODULE = 'sales';
 const DEPARTMENT = randomUUID();
 const DEPTH = 12;
 

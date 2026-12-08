@@ -37,7 +37,7 @@ beforeAll(async () => {
     throw new Error('performance.test needs Postgres >= 15 (pg_stat_force_next_flush)');
   // 1 000 extra rows cycling through L1..L4 and NULL, so every shape's filter keeps some and drops others.
   await pool.query(
-    `INSERT INTO ${REPORTS} (id, lender_code)
+    `INSERT INTO ${REPORTS} (id, region_code)
      SELECT g, (ARRAY['L1', 'L2', 'L3', 'L4', NULL])[1 + g % 5] FROM generate_series(1001, ${1000 + EXTRA_ROWS}) g`
   );
 });
@@ -105,7 +105,7 @@ describe.each(Object.keys(SHAPE_POLICIES) as SupportShape[])(
       const large = await measure(`SELECT id FROM ${REPORTS}`);
       expect(small.calls).toBe(1);
       expect(large.calls).toBe(1);
-      // The scan really did filter over the large table (USER_A keeps two of the five lender codes in every shape).
+      // The scan really did filter over the large table (USER_A keeps two of the five region codes in every shape).
       expect(large.rows).toBeGreaterThan(EXTRA_ROWS / 5);
       expect(large.rows).toBeLessThan(EXTRA_ROWS);
     });

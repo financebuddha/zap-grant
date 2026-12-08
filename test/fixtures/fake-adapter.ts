@@ -202,7 +202,7 @@ export const ORG_APPLE = 'org-apple';
 export const ORG_BANANA = 'org-banana';
 export const DEPT_MARKETING = 'dept-marketing';
 export const DEPT_TECH = 'dept-tech';
-export const MODULE_DIGITAL_MARKETING = 'digital_marketing';
+export const MODULE_SALES = 'sales';
 export const MODULE_UNKNOWN = 'unregistered_module';
 
 export const ROLE_HEAD = 'role-head';
@@ -223,7 +223,7 @@ export const USER_A7 = 'user-a7';
 /** The blueprint's scenario-matrix dataset (section 6): same grants and roles for every scenario test. */
 export function scenarioDataset(): FakeDataset {
   return {
-    modules: [MODULE_DIGITAL_MARKETING],
+    modules: [MODULE_SALES],
     roles: [
       { id: ROLE_HEAD, name: 'head', isAdmin: false },
       { id: ROLE_TRAINEE, name: 'trainee', isAdmin: false },
@@ -234,13 +234,13 @@ export function scenarioDataset(): FakeDataset {
       {
         roleId: ROLE_HEAD,
         departmentId: DEPT_MARKETING,
-        moduleKey: MODULE_DIGITAL_MARKETING,
+        moduleKey: MODULE_SALES,
         actions: ['read', 'create', 'update', 'delete'],
       },
       {
         roleId: ROLE_TRAINEE,
         departmentId: DEPT_MARKETING,
-        moduleKey: MODULE_DIGITAL_MARKETING,
+        moduleKey: MODULE_SALES,
         actions: ['read'],
       },
     ],

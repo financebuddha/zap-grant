@@ -45,12 +45,12 @@ describe('toRowPolicyCoreMapping', () => {
 
   it('applies an explicit schema to both assignments and roles', () => {
     const schemaMapping = resolveSchemaMapping();
-    const core = toRowPolicyCoreMapping(schemaMapping, { schema: 'authz' });
-    expect(core.assignments.schema).toBe('authz');
-    expect(core.roles.schema).toBe('authz');
+    const core = toRowPolicyCoreMapping(schemaMapping, { schema: 'iam' });
+    expect(core.assignments.schema).toBe('iam');
+    expect(core.roles.schema).toBe('iam');
 
     const { sql } = generateRowPolicyBaseSql({ core });
-    expect(sql).toContain('FROM "authz"."assignments" a');
+    expect(sql).toContain('FROM "iam"."assignments" a');
   });
 
   it('inherits schema from schemaMapping.schema when opts.schema is not given', () => {
@@ -62,9 +62,9 @@ describe('toRowPolicyCoreMapping', () => {
 
   it('lets an explicit opts.schema override schemaMapping.schema', () => {
     const schemaMapping = resolveSchemaMapping({ schema: 'zg_core' });
-    const core = toRowPolicyCoreMapping(schemaMapping, { schema: 'authz' });
-    expect(core.assignments.schema).toBe('authz');
-    expect(core.roles.schema).toBe('authz');
+    const core = toRowPolicyCoreMapping(schemaMapping, { schema: 'iam' });
+    expect(core.assignments.schema).toBe('iam');
+    expect(core.roles.schema).toBe('iam');
   });
 });
 

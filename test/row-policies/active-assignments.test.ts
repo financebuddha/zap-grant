@@ -54,7 +54,7 @@ describe('row-level enforcement ignores inactive assignments', () => {
     await pool.query(generateRowPolicyBaseSql({ core }).sql);
     await pool.query('DROP TABLE IF EXISTS active_reports CASCADE');
     await pool.query(
-      'CREATE TABLE active_reports (id uuid PRIMARY KEY, org_id uuid NOT NULL, lender_code text)'
+      'CREATE TABLE active_reports (id uuid PRIMARY KEY, org_id uuid NOT NULL, region_code text)'
     );
     await pool.query(generateRowPolicyTableSql({ table: 'active_reports' }).sql);
     await pool.query('INSERT INTO roles (id, name, is_admin) VALUES ($1, $2, false)', [ROLE, 'allowed']);
@@ -65,7 +65,7 @@ describe('row-level enforcement ignores inactive assignments', () => {
       ROLE,
       ORG,
     ]);
-    await pool.query('INSERT INTO active_reports (id, org_id, lender_code) VALUES ($1,$2,$3)', [
+    await pool.query('INSERT INTO active_reports (id, org_id, region_code) VALUES ($1,$2,$3)', [
       randomUUID(),
       ORG,
       'X',
@@ -86,7 +86,7 @@ describe('row-level enforcement ignores inactive assignments', () => {
       tableName: 'active_reports',
       roleId: ROLE,
       orgId: ORG,
-      constraints: { lender_code: ['X'] },
+      constraints: { region_code: ['X'] },
     });
   });
 

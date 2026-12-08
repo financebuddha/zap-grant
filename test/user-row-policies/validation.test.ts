@@ -6,13 +6,13 @@ import { isConfigError } from '@/shared/errors.js';
 const ROLE = '11111111-1111-4111-8111-111111111111';
 
 const base = (): CreateUserRowPolicyInput => ({
-  table: { schema: 'mis_ingestion', name: 'processing_email' },
-  targetColumn: 'lender_code',
+  table: { schema: 'crm', name: 'accounts' },
+  targetColumn: 'region_code',
   support: {
-    schema: 'mis_ingestion',
-    table: 'mis_lender_assignments',
+    schema: 'crm',
+    table: 'account_assignments',
     userColumn: 'user_id',
-    valueColumn: 'lender_code',
+    valueColumn: 'region_code',
   },
 });
 

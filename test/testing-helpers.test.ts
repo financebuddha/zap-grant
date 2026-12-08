@@ -22,19 +22,19 @@ describe('assertAllEndpointsMapped', () => {
 
 describe('assertAllTablesScoped', () => {
   const scopedTables: Record<string, TableScopeDeclaration> = {
-    marketing_reports: { org: 'org_id', department: 'department_id' },
+    sales_reports: { org: 'org_id', department: 'department_id' },
     country_codes: {},
   };
 
   it('passes when every table is declared', () => {
     expect(() => {
-      assertAllTablesScoped(['marketing_reports', 'country_codes'], scopedTables);
+      assertAllTablesScoped(['sales_reports', 'country_codes'], scopedTables);
     }).not.toThrow();
   });
 
   it('fails and names the missing tables', () => {
     expect(() => {
-      assertAllTablesScoped(['marketing_reports', 'org_settings'], scopedTables);
+      assertAllTablesScoped(['sales_reports', 'org_settings'], scopedTables);
     }).toThrowError(/org_settings/);
   });
 });

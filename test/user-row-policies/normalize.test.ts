@@ -7,21 +7,21 @@ const ROLE = '11111111-1111-4111-8111-111111111111';
 const stored = () =>
   normalizeCreateInput({
     table: { name: 'reports' },
-    targetColumn: 'lender_code',
-    support: { table: 'assignments_map', userColumn: 'user_id', valueColumn: 'lender_code' },
+    targetColumn: 'region_code',
+    support: { table: 'assignments_map', userColumn: 'user_id', valueColumn: 'region_code' },
   });
 
 describe('normalizeCreateInput defaults', () => {
   it('fills every default', () => {
     expect(stored()).toEqual({
       table: { schema: 'public', name: 'reports' },
-      targetColumn: 'lender_code',
+      targetColumn: 'region_code',
       support: {
         schema: 'public',
         table: 'assignments_map',
         userColumn: 'user_id',
         userKind: 'scalar',
-        valueColumn: 'lender_code',
+        valueColumn: 'region_code',
         valueKind: 'scalar',
         keyColumn: null,
         scope: null,
@@ -36,13 +36,13 @@ describe('normalizeCreateInput defaults', () => {
 
   it('keeps explicit values and de-duplicates bypass roles', () => {
     const p = normalizeCreateInput({
-      table: { schema: 'mis', name: 'reports' },
-      targetColumn: 'lender_code',
+      table: { schema: 'crm', name: 'reports' },
+      targetColumn: 'region_code',
       support: {
-        schema: 'mis',
+        schema: 'crm',
         table: 'users',
         userColumn: 'id',
-        valueColumn: 'lender_codes',
+        valueColumn: 'region_codes',
         valueKind: 'array',
         scope: { column: 'kind', value: 'reports' },
       },
@@ -78,14 +78,14 @@ describe('mergeUpdate', () => {
   it('replaces a nested object whole, applying its defaults', () => {
     const merged = mergeUpdate(stored(), {
       id: 'x',
-      support: { table: 'users', userColumn: 'id', valueColumn: 'lender_codes', valueKind: 'array' },
+      support: { table: 'users', userColumn: 'id', valueColumn: 'region_codes', valueKind: 'array' },
     });
     expect(merged.support).toEqual({
       schema: 'public',
       table: 'users',
       userColumn: 'id',
       userKind: 'scalar',
-      valueColumn: 'lender_codes',
+      valueColumn: 'region_codes',
       valueKind: 'array',
       keyColumn: null,
       scope: null,
@@ -96,9 +96,9 @@ describe('mergeUpdate', () => {
     const withJunction = mergeUpdate(stored(), {
       id: 'x',
       support: {
-        table: 'team_lenders',
+        table: 'team_regions',
         userColumn: 'team_id',
-        valueColumn: 'lender_code',
+        valueColumn: 'region_code',
         keyColumn: 'team_id',
       },
       junction: { table: 'user_teams', userColumn: 'user_id', keyColumn: 'team_id' },
@@ -114,7 +114,7 @@ describe('mergeUpdate', () => {
     const removed = mergeUpdate(withJunction, {
       id: 'x',
       junction: null,
-      support: { table: 'assignments_map', userColumn: 'user_id', valueColumn: 'lender_code' },
+      support: { table: 'assignments_map', userColumn: 'user_id', valueColumn: 'region_code' },
     });
     expect(removed.junction).toBeNull();
   });

@@ -68,10 +68,7 @@ beforeAll(async () => {
   await pool.query('INSERT INTO zg_custom.users (id) VALUES ($1)', [userId]);
   await pool.query('INSERT INTO zg_custom.orgs (id, name) VALUES ($1, $2)', [orgId, 'Acme']);
   await pool.query('INSERT INTO zg_custom.departments (id, name) VALUES ($1, $2)', [deptId, 'marketing']);
-  await pool.query('INSERT INTO zg_custom.modules (id, key) VALUES ($1, $2)', [
-    moduleId,
-    'digital_marketing',
-  ]);
+  await pool.query('INSERT INTO zg_custom.modules (id, key) VALUES ($1, $2)', [moduleId, 'sales']);
   await pool.query('INSERT INTO zg_custom.roles (id, name, is_admin) VALUES ($1, $2, false)', [
     roleId,
     'head',
@@ -94,13 +91,13 @@ afterAll(async () => {
 describe('createPgAdapter + schema (no search_path set on the pool)', () => {
   it('allows read, matching the real grant', async () => {
     const repository = createPgAdapter(pool, mapping);
-    const result = await check(repository, { userId, orgId, module: 'digital_marketing', action: 'read' });
+    const result = await check(repository, { userId, orgId, module: 'sales', action: 'read' });
     expect(result).toEqual({ allowed: true, scope: { orgId, wholeOrg: false, departmentIds: [deptId] } });
   });
 
   it('denies an action not in the grant', async () => {
     const repository = createPgAdapter(pool, mapping);
-    const result = await check(repository, { userId, orgId, module: 'digital_marketing', action: 'delete' });
+    const result = await check(repository, { userId, orgId, module: 'sales', action: 'delete' });
     expect(result).toEqual({ allowed: false });
   });
 });
@@ -111,7 +108,7 @@ describe('createPgAdminRepository + schema (no search_path set on the pool)', ()
     expect(await admin.listRoles()).toEqual([{ id: roleId, name: 'head', isAdmin: false }]);
     expect(await admin.listOrgs()).toEqual([{ id: orgId, name: 'Acme' }]);
     expect(await admin.listDepartments()).toEqual([{ id: deptId, name: 'marketing' }]);
-    expect(await admin.listModules()).toEqual([{ id: moduleId, key: 'digital_marketing' }]);
+    expect(await admin.listModules()).toEqual([{ id: moduleId, key: 'sales' }]);
   });
 
   it('creates a role parent edge and reports removal truthfully', async () => {

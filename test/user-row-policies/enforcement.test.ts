@@ -60,7 +60,7 @@ describe('Task 7.1: filtering when the user has records', () => {
     await applyUserRowFixtures(pool);
     // A typed table for cross-type comparisons: integer target vs text support value, uuid target vs varchar.
     await pool.query(`
-      CREATE TABLE ${S}.typed_items (id int PRIMARY KEY, lender_num int, owner_ref uuid);
+      CREATE TABLE ${S}.typed_items (id int PRIMARY KEY, region_num int, owner_ref uuid);
       INSERT INTO ${S}.typed_items VALUES
         (1, 10, '11111111-1111-4111-8111-111111111111'),
         (2, 20, '22222222-2222-4222-8222-222222222222'),
@@ -91,23 +91,23 @@ describe('Task 7.1: filtering when the user has records', () => {
 
   it('Req 3.1, 3.2: a user with records sees only rows of their values (union of rows, duplicates harmless)', async () => {
     await insertPolicy(pool);
-    // USER_A's user_lenders rows: L1 (twice) and L2 → ids 1, 6 and 2; L3, L4 and NULL are hidden.
+    // USER_A's user_regions rows: L1 (twice) and L2 → ids 1, 6 and 2; L3, L4 and NULL are hidden.
     expect(await reportIdsAs(pool, USER_A)).toEqual(reportIdsFor(['L1', 'L2']));
     expect(reportIdsFor(['L1', 'L2'])).toEqual([1, 2, 6]);
   });
 
   it('Req 3.3: supportScope narrows both the values and "has a record"', async () => {
-    await insertPolicy(pool, { scope_column: 'region', scope_value: 'north' });
+    await insertPolicy(pool, { scope_column: 'territory', scope_value: 'north' });
     expect(await reportIdsAs(pool, USER_A)).toEqual(reportIdsFor(['L1']));
     await clearPolicies(pool);
-    await insertPolicy(pool, { scope_column: 'region', scope_value: 'south' });
+    await insertPolicy(pool, { scope_column: 'territory', scope_value: 'south' });
     expect(await reportIdsAs(pool, USER_A)).toEqual(reportIdsFor(['L2']));
     // No row in scope "west" → USER_A has no record for this policy → when_no_record decides.
     await clearPolicies(pool);
-    await insertPolicy(pool, { scope_column: 'region', scope_value: 'west' });
+    await insertPolicy(pool, { scope_column: 'territory', scope_value: 'west' });
     expect(await reportIdsAs(pool, USER_A)).toEqual([]);
     await clearPolicies(pool);
-    await insertPolicy(pool, { scope_column: 'region', scope_value: 'west', when_no_record: 'allow' });
+    await insertPolicy(pool, { scope_column: 'territory', scope_value: 'west', when_no_record: 'allow' });
     expect(await reportIdsAs(pool, USER_A)).toEqual(ALL_REPORT_IDS);
   });
 
@@ -119,7 +119,7 @@ describe('Task 7.1: filtering when the user has records', () => {
   });
 
   it('Req 3.4: varchar support values match a text target column', async () => {
-    // user_lenders.lender_code is varchar(20), reports.lender_code is text.
+    // user_regions.region_code is varchar(20), reports.region_code is text.
     await insertPolicy(pool);
     expect(await reportIdsAs(pool, USER_A)).toEqual([1, 2, 6]);
   });
@@ -127,7 +127,7 @@ describe('Task 7.1: filtering when the user has records', () => {
   it('Req 3.4: text support values match an integer target column', async () => {
     await insertPolicy(pool, {
       table_name: 'typed_items',
-      target_column: 'lender_num',
+      target_column: 'region_num',
       support_table: 'user_typed',
       support_value_column: 'num_code',
     });
@@ -176,11 +176,11 @@ describe('Task 7.2: no record and no identity', () => {
       await insertPolicy(pool, { when_no_record: whenNoRecord });
       const seen = await withAppRole(pool, USER_A, async (client) => {
         const before = await idsIn(client);
-        await client.query(`DELETE FROM ${S}.user_lenders WHERE user_id = $1 AND lender_code = 'L1'`, [
+        await client.query(`DELETE FROM ${S}.user_regions WHERE user_id = $1 AND region_code = 'L1'`, [
           USER_A,
         ]);
         const oneLeft = await idsIn(client);
-        await client.query(`DELETE FROM ${S}.user_lenders WHERE user_id = $1`, [USER_A]);
+        await client.query(`DELETE FROM ${S}.user_regions WHERE user_id = $1`, [USER_A]);
         const none = await idsIn(client);
         return { before, oneLeft, none };
       });
@@ -253,7 +253,7 @@ describe('Task 7.3: writes', () => {
     it('Req 7.2: UPDATE and DELETE whose WHERE reads the table reach only rows the caller can see', async () => {
       const seen = await withAppRole(pool, USER_A, async (client) => {
         const updated = await client.query(
-          `UPDATE ${REPORTS} SET lender_code = lender_code WHERE id IN (1, 3, 4)`
+          `UPDATE ${REPORTS} SET region_code = region_code WHERE id IN (1, 3, 4)`
         );
         const deleted = await client.query(`DELETE FROM ${REPORTS} WHERE id > 0`);
         return { updated: updated.rowCount, deleted: deleted.rowCount };
@@ -269,7 +269,7 @@ describe('Task 7.3: writes', () => {
     it('Req 7.2: an UPDATE that reads columns and moves a row out of view, and INSERT ... RETURNING of an invisible row, raise 42501', async () => {
       expect(
         await sqlStateOf(
-          withAppRole(pool, USER_A, (c) => c.query(`UPDATE ${REPORTS} SET lender_code = 'L3' WHERE id = 1`))
+          withAppRole(pool, USER_A, (c) => c.query(`UPDATE ${REPORTS} SET region_code = 'L3' WHERE id = 1`))
         )
       ).toBe('42501');
       expect(
@@ -281,7 +281,7 @@ describe('Task 7.3: writes', () => {
 
     it('Req 7.2, 13.4: UPDATE / DELETE that read no column affect every row (writes unprotected in this mode)', async () => {
       const seen = await withAppRole(pool, USER_B, async (client) => {
-        const updated = await client.query(`UPDATE ${REPORTS} SET lender_code = 'L9'`);
+        const updated = await client.query(`UPDATE ${REPORTS} SET region_code = 'L9'`);
         const deleted = await client.query(`DELETE FROM ${REPORTS}`);
         return { updated: updated.rowCount, deleted: deleted.rowCount };
       });
@@ -302,7 +302,7 @@ describe('Task 7.3: writes', () => {
 
     it('Req 7.1: a bare UPDATE / DELETE by a user who can see nothing affects no row', async () => {
       const seen = await withAppRole(pool, USER_B, async (client) => {
-        const updated = await client.query(`UPDATE ${REPORTS} SET lender_code = 'L9'`);
+        const updated = await client.query(`UPDATE ${REPORTS} SET region_code = 'L9'`);
         const deleted = await client.query(`DELETE FROM ${REPORTS}`);
         return { updated: updated.rowCount, deleted: deleted.rowCount };
       });
@@ -311,14 +311,14 @@ describe('Task 7.3: writes', () => {
 
     it('Req 7.1: UPDATE and DELETE affect only visible rows', async () => {
       const seen = await withAppRole(pool, USER_A, async (client) => {
-        const updated = await client.query(`UPDATE ${REPORTS} SET lender_code = lender_code`);
+        const updated = await client.query(`UPDATE ${REPORTS} SET region_code = region_code`);
         const deleted = await client.query(`DELETE FROM ${REPORTS}`);
         return { updated: updated.rowCount, deleted: deleted.rowCount };
       });
       expect(seen).toEqual({ updated: 3, deleted: 3 });
       // Unlike the default mode, a bare UPDATE / DELETE (reading no column) is filtered too.
       const byB = await withAppRole(pool, USER_B, async (client) => {
-        const updated = await client.query(`UPDATE ${REPORTS} SET lender_code = 'L9'`);
+        const updated = await client.query(`UPDATE ${REPORTS} SET region_code = 'L9'`);
         const deleted = await client.query(`DELETE FROM ${REPORTS}`);
         return { updated: updated.rowCount, deleted: deleted.rowCount };
       });
@@ -341,12 +341,12 @@ describe('Task 7.3: writes', () => {
     it('Req 7.1: an UPDATE producing a row the caller could not see is rejected (42501)', async () => {
       expect(
         await sqlStateOf(
-          withAppRole(pool, USER_A, (c) => c.query(`UPDATE ${REPORTS} SET lender_code = 'L3' WHERE id = 1`))
+          withAppRole(pool, USER_A, (c) => c.query(`UPDATE ${REPORTS} SET region_code = 'L3' WHERE id = 1`))
         )
       ).toBe('42501');
       expect(
         await sqlStateOf(
-          withAppRole(pool, USER_A, (c) => c.query(`UPDATE ${REPORTS} SET lender_code = 'L2' WHERE id = 1`))
+          withAppRole(pool, USER_A, (c) => c.query(`UPDATE ${REPORTS} SET region_code = 'L2' WHERE id = 1`))
         )
       ).toBeUndefined();
     });
@@ -365,15 +365,15 @@ describe('Task 7.4: combining policies and bypass roles', () => {
   it('Req 8.4: two active policies on the same table AND together', async () => {
     await insertPolicy(pool); // pairs: L1, L2
     await insertPolicy(pool, {
-      support_table: 'user_lender_arrays',
-      support_value_column: 'lender_codes',
+      support_table: 'user_region_arrays',
+      support_value_column: 'region_codes',
       support_value_kind: 'pg_array',
     }); // array: L1, L3
     expect(await reportIdsAs(pool, USER_A)).toEqual(reportIdsFor(['L1']));
   });
 
   it('Req 8.4: a second policy on another column narrows further', async () => {
-    await insertPolicy(pool); // lender_code ∈ {L1, L2} → ids 1, 2, 6
+    await insertPolicy(pool); // region_code ∈ {L1, L2} → ids 1, 2, 6
     // Second policy on reports.id: USER_A's team ids (1, 2) from user_teams, compared as text.
     await insertPolicy(pool, {
       target_column: 'id',
@@ -386,8 +386,8 @@ describe('Task 7.4: combining policies and bypass roles', () => {
   it('Req 8.4, 4.1: one policy denying (no record) hides everything even if another allows', async () => {
     await insertPolicy(pool, { when_no_record: 'allow' });
     await insertPolicy(pool, {
-      support_table: 'user_lender_json',
-      support_value_column: 'lender_codes',
+      support_table: 'user_region_json',
+      support_value_column: 'region_codes',
       support_value_kind: 'jsonb_array',
     });
     expect(await reportIdsAs(pool, USER_B)).toEqual([]);
@@ -398,8 +398,8 @@ describe('Task 7.4: combining policies and bypass roles', () => {
     expect(await reportIdsAs(pool, USER_B)).toEqual(ALL_REPORT_IDS);
     expect(await reportIdsAs(pool, null)).toEqual(ALL_REPORT_IDS);
     await insertPolicy(pool, {
-      support_table: 'user_lender_arrays',
-      support_value_column: 'lender_codes',
+      support_table: 'user_region_arrays',
+      support_value_column: 'region_codes',
       support_value_kind: 'pg_array',
     });
     // Only the active (array) policy applies: L1, L3.
@@ -431,7 +431,7 @@ describe('Task 7.4: combining policies and bypass roles', () => {
 
       // No user row policy stored: only other_perm decides.
       expect(await reportIdsAs(pool, USER_B)).toEqual([1, 2]);
-      await insertPolicy(pool, { scope_column: 'region', scope_value: 'north' }); // USER_A: L1 → ids 1, 6
+      await insertPolicy(pool, { scope_column: 'territory', scope_value: 'north' }); // USER_A: L1 → ids 1, 6
       expect(await reportIdsAs(pool, USER_A)).toEqual([1]);
       expect(await reportIdsAs(pool, USER_B)).toEqual([]);
       // Even "allow" from the user row policy never widens beyond other_perm.
@@ -452,7 +452,7 @@ describe('Task 7.4: combining policies and bypass roles', () => {
 
   it('Req 9.2: without bypass_role_ids the admin is restricted like anyone else', async () => {
     await insertPolicy(pool);
-    // USER_ADMIN has no user_lenders rows.
+    // USER_ADMIN has no user_regions rows.
     expect(await reportIdsAs(pool, USER_ADMIN)).toEqual([]);
   });
 

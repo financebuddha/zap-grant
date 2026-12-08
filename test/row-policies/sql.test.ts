@@ -65,18 +65,18 @@ describe('generateRowPolicyBaseSql', () => {
     const { sql } = generateRowPolicyBaseSql({
       core: {
         assignments: {
-          schema: 'authz',
+          schema: 'iam',
           table: 'role_assignments',
           userId: 'uid',
           roleId: 'rid',
           orgId: 'oid',
           departmentId: 'did',
         },
-        roles: { schema: 'authz', table: 'roles', id: 'id' },
+        roles: { schema: 'iam', table: 'roles', id: 'id' },
       },
       session: { userIdGuc: 'myapp.user_id', orgIdGuc: 'myapp.org_id' },
     });
-    expect(sql).toContain('FROM "authz"."role_assignments" a');
+    expect(sql).toContain('FROM "iam"."role_assignments" a');
     expect(sql).toContain('a."uid"');
     expect(sql).toContain("current_setting('myapp.user_id', true)");
     expect(sql).toContain("current_setting('myapp.org_id', true)");
@@ -91,17 +91,17 @@ describe('generateRowPolicyBaseSql', () => {
 
 describe('generateRowPolicyTableSql', () => {
   it('generates enable RLS (never force) and a FOR ALL policy covering reads and writes', () => {
-    const { sql } = generateRowPolicyTableSql({ table: 'marketing_reports' });
-    expect(sql).toContain('ALTER TABLE "public"."marketing_reports" ENABLE ROW LEVEL SECURITY;');
+    const { sql } = generateRowPolicyTableSql({ table: 'sales_reports' });
+    expect(sql).toContain('ALTER TABLE "public"."sales_reports" ENABLE ROW LEVEL SECURITY;');
     expect(sql).not.toContain('FORCE ROW LEVEL SECURITY');
-    expect(sql).toContain('DROP POLICY IF EXISTS "zg_row_access" ON "public"."marketing_reports";');
-    expect(sql).toContain('CREATE POLICY "zg_row_access" ON "public"."marketing_reports"');
+    expect(sql).toContain('DROP POLICY IF EXISTS "zg_row_access" ON "public"."sales_reports";');
+    expect(sql).toContain('CREATE POLICY "zg_row_access" ON "public"."sales_reports"');
     expect(sql).toContain('FOR ALL');
     expect(sql).toContain(
-      'USING ("public"."zg_row_visible"(\'marketing_reports\', to_jsonb("marketing_reports".*)))'
+      'USING ("public"."zg_row_visible"(\'sales_reports\', to_jsonb("sales_reports".*)))'
     );
     expect(sql).toContain(
-      'WITH CHECK ("public"."zg_row_visible"(\'marketing_reports\', to_jsonb("marketing_reports".*)))'
+      'WITH CHECK ("public"."zg_row_visible"(\'sales_reports\', to_jsonb("sales_reports".*)))'
     );
   });
 

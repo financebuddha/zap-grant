@@ -115,13 +115,13 @@ describe('generateUserRowPolicyBaseSql', () => {
 
   it('uses custom schema, table and GUC names', () => {
     const custom = generateUserRowPolicyBaseSql({
-      schema: 'mis_ingestion',
+      schema: 'crm',
       policyTable: 'urp',
       session: { userIdGuc: 'app.uid' },
     }).sql;
-    expect(custom).toContain('CREATE TABLE IF NOT EXISTS "mis_ingestion"."urp"');
-    expect(custom).toContain('"mis_ingestion"."zg_user_row_filter"');
-    expect(custom).toContain('FROM "mis_ingestion"."urp"');
+    expect(custom).toContain('CREATE TABLE IF NOT EXISTS "crm"."urp"');
+    expect(custom).toContain('"crm"."zg_user_row_filter"');
+    expect(custom).toContain('FROM "crm"."urp"');
     expect(custom).toContain('"urp_table_idx"');
     expect(custom).toContain("current_setting('app.uid', true)");
   });

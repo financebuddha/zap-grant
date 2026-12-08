@@ -66,11 +66,11 @@ export function runAdminRepositoryContractTests(
       const deptAgain = await admin.createDepartment('marketing');
       expect(deptAgain.id).toBe(dept.id);
 
-      const mod = await admin.createModule('digital_marketing');
+      const mod = await admin.createModule('sales');
       // Postgres's module.id is a real uuid distinct from .key; Mongo/memory
       // don't distinguish the two (same established asymmetry as elsewhere
       // in this suite) — only .key is asserted here for that reason.
-      expect(mod.key).toBe('digital_marketing');
+      expect(mod.key).toBe('sales');
     });
 
     it('upsertUser creates then updates the same user', async () => {
@@ -125,8 +125,8 @@ export function runAdminRepositoryContractTests(
       const department = departments.find((d) => d.name === 'marketing');
       if (!department) throw new Error('expected marketing department to exist');
       const modules = await admin.listModules();
-      const mod = modules.find((m) => m.key === 'digital_marketing');
-      if (!mod) throw new Error('expected digital_marketing module to exist');
+      const mod = modules.find((m) => m.key === 'sales');
+      if (!mod) throw new Error('expected sales module to exist');
 
       await setGrants(repository, {
         roleId: role.id,
@@ -142,14 +142,14 @@ export function runAdminRepositoryContractTests(
         departmentId: department.id,
         departmentName: 'marketing',
         moduleId: mod.id,
-        moduleKey: 'digital_marketing',
+        moduleKey: 'sales',
         actions: ['read'],
         active: true,
         orgId: null,
         orgName: null,
       });
 
-      const result = await check(repository, { userId, orgId, module: 'digital_marketing', action: 'read' });
+      const result = await check(repository, { userId, orgId, module: 'sales', action: 'read' });
       expect(result.allowed).toBe(true);
     });
   });

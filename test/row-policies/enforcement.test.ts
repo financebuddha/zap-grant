@@ -26,17 +26,17 @@ beforeAll(async () => {
   await pool.query(generateRowPolicyBaseSql({ core: testPolicyCore() }).sql);
 
   // protected application table
-  await pool.query('DROP TABLE IF EXISTS marketing_reports CASCADE');
+  await pool.query('DROP TABLE IF EXISTS sales_reports CASCADE');
   await pool.query(`
-    CREATE TABLE marketing_reports (
+    CREATE TABLE sales_reports (
       id uuid PRIMARY KEY,
       org_id uuid NOT NULL,
-      lender_code text NOT NULL,
+      region_code text NOT NULL,
       department_id uuid NULL,
       note text
     )
   `);
-  await pool.query(generateRowPolicyTableSql({ table: 'marketing_reports' }).sql);
+  await pool.query(generateRowPolicyTableSql({ table: 'sales_reports' }).sql);
 
   // core data needed for role resolution
   await pool.query('INSERT INTO roles (id, name, is_admin) VALUES ($1, $2, false), ($3, $4, false)', [
@@ -73,7 +73,7 @@ beforeAll(async () => {
   await pool.query(
     `GRANT SELECT ON row_policies, assignments, roles, orgs, users, departments, modules, grants TO ${APP_ROLE}`
   );
-  await pool.query(`GRANT SELECT, INSERT, UPDATE, DELETE ON marketing_reports TO ${APP_ROLE}`);
+  await pool.query(`GRANT SELECT, INSERT, UPDATE, DELETE ON sales_reports TO ${APP_ROLE}`);
 });
 
 afterAll(async () => {
@@ -82,19 +82,19 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await pool.query('DELETE FROM row_policies');
-  await pool.query('DELETE FROM marketing_reports');
+  await pool.query('DELETE FROM sales_reports');
 });
 
 async function seedReports() {
   const rows = [
-    { id: randomUUID(), org_id: ORG_1, lender_code: 'X', department_id: DEPT_1, note: 'x1' },
-    { id: randomUUID(), org_id: ORG_1, lender_code: 'Y', department_id: DEPT_1, note: 'y1' },
-    { id: randomUUID(), org_id: ORG_2, lender_code: 'Z', department_id: null, note: 'z2' },
+    { id: randomUUID(), org_id: ORG_1, region_code: 'X', department_id: DEPT_1, note: 'x1' },
+    { id: randomUUID(), org_id: ORG_1, region_code: 'Y', department_id: DEPT_1, note: 'y1' },
+    { id: randomUUID(), org_id: ORG_2, region_code: 'Z', department_id: null, note: 'z2' },
   ];
   for (const r of rows) {
     await pool.query(
-      'INSERT INTO marketing_reports (id, org_id, lender_code, department_id, note) VALUES ($1,$2,$3,$4,$5)',
-      [r.id, r.org_id, r.lender_code, r.department_id, r.note]
+      'INSERT INTO sales_reports (id, org_id, region_code, department_id, note) VALUES ($1,$2,$3,$4,$5)',
+      [r.id, r.org_id, r.region_code, r.department_id, r.note]
     );
   }
   return rows;
@@ -103,8 +103,8 @@ async function seedReports() {
 async function selectAs(userId: string, orgId: string) {
   return withRowPolicyIdentity(pool, { userId, orgId }, async (client) => {
     await client.query(`SET LOCAL ROLE ${APP_ROLE}`);
-    const { rows } = await client.query<{ id: string; lender_code: string }>(
-      'SELECT id, lender_code FROM marketing_reports ORDER BY lender_code, id'
+    const { rows } = await client.query<{ id: string; region_code: string }>(
+      'SELECT id, region_code FROM sales_reports ORDER BY region_code, id'
     );
     return rows;
   });
@@ -113,28 +113,28 @@ async function selectAs(userId: string, orgId: string) {
 async function insertAs(
   userId: string,
   orgId: string,
-  row: { id: string; org_id: string; lender_code: string; department_id: string | null; note?: string }
+  row: { id: string; org_id: string; region_code: string; department_id: string | null; note?: string }
 ) {
   return withRowPolicyIdentity(pool, { userId, orgId }, async (client) => {
     await client.query(`SET LOCAL ROLE ${APP_ROLE}`);
     await client.query(
-      'INSERT INTO marketing_reports (id, org_id, lender_code, department_id, note) VALUES ($1,$2,$3,$4,$5)',
-      [row.id, row.org_id, row.lender_code, row.department_id, row.note ?? null]
+      'INSERT INTO sales_reports (id, org_id, region_code, department_id, note) VALUES ($1,$2,$3,$4,$5)',
+      [row.id, row.org_id, row.region_code, row.department_id, row.note ?? null]
     );
   });
 }
 
-async function updateAs(userId: string, orgId: string, id: string, newLenderCode: string) {
+async function updateAs(userId: string, orgId: string, id: string, newRegionCode: string) {
   return withRowPolicyIdentity(pool, { userId, orgId }, async (client) => {
     await client.query(`SET LOCAL ROLE ${APP_ROLE}`);
-    return client.query('UPDATE marketing_reports SET lender_code = $2 WHERE id = $1', [id, newLenderCode]);
+    return client.query('UPDATE sales_reports SET region_code = $2 WHERE id = $1', [id, newRegionCode]);
   });
 }
 
 async function deleteAs(userId: string, orgId: string, id: string) {
   return withRowPolicyIdentity(pool, { userId, orgId }, async (client) => {
     await client.query(`SET LOCAL ROLE ${APP_ROLE}`);
-    return client.query('DELETE FROM marketing_reports WHERE id = $1', [id]);
+    return client.query('DELETE FROM sales_reports WHERE id = $1', [id]);
   });
 }
 
@@ -151,7 +151,7 @@ describe('row-level policy enforcement (Req 3, Req 5)', () => {
     try {
       await client.query('BEGIN');
       await client.query(`SET LOCAL ROLE ${APP_ROLE}`);
-      const { rows } = await client.query('SELECT id FROM marketing_reports');
+      const { rows } = await client.query('SELECT id FROM sales_reports');
       expect(rows).toEqual([]);
       await client.query('ROLLBACK');
     } finally {
@@ -163,14 +163,14 @@ describe('row-level policy enforcement (Req 3, Req 5)', () => {
     const data = await seedReports();
     const repo = createPgRowPolicyRepository(pool);
     await createRowPolicy(repo, {
-      tableName: 'marketing_reports',
+      tableName: 'sales_reports',
       roleId: ROLE_ALLOWED,
       orgId: ORG_1,
-      constraints: { lender_code: ['X'] },
+      constraints: { region_code: ['X'] },
     });
 
     const rows = await selectAs(USER_A, ORG_1);
-    expect(rows.map((r) => r.lender_code)).toEqual(['X']);
+    expect(rows.map((r) => r.region_code)).toEqual(['X']);
     expect(rows).toHaveLength(1);
     const firstRow = rows[0];
     const firstSeed = data[0];
@@ -183,10 +183,10 @@ describe('row-level policy enforcement (Req 3, Req 5)', () => {
     await seedReports();
     const repo = createPgRowPolicyRepository(pool);
     await createRowPolicy(repo, {
-      tableName: 'marketing_reports',
+      tableName: 'sales_reports',
       roleId: ROLE_ALLOWED,
       orgId: ORG_1,
-      constraints: { lender_code: ['X'] },
+      constraints: { region_code: ['X'] },
     });
 
     // USER_B has different role
@@ -199,10 +199,10 @@ describe('row-level policy enforcement (Req 3, Req 5)', () => {
     await seedReports();
     const repo = createPgRowPolicyRepository(pool);
     const policy = await createRowPolicy(repo, {
-      tableName: 'marketing_reports',
+      tableName: 'sales_reports',
       roleId: ROLE_ALLOWED,
       orgId: ORG_1,
-      constraints: { lender_code: ['X'] },
+      constraints: { region_code: ['X'] },
     });
 
     expect((await selectAs(USER_A, ORG_1)).length).toBe(1);
@@ -214,10 +214,10 @@ describe('row-level policy enforcement (Req 3, Req 5)', () => {
     const data = await seedReports();
     const repo = createPgRowPolicyRepository(pool);
     await createRowPolicy(repo, {
-      tableName: 'marketing_reports',
+      tableName: 'sales_reports',
       roleId: ROLE_ALLOWED,
       orgId: ORG_1,
-      constraints: { lender_code: ['X'], note: ['x1'] },
+      constraints: { region_code: ['X'], note: ['x1'] },
     });
 
     const rows = await selectAs(USER_A, ORG_1);
@@ -231,21 +231,21 @@ describe('row-level policy enforcement — writes (Req 7)', () => {
   it('INSERT satisfying the policy constraints succeeds; violating them is rejected (Req 7.2)', async () => {
     const repo = createPgRowPolicyRepository(pool);
     await createRowPolicy(repo, {
-      tableName: 'marketing_reports',
+      tableName: 'sales_reports',
       roleId: ROLE_ALLOWED,
       orgId: ORG_1,
-      constraints: { lender_code: ['X'] },
+      constraints: { region_code: ['X'] },
     });
 
     await expect(
-      insertAs(USER_A, ORG_1, { id: randomUUID(), org_id: ORG_1, lender_code: 'X', department_id: null })
+      insertAs(USER_A, ORG_1, { id: randomUUID(), org_id: ORG_1, region_code: 'X', department_id: null })
     ).resolves.toBeUndefined();
 
     await expect(
       insertAs(USER_A, ORG_1, {
         id: randomUUID(),
         org_id: ORG_1,
-        lender_code: 'NOT_ALLOWED',
+        region_code: 'NOT_ALLOWED',
         department_id: null,
       })
     ).rejects.toThrow(/row-level security/i);
@@ -255,13 +255,13 @@ describe('row-level policy enforcement — writes (Req 7)', () => {
     const data = await seedReports();
     const repo = createPgRowPolicyRepository(pool);
     await createRowPolicy(repo, {
-      tableName: 'marketing_reports',
+      tableName: 'sales_reports',
       roleId: ROLE_ALLOWED,
       orgId: ORG_1,
-      constraints: { lender_code: ['X', 'Y'] },
+      constraints: { region_code: ['X', 'Y'] },
     });
 
-    const visibleRow = data[0]; // lender_code 'X'
+    const visibleRow = data[0]; // region_code 'X'
     const invisibleRow = data[2]; // org_id ORG_2, never matches
     expect(visibleRow).toBeDefined();
     expect(invisibleRow).toBeDefined();
@@ -284,10 +284,10 @@ describe('row-level policy enforcement — writes (Req 7)', () => {
     const data = await seedReports();
     const repo = createPgRowPolicyRepository(pool);
     await createRowPolicy(repo, {
-      tableName: 'marketing_reports',
+      tableName: 'sales_reports',
       roleId: ROLE_ALLOWED,
       orgId: ORG_1,
-      constraints: { lender_code: ['X'] },
+      constraints: { region_code: ['X'] },
     });
 
     const invisibleRow = data[2];
@@ -309,7 +309,7 @@ describe('row-level policy enforcement — writes (Req 7)', () => {
 
     expect(await selectAs(USER_A, ORG_1)).toEqual([]);
     await expect(
-      insertAs(USER_A, ORG_1, { id: randomUUID(), org_id: ORG_1, lender_code: 'X', department_id: null })
+      insertAs(USER_A, ORG_1, { id: randomUUID(), org_id: ORG_1, region_code: 'X', department_id: null })
     ).rejects.toThrow(/row-level security/i);
     expect((await updateAs(USER_A, ORG_1, row?.id ?? '', 'Z')).rowCount).toBe(0);
     expect((await deleteAs(USER_A, ORG_1, row?.id ?? '')).rowCount).toBe(0);
@@ -325,22 +325,22 @@ describe('role separation — owner/superuser bypass is what protects unaware ca
     // No row policies exist at all, and no identity is bound — this is the
     // raw test pool, connected as the table owner (superuser in the test
     // harness), standing in for pgAdmin/cron/migrations/other unaware tools.
-    const { rows: selected } = await pool.query('SELECT id FROM marketing_reports');
+    const { rows: selected } = await pool.query('SELECT id FROM sales_reports');
     expect(selected).toHaveLength(data.length);
 
     const newId = randomUUID();
     await pool.query(
-      'INSERT INTO marketing_reports (id, org_id, lender_code, department_id, note) VALUES ($1,$2,$3,$4,$5)',
+      'INSERT INTO sales_reports (id, org_id, region_code, department_id, note) VALUES ($1,$2,$3,$4,$5)',
       [newId, ORG_2, 'ANYTHING', null, null]
     );
 
-    const updateResult = await pool.query('UPDATE marketing_reports SET lender_code = $2 WHERE id = $1', [
+    const updateResult = await pool.query('UPDATE sales_reports SET region_code = $2 WHERE id = $1', [
       row?.id,
       'ANYTHING_ELSE',
     ]);
     expect(updateResult.rowCount).toBe(1);
 
-    const deleteResult = await pool.query('DELETE FROM marketing_reports WHERE id = $1', [newId]);
+    const deleteResult = await pool.query('DELETE FROM sales_reports WHERE id = $1', [newId]);
     expect(deleteResult.rowCount).toBe(1);
   });
 });

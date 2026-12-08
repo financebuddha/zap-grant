@@ -45,18 +45,18 @@ const NO_RECORD_USERS = [
 /** One extra support row per shape that only repeats values USER_A already has (inserted inside a rolled-back
  * transaction as the app role). */
 const DUPLICATE_SQL: Record<SupportShape, string> = {
-  pairs: `INSERT INTO ${S}.user_lenders VALUES ('${USER_A}', 'L2', 'south'), ('${USER_A}', 'L1', 'north')`,
-  valueArray: `INSERT INTO ${S}.user_lender_arrays VALUES ('${USER_A}', '{L3,L3,L1}')`,
-  valueJson: `INSERT INTO ${S}.user_lender_json VALUES ('${USER_A}', '["L2", "L2", "L3"]')`,
-  userArray: `INSERT INTO ${S}.lender_managers VALUES ('L1', ARRAY['${USER_A}', '${USER_A}']::uuid[])`,
-  userJson: `INSERT INTO ${S}.lender_managers_json VALUES ('L2', '["${USER_A}", "${USER_A}"]')`,
+  pairs: `INSERT INTO ${S}.user_regions VALUES ('${USER_A}', 'L2', 'south'), ('${USER_A}', 'L1', 'north')`,
+  valueArray: `INSERT INTO ${S}.user_region_arrays VALUES ('${USER_A}', '{L3,L3,L1}')`,
+  valueJson: `INSERT INTO ${S}.user_region_json VALUES ('${USER_A}', '["L2", "L2", "L3"]')`,
+  userArray: `INSERT INTO ${S}.region_managers VALUES ('L1', ARRAY['${USER_A}', '${USER_A}']::uuid[])`,
+  userJson: `INSERT INTO ${S}.region_managers_json VALUES ('L2', '["${USER_A}", "${USER_A}"]')`,
   junction: `INSERT INTO ${S}.user_teams VALUES ('${USER_A}', 1), ('${USER_A}', 2)`,
 };
 
 /** The support table (and, for the junction shape, the junction table) of a shape. */
 function shapeTables(shape: SupportShape): { support: string; junction: string | null } {
   const row = { ...SHAPE_POLICIES[shape].row };
-  return { support: row.support_table ?? 'user_lenders', junction: row.junction_table ?? null };
+  return { support: row.support_table ?? 'user_regions', junction: row.junction_table ?? null };
 }
 
 interface Decision {
@@ -102,30 +102,30 @@ beforeEach(async () => {
 });
 
 describe.each(SHAPES)('support shape %s', (shape) => {
-  const { row, userALenders } = SHAPE_POLICIES[shape];
+  const { row, userARegions } = SHAPE_POLICIES[shape];
   const policy = (over: Partial<UserRowPolicyRow> = {}): Promise<string> =>
     insertPolicy(pool, { ...row, ...over });
 
-  it('Req 10.1–10.4, 3.1, 3.5: USER_A sees exactly the rows of its lenders (never the NULL-lender row)', async () => {
+  it('Req 10.1–10.4, 3.1, 3.5: USER_A sees exactly the rows of its regions (never the NULL-region row)', async () => {
     await policy();
-    expect(await reportIdsAs(pool, USER_A)).toEqual(reportIdsFor(userALenders));
+    expect(await reportIdsAs(pool, USER_A)).toEqual(reportIdsFor(userARegions));
     expect(await reportIdsAs(pool, USER_A)).not.toContain(5);
   });
 
   it('Req 3.2 / 10: duplicate support rows, array elements and junction paths have no effect', async () => {
     await policy();
-    const expected = [...userALenders].sort();
+    const expected = [...userARegions].sort();
     // The fixture's own duplicates ({L1,L3,L1}, the repeated L1 pair, L2 via teams 1 and 2) collapse to one value.
     expect(await decisionAs(pool, USER_A)).toEqual({
       kind: 'filter',
-      checks: [{ column: 'lender_code', values: expected }],
+      checks: [{ column: 'region_code', values: expected }],
     });
     // Adding more duplicates changes neither the decision nor the visible rows.
     expect(await decisionAs(pool, USER_A, DUPLICATE_SQL[shape])).toEqual({
       kind: 'filter',
-      checks: [{ column: 'lender_code', values: expected }],
+      checks: [{ column: 'region_code', values: expected }],
     });
-    expect(await reportIdsAfter(pool, USER_A, DUPLICATE_SQL[shape])).toEqual(reportIdsFor(userALenders));
+    expect(await reportIdsAfter(pool, USER_A, DUPLICATE_SQL[shape])).toEqual(reportIdsFor(userARegions));
   });
 
   it.each(NO_RECORD_USERS)(
@@ -144,7 +144,7 @@ describe.each(SHAPES)('support shape %s', (shape) => {
       expect(await decisionAs(pool, userId)).toEqual({ kind: 'allow' });
       expect(await reportIdsAs(pool, userId)).toEqual(ALL_REPORT_IDS);
       // A user with records is still filtered under 'allow'.
-      expect(await reportIdsAs(pool, USER_A)).toEqual(reportIdsFor(userALenders));
+      expect(await reportIdsAs(pool, USER_A)).toEqual(reportIdsFor(userARegions));
     }
   );
 
@@ -159,7 +159,7 @@ describe.each(SHAPES)('support shape %s', (shape) => {
     }
     try {
       const id = await policy({ scope_column: 'zz_scope', scope_value: 'on' });
-      expect(await reportIdsAs(pool, USER_A)).toEqual(reportIdsFor(userALenders));
+      expect(await reportIdsAs(pool, USER_A)).toEqual(reportIdsFor(userARegions));
 
       // No support row matches: no record → deny / allow.
       await pool.query(`UPDATE ${QUALIFIED_POLICY_TABLE} SET scope_value = 'off' WHERE id = $1`, [id]);
@@ -177,7 +177,7 @@ describe.each(SHAPES)('support shape %s', (shape) => {
   it('Req 9.1, 9.3: USER_ADMIN bypasses the policy through the (possibly mapped) core assignments table', async () => {
     await policy({ bypass_role_ids: [BYPASS_ROLE_ID] });
     expect(await reportIdsAs(pool, USER_ADMIN)).toEqual(ALL_REPORT_IDS);
-    expect(await reportIdsAs(pool, USER_A)).toEqual(reportIdsFor(userALenders));
+    expect(await reportIdsAs(pool, USER_A)).toEqual(reportIdsFor(userARegions));
     expect(await reportIdsAs(pool, USER_B)).toEqual([]);
   });
 });
@@ -200,19 +200,19 @@ describe('USER_ADMIN as a real record in the user-array shapes', () => {
   );
 });
 
-describe('Req 10.9: supportScope on the fixture region columns', () => {
-  it('pairs: region=north leaves USER_A only L1, region=south only L2; USER_NULLS stays without a record', async () => {
-    const id = await insertPolicy(pool, { scope_column: 'region', scope_value: 'north' });
+describe('Req 10.9: supportScope on the fixture territory columns', () => {
+  it('pairs: territory=north leaves USER_A only L1, territory=south only L2; USER_NULLS stays without a record', async () => {
+    const id = await insertPolicy(pool, { scope_column: 'territory', scope_value: 'north' });
     expect(await reportIdsAs(pool, USER_A)).toEqual(reportIdsFor(['L1']));
     expect(await reportIdsAs(pool, USER_NULLS)).toEqual([]);
     await pool.query(`UPDATE ${QUALIFIED_POLICY_TABLE} SET scope_value = 'south' WHERE id = $1`, [id]);
     expect(await reportIdsAs(pool, USER_A)).toEqual(reportIdsFor(['L2']));
   });
 
-  it('junction: scope on team_lenders.region — north gives L1,L2 (team 1), south gives only L2 (team 2)', async () => {
+  it('junction: scope on team_regions.territory — north gives L1,L2 (team 1), south gives only L2 (team 2)', async () => {
     const id = await insertPolicy(pool, {
       ...SHAPE_POLICIES.junction.row,
-      scope_column: 'region',
+      scope_column: 'territory',
       scope_value: 'north',
     });
     expect(await reportIdsAs(pool, USER_A)).toEqual(reportIdsFor(['L1', 'L2']));
@@ -226,16 +226,16 @@ describe('Req 10.9: supportScope on the fixture region columns', () => {
 describe('Req 10.2, 10.3, 10.5: array kinds created through the repository', () => {
   const base = (support: CreateUserRowPolicyInput['support']): CreateUserRowPolicyInput => ({
     table: { schema: URP_SCHEMA, name: REPORTS_TABLE },
-    targetColumn: 'lender_code',
+    targetColumn: 'region_code',
     support: { schema: URP_SCHEMA, ...support },
   });
   const cases: [SupportShape, CreateUserRowPolicyInput, 'pg_array' | 'jsonb_array'][] = [
     [
       'valueArray',
       base({
-        table: 'user_lender_arrays',
+        table: 'user_region_arrays',
         userColumn: 'user_id',
-        valueColumn: 'lender_codes',
+        valueColumn: 'region_codes',
         valueKind: 'array',
       }),
       'pg_array',
@@ -243,9 +243,9 @@ describe('Req 10.2, 10.3, 10.5: array kinds created through the repository', () 
     [
       'valueJson',
       base({
-        table: 'user_lender_json',
+        table: 'user_region_json',
         userColumn: 'user_id',
-        valueColumn: 'lender_codes',
+        valueColumn: 'region_codes',
         valueKind: 'array',
       }),
       'jsonb_array',
@@ -253,20 +253,20 @@ describe('Req 10.2, 10.3, 10.5: array kinds created through the repository', () 
     [
       'userArray',
       base({
-        table: 'lender_managers',
+        table: 'region_managers',
         userColumn: 'manager_ids',
         userKind: 'array',
-        valueColumn: 'lender_code',
+        valueColumn: 'region_code',
       }),
       'pg_array',
     ],
     [
       'userJson',
       base({
-        table: 'lender_managers_json',
+        table: 'region_managers_json',
         userColumn: 'manager_ids',
         userKind: 'array',
-        valueColumn: 'lender_code',
+        valueColumn: 'region_code',
       }),
       'jsonb_array',
     ],
@@ -293,7 +293,7 @@ describe('Req 10.2, 10.3, 10.5: array kinds created through the repository', () 
       const viaRepo: number[][] = [];
       for (const u of users) viaRepo.push(await reportIdsAs(pool, u));
       expect(viaRepo).toEqual(raw);
-      expect(viaRepo[0]).toEqual(reportIdsFor(SHAPE_POLICIES[shape].userALenders));
+      expect(viaRepo[0]).toEqual(reportIdsFor(SHAPE_POLICIES[shape].userARegions));
     }
   );
 });

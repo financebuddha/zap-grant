@@ -148,7 +148,7 @@ const POLICY_COLUMNS = new Set<string>(['id', ...Object.keys(DEFAULT_POLICY_ROW)
 /**
  * Inserts one row straight into the policy table (as the owner, no validation beyond the table's CHECK
  * constraints) — a stand-in until the task-6 repository exists. Omitted fields take `DEFAULT_POLICY_ROW` (a
- * pair-rows policy on `reports.lender_code` via `user_lenders`, deny/deny, active); spread a
+ * pair-rows policy on `reports.region_code` via `user_regions`, deny/deny, active); spread a
  * `SHAPE_POLICIES[shape].row` to target another shape.
  *
  * @returns the new policy id.

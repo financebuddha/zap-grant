@@ -72,7 +72,7 @@ describe('user-row-policy fixtures', () => {
       expect(await reportIdsAs(pool, null)).toEqual(ALL_REPORT_IDS);
     });
 
-    it('a pair-rows policy: a user with records sees only their lenders, one without sees none', async () => {
+    it('a pair-rows policy: a user with records sees only their regions, one without sees none', async () => {
       await clearPolicies(pool);
       await insertPolicy(pool);
       expect(await reportIdsAs(pool, USER_A)).toEqual(reportIdsFor(['L1', 'L2']));
@@ -81,11 +81,11 @@ describe('user-row-policy fixtures', () => {
     });
 
     it.each(Object.keys(SHAPE_POLICIES) as SupportShape[])(
-      'shape %s gives USER_A its documented lenders',
+      'shape %s gives USER_A its documented regions',
       async (shape) => {
         await clearPolicies(pool);
         await insertPolicy(pool, SHAPE_POLICIES[shape].row);
-        expect(await reportIdsAs(pool, USER_A)).toEqual(reportIdsFor(SHAPE_POLICIES[shape].userALenders));
+        expect(await reportIdsAs(pool, USER_A)).toEqual(reportIdsFor(SHAPE_POLICIES[shape].userARegions));
         expect(await reportIdsAs(pool, USER_B)).toEqual([]);
       }
     );

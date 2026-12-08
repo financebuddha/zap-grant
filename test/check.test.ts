@@ -3,7 +3,7 @@ import { check } from '@/engine/check.js';
 import {
   DEPT_MARKETING,
   FakeAdapter,
-  MODULE_DIGITAL_MARKETING,
+  MODULE_SALES,
   MODULE_UNKNOWN,
   ORG_APPLE,
   ORG_BANANA,
@@ -23,7 +23,7 @@ describe('check — blueprint scenario matrix (section 6, #1-10)', () => {
     const result = await check(adapter, {
       userId: USER_A,
       orgId: ORG_APPLE,
-      module: MODULE_DIGITAL_MARKETING,
+      module: MODULE_SALES,
       action: 'read',
     });
     expect(result).toEqual({
@@ -37,7 +37,7 @@ describe('check — blueprint scenario matrix (section 6, #1-10)', () => {
     const result = await check(adapter, {
       userId: 'user-b',
       orgId: ORG_BANANA,
-      module: MODULE_DIGITAL_MARKETING,
+      module: MODULE_SALES,
       action: 'update',
     });
     expect(result.allowed).toBe(true);
@@ -48,7 +48,7 @@ describe('check — blueprint scenario matrix (section 6, #1-10)', () => {
     const result = await check(adapter, {
       userId: USER_A,
       orgId: ORG_BANANA,
-      module: MODULE_DIGITAL_MARKETING,
+      module: MODULE_SALES,
       action: 'read',
     });
     expect(result).toEqual({ allowed: false });
@@ -59,7 +59,7 @@ describe('check — blueprint scenario matrix (section 6, #1-10)', () => {
     const result = await check(adapter, {
       userId: USER_AA,
       orgId: ORG_APPLE,
-      module: MODULE_DIGITAL_MARKETING,
+      module: MODULE_SALES,
       action: 'read',
     });
     expect(result).toEqual({ allowed: false });
@@ -70,7 +70,7 @@ describe('check — blueprint scenario matrix (section 6, #1-10)', () => {
     const read = await check(adapter, {
       userId: USER_AAA,
       orgId: ORG_APPLE,
-      module: MODULE_DIGITAL_MARKETING,
+      module: MODULE_SALES,
       action: 'read',
     });
     expect(read.allowed).toBe(true);
@@ -78,7 +78,7 @@ describe('check — blueprint scenario matrix (section 6, #1-10)', () => {
     const update = await check(adapter, {
       userId: USER_AAA,
       orgId: ORG_APPLE,
-      module: MODULE_DIGITAL_MARKETING,
+      module: MODULE_SALES,
       action: 'update',
     });
     expect(update).toEqual({ allowed: false });
@@ -89,7 +89,7 @@ describe('check — blueprint scenario matrix (section 6, #1-10)', () => {
     const inApple = await check(adapter, {
       userId: USER_X,
       orgId: ORG_APPLE,
-      module: MODULE_DIGITAL_MARKETING,
+      module: MODULE_SALES,
       action: 'delete',
     });
     expect(inApple).toEqual({
@@ -100,7 +100,7 @@ describe('check — blueprint scenario matrix (section 6, #1-10)', () => {
     const inBanana = await check(adapter, {
       userId: USER_X,
       orgId: ORG_BANANA,
-      module: MODULE_DIGITAL_MARKETING,
+      module: MODULE_SALES,
       action: 'read',
     });
     expect(inBanana).toEqual({ allowed: false });
@@ -111,7 +111,7 @@ describe('check — blueprint scenario matrix (section 6, #1-10)', () => {
     const updateApple = await check(adapter, {
       userId: USER_A7,
       orgId: ORG_APPLE,
-      module: MODULE_DIGITAL_MARKETING,
+      module: MODULE_SALES,
       action: 'update',
     });
     expect(updateApple.allowed).toBe(true);
@@ -119,7 +119,7 @@ describe('check — blueprint scenario matrix (section 6, #1-10)', () => {
     const updateBanana = await check(adapter, {
       userId: USER_A7,
       orgId: ORG_BANANA,
-      module: MODULE_DIGITAL_MARKETING,
+      module: MODULE_SALES,
       action: 'update',
     });
     expect(updateBanana).toEqual({ allowed: false });
@@ -127,7 +127,7 @@ describe('check — blueprint scenario matrix (section 6, #1-10)', () => {
     const readBanana = await check(adapter, {
       userId: USER_A7,
       orgId: ORG_BANANA,
-      module: MODULE_DIGITAL_MARKETING,
+      module: MODULE_SALES,
       action: 'read',
     });
     expect(readBanana.allowed).toBe(true);
@@ -138,7 +138,7 @@ describe('check — blueprint scenario matrix (section 6, #1-10)', () => {
     const result = await check(adapter, {
       userId: USER_Y,
       orgId: ORG_APPLE,
-      module: MODULE_DIGITAL_MARKETING,
+      module: MODULE_SALES,
       action: 'update',
     });
     expect(result).toEqual({ allowed: false });
@@ -149,7 +149,7 @@ describe('check — blueprint scenario matrix (section 6, #1-10)', () => {
     const result = await check(adapter, {
       userId: USER_Z,
       orgId: ORG_APPLE,
-      module: MODULE_DIGITAL_MARKETING,
+      module: MODULE_SALES,
       action: 'read',
     });
     expect(result).toEqual({ allowed: false });
