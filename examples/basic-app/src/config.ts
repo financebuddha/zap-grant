@@ -47,10 +47,10 @@ export const FRANK = 'user-frank'; // no assignments anywhere — always denied
  * access-control code themselves.
  */
 export const accessMap: AccessMap = {
-  'GET /sales-reports': [MODULE_SALES, 'read'],
-  'POST /sales-reports': [MODULE_SALES, 'create'],
-  'PATCH /sales-reports/:id': [MODULE_SALES, 'update'],
-  'DELETE /sales-reports/:id': [MODULE_SALES, 'delete'],
+  'GET /accounts': [MODULE_SALES, 'read'],
+  'POST /accounts': [MODULE_SALES, 'create'],
+  'PATCH /accounts/:id': [MODULE_SALES, 'update'],
+  'DELETE /accounts/:id': [MODULE_SALES, 'delete'],
   // 'manage' is never granted to any non-admin role in seed.ts — only a
   // whole-org admin role (isAdmin: true, departmentId: null) passes check()
   // for it, per src/adapters/backends/pg.ts's buildCheckQuery: an admin

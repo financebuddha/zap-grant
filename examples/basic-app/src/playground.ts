@@ -60,7 +60,7 @@ async function main(): Promise<void> {
   section('Denied: Frank has no assignment anywhere');
   await showExplain('Frank read in Apple', toUuid(FRANK), orgApple, 'read');
 
-  section('Row-level filtering: what does Diana actually SEE in sales_reports?');
+  section('Row-level filtering: what does Diana actually SEE in accounts?');
   const dianaCheck = await check(adapter, {
     userId: toUuid(DIANA),
     orgId: orgApple,
@@ -74,10 +74,10 @@ async function main(): Promise<void> {
       'r',
       1
     );
-    const { rows } = await pool.query(`SELECT title FROM sales_reports r WHERE ${w.sql}`, w.params);
+    const { rows } = await pool.query(`SELECT name FROM accounts r WHERE ${w.sql}`, w.params);
     console.log(
       'Diana (department-scoped) sees:',
-      rows.map((r: { title: string }) => r.title)
+      rows.map((r: { name: string }) => r.name)
     );
   }
 
@@ -95,10 +95,10 @@ async function main(): Promise<void> {
       'r',
       1
     );
-    const { rows } = await pool.query(`SELECT title FROM sales_reports r WHERE ${w.sql}`, w.params);
+    const { rows } = await pool.query(`SELECT name FROM accounts r WHERE ${w.sql}`, w.params);
     console.log(
       'Eve (whole-org) sees:',
-      rows.map((r: { title: string }) => r.title)
+      rows.map((r: { name: string }) => r.name)
     );
   }
 

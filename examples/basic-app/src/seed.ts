@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { assignRole, setGrants } from 'zap-grant';
 import { createPgAdapter } from 'zap-grant/adapters/backends/pg';
@@ -25,8 +25,15 @@ import {
   toUuid,
 } from './config.js';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const migrationsDir = path.join(here, '..', '..', '..', 'migrations');
+// Apply the migrations shipped inside the installed zap-grant package, so the
+// schema always matches the library version in node_modules. The package's
+// CommonJS entry is <package>/dist/cjs/index.cjs.
+const packageRoot = path.resolve(
+  path.dirname(createRequire(import.meta.url).resolve('zap-grant')),
+  '..',
+  '..'
+);
+const migrationsDir = path.join(packageRoot, 'migrations');
 
 async function applyMigrations(pool: pg.Pool): Promise<void> {
   const files = readdirSync(migrationsDir)
@@ -43,7 +50,7 @@ async function main(): Promise<void> {
 
   console.log(`Resetting ${DATABASE_URL} ...`);
   await pool.query(
-    'DROP TABLE IF EXISTS sales_reports, assignments, grants, roles, modules, departments, orgs, users CASCADE'
+    'DROP TABLE IF EXISTS accounts, assignments, grants, role_parents, module_field_catalog, roles, modules, departments, orgs, users CASCADE'
   );
 
   // App-owned table — the library only ever references users(id).
@@ -51,13 +58,13 @@ async function main(): Promise<void> {
 
   await applyMigrations(pool);
 
-  // App-owned protected table, demonstrating scopeWhere (Requirement 6 / README step 5).
+  // App-owned protected table, demonstrating scopeWhere (README, Quickstart step 4).
   await pool.query(`
-    CREATE TABLE sales_reports (
+    CREATE TABLE accounts (
       id uuid PRIMARY KEY,
       org_id uuid NOT NULL,
       department_id uuid,
-      title text NOT NULL
+      name text NOT NULL
     )
   `);
 
@@ -145,13 +152,13 @@ async function main(): Promise<void> {
   await assignRole(adapter, { userId: toUuid(EVE), roleId: roleAdmin, orgId: orgApple, departmentId: null });
   // Frank gets no assignment at all — always denied.
 
-  console.log('Seeding sales_reports rows (for scopeWhere row-filtering demo)...');
+  console.log('Seeding accounts rows (for scopeWhere row-filtering demo)...');
   await pool.query(
-    `INSERT INTO sales_reports (id, org_id, department_id, title) VALUES
-      ($1, $2, $3, 'Apple Q1 marketing spend'),
-      ($4, $2, $5, 'Apple internal tooling notes'),
-      ($6, $7, $3, 'Banana Q1 marketing spend'),
-      ($8, $2, NULL, 'Apple-wide announcement')`,
+    `INSERT INTO accounts (id, org_id, department_id, name) VALUES
+      ($1, $2, $3, 'Globex (Apple, marketing)'),
+      ($4, $2, $5, 'Initech (Apple, tech)'),
+      ($6, $7, $3, 'Umbrella (Banana, marketing)'),
+      ($8, $2, NULL, 'Acme (Apple, org-wide)')`,
     [randomUUID(), orgApple, deptMarketing, randomUUID(), deptTech, randomUUID(), orgBanana, randomUUID()]
   );
 

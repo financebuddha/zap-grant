@@ -66,12 +66,12 @@ merged, with the maintainer confirming each step.
         under `test/readme/`.
   - _Requirements: 4.2, 4.4_
 
-- [~] 7. Example uses public entry points only
-  - [~] 7.1 In `examples/basic-app/src/server.ts`, replace the Express adapter import with a local middleware
+- [x] 7. Example uses public entry points only
+  - [x] 7.1 In `examples/basic-app/src/server.ts`, replace the Express adapter import with a local middleware
         that calls `enforce` directly, maps `ForbiddenError` to 403, and stores the scope in `res.locals`.
-  - [~] 7.2 Move the example's tables, seed data (`seed.ts`, `config.ts`, `playground.ts`) and README to the
+  - [x] 7.2 Move the example's tables, seed data (`seed.ts`, `config.ts`, `playground.ts`) and README to the
         synthetic domain. Update the example's `description`, which still mentions "Express middleware".
-  - [~] 7.3 Add `examples/basic-app/scripts/smoke.mjs`. It starts the server, waits up to 30 s for `/health`,
+  - [x] 7.3 Add `examples/basic-app/scripts/smoke.mjs`. It starts the server, waits up to 30 s for `/health`,
         expects 200 with only in-scope rows for a permitted user and 403 for a denied one, and prints the server
         log on failure. Run it locally against the packed tarball.
   - _Requirements: 5.1, 5.3_

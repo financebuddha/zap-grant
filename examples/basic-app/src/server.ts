@@ -1,73 +1,70 @@
 import { randomUUID } from 'node:crypto';
 import express from 'express';
-import type { Request, RequestHandler } from 'express';
+import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import pg from 'pg';
 import {
   assignRole,
-  DuplicateAssignmentError,
-  ForbiddenError,
-  InvalidReferenceError,
+  enforce,
+  isDuplicateAssignmentError,
+  isForbiddenError,
+  isInvalidReferenceError,
   scopeWhere,
   type Scope,
 } from 'zap-grant';
 import { createPgAdapter } from 'zap-grant/adapters/backends/pg';
-import { accessMiddleware } from 'zap-grant/adapters/frameworks/express';
 import { accessMap, DATABASE_URL, publicFields, toUuid } from './config.js';
 
 const pool = new pg.Pool({ connectionString: DATABASE_URL });
 const adapter = createPgAdapter(pool);
+const enforceAccess = enforce(accessMap, publicFields, adapter);
 
 const app = express();
 app.use(express.json());
 
-// Express 4 does not catch a rejected promise from an async handler — an
-// unhandled rejection would crash the process instead of returning a 500.
-// This forwards it to the error-handling middleware instead.
-function asyncHandler(
-  fn: (req: express.Request, res: express.Response) => Promise<void>
-): express.RequestHandler {
+// Express 4 does not catch a rejected promise from an async handler; this
+// forwards it to the error-handling middleware instead of crashing.
+function asyncHandler(fn: (req: Request, res: Response) => Promise<void>): RequestHandler {
   return (req, res, next) => {
     fn(req, res).catch(next);
   };
 }
 
-// The cast is needed because accessMiddleware's signature is deliberately
-// transport-agnostic (MinimalRequest/unknown/unknown), not Express-typed —
-// that's what lets it also work with Connect or Fastify's `.use()`.
-const guard = accessMiddleware(accessMap, publicFields, adapter, {
-  // The default `${req.method} ${req.path}` key uses the RESOLVED url (e.g.
-  // "/sales-reports/42"), which never matches a templated accessMap key
-  // like "PATCH /sales-reports/:id". Express only populates
-  // `req.route` once routing has matched a specific route — NOT yet when a
-  // blanket `app.use(...)` middleware runs before any route is matched.
-  // That's why this is mounted per-route below (`app.patch('/x/:id', guard,
-  // handler)`), not as a single `app.use(guard)`: only per-route mounting
-  // guarantees `req.route` is already populated when `keyFromRequest` runs.
-  keyFromRequest: (req) => {
-    const r = req as unknown as Request;
-    const routePath = (r.route as { path?: string } | undefined)?.path ?? r.path;
-    return `${r.method} ${routePath}`;
-  },
-  // DEMO ONLY: real auth would verify a signed JWT and read its `uid` claim
-  // (whatever it's actually called — userId/user_id/uid/sub), plus an org
-  // header/claim. This just trusts two plain headers so the example has no
-  // auth-library dependency to install. `toUuid` turns the readable header
-  // value ("user-alice") into the real stored UUID — purely a seed-data
-  // convenience, not something a real app needs. This is NOT called at all
-  // for publicFields endpoints (e.g. /health) — accessMiddleware bypasses
-  // ctxFromRequest for those, since a public endpoint may have no auth
-  // context to extract.
-  ctxFromRequest: (req) => {
-    const r = req as unknown as Request;
-    const userId = r.header('x-user-id');
-    const orgId = r.header('x-org-id');
-    if (!userId) throw new Error('Missing x-user-id header (demo-only auth stand-in)');
-    return { userId: toUuid(userId), orgId: orgId ? toUuid(orgId) : '' };
-  },
-}) as unknown as RequestHandler;
+/**
+ * The access guard: about fifteen lines of app code around the library's
+ * `enforce`. It is mounted per route (`app.get('/x/:id', guard, handler)`),
+ * not with `app.use(guard)`, because Express sets `req.route` only once a
+ * route has matched, and the templated path (`/accounts/:id`) is what the
+ * accessMap keys on.
+ *
+ * DEMO ONLY: the `x-user-id` / `x-org-id` headers stand in for real auth. A
+ * real app reads the user id from a verified token. `toUuid` turns the
+ * readable header value ("user-alice") into the stored UUID.
+ */
+const guard: RequestHandler = (req, res, next) => {
+  const routePath = (req.route as { path?: string } | undefined)?.path ?? req.path;
+  const key = `${req.method} ${routePath}`;
+  const userId = req.header('x-user-id');
+  const orgId = req.header('x-org-id');
+  if (!publicFields.includes(key) && (!userId || !orgId)) {
+    res.status(401).json({ error: 'x-user-id and x-org-id headers are required (demo-only auth)' });
+    return;
+  }
+  enforceAccess(key, { userId: toUuid(userId ?? ''), orgId: toUuid(orgId ?? '') })
+    .then((scope) => {
+      res.locals.scope = scope; // a Scope on allow; null for a publicFields entry
+      next();
+    })
+    .catch(next); // ForbiddenError -> the error handler below -> 403
+};
+
+function scopeOf(res: Response): Scope {
+  const scope = res.locals.scope as Scope | null | undefined;
+  if (!scope) throw new Error('no scope: this route is not behind the guard');
+  return scope;
+}
 
 const scopedTables = {
-  sales_reports: { org: 'org_id', department: 'department_id', nullDepartmentIsShared: true },
+  accounts: { org: 'org_id', department: 'department_id', nullDepartmentIsShared: true },
 };
 
 app.get('/health', (_req, res) => {
@@ -75,47 +72,37 @@ app.get('/health', (_req, res) => {
 });
 
 app.get(
-  '/sales-reports',
+  '/accounts',
   guard,
-  asyncHandler(async (req, res) => {
-    const scope = (req as unknown as { accessScope?: Scope }).accessScope;
-    if (!scope) {
-      res.status(500).json({ error: 'no scope attached — this should not happen for a mapped endpoint' });
-      return;
-    }
-    const w = scopeWhere(scope, scopedTables.sales_reports, 'r', 1);
-    const { rows } = await pool.query(`SELECT * FROM sales_reports r WHERE ${w.sql}`, w.params);
+  asyncHandler(async (_req, res) => {
+    const w = scopeWhere(scopeOf(res), scopedTables.accounts, 'a', 1);
+    const { rows } = await pool.query(`SELECT * FROM accounts a WHERE ${w.sql} ORDER BY a.name`, w.params);
     res.json(rows);
   })
 );
 
 app.post(
-  '/sales-reports',
+  '/accounts',
   guard,
   asyncHandler(async (req, res) => {
-    const scope = (req as unknown as { accessScope?: Scope }).accessScope;
-    const title = (req.body as { title?: string } | undefined)?.title ?? 'Untitled';
-    if (!scope || scope.wholeOrg) {
-      // Whole-org admin: pick any department the org has, or null (org-wide row).
-      await pool.query(
-        'INSERT INTO sales_reports (id, org_id, department_id, title) VALUES ($1, $2, NULL, $3)',
-        [randomUUID(), scope?.orgId, title]
-      );
-    } else {
-      await pool.query(
-        'INSERT INTO sales_reports (id, org_id, department_id, title) VALUES ($1, $2, $3, $4)',
-        [randomUUID(), scope.orgId, scope.departmentIds[0], title]
-      );
-    }
+    const scope = scopeOf(res);
+    const name = (req.body as { name?: string } | undefined)?.name ?? 'Unnamed account';
+    // A whole-org admin creates an org-wide row; anyone else creates it in their first department.
+    const departmentId = scope.wholeOrg ? null : (scope.departmentIds[0] ?? null);
+    await pool.query('INSERT INTO accounts (id, org_id, department_id, name) VALUES ($1, $2, $3, $4)', [
+      randomUUID(),
+      scope.orgId,
+      departmentId,
+      name,
+    ]);
     res.status(201).json({ created: true });
   })
 );
 
 // Admin operations (assignRole/setGrants/revokeRole/copyAssignments) are
-// plain functions, not something either framework adapter wraps for you —
-// this route is how an app wires one into its own endpoint, gated by the
-// same `guard`/accessMap as any other route (see config.ts's comment on
-// 'POST /admin/assignments' for why this needs no dedicated admin module).
+// plain functions; this route is how an app wires one into its own endpoint,
+// gated by the same guard and accessMap as any other route (see config.ts's
+// comment on 'POST /admin/assignments').
 app.post(
   '/admin/assignments',
   guard,
@@ -140,30 +127,28 @@ app.post(
   })
 );
 
-app.patch('/sales-reports/:id', guard, (req, res) => {
-  // Reaching here means accessMiddleware already allowed `sales: update`.
+app.patch('/accounts/:id', guard, (req, res) => {
+  // Reaching here means the guard already allowed `sales: update`.
   res.json({ updated: req.params.id });
 });
 
-app.delete('/sales-reports/:id', guard, (req, res) => {
+app.delete('/accounts/:id', guard, (req, res) => {
   res.json({ deleted: req.params.id });
 });
 
-// Error-handling middleware: translates the library's typed errors into
-// HTTP status codes. This translation is the app's job, never the
-// library's (see README step 4) — the admin-op errors below are the same
-// typed errors on every adapter (pg/mongo/memory), so this mapping doesn't
-// change if the backend does.
-app.use((err: unknown, _req: express.Request, res: express.Response, next: express.NextFunction) => {
-  if (err instanceof ForbiddenError) {
+// Translating the library's typed errors into HTTP status codes is the
+// app's job, never the library's. The errors are plain `Error` instances
+// identified with the `isXError` type guards, not classes.
+app.use((err: unknown, _req: Request, res: Response, next: NextFunction) => {
+  if (isForbiddenError(err)) {
     res.status(403).json({ error: 'forbidden', endpoint: err.endpointKey });
     return;
   }
-  if (err instanceof DuplicateAssignmentError) {
+  if (isDuplicateAssignmentError(err)) {
     res.status(409).json({ error: 'duplicate assignment', assignment: err.assignment });
     return;
   }
-  if (err instanceof InvalidReferenceError) {
+  if (isInvalidReferenceError(err)) {
     res.status(400).json({ error: 'invalid reference', field: err.field, value: err.value });
     return;
   }
@@ -175,10 +160,8 @@ app.listen(port, () => {
   console.log(`Sample app listening on http://localhost:${port}`);
   console.log('Try:');
   console.log(`  curl http://localhost:${port}/health`);
+  console.log(`  curl -H "x-user-id: user-alice" -H "x-org-id: org-apple" http://localhost:${port}/accounts`);
   console.log(
-    `  curl -H "x-user-id: user-alice" -H "x-org-id: org-apple" http://localhost:${port}/sales-reports`
-  );
-  console.log(
-    `  curl -H "x-user-id: user-diana" -H "x-org-id: org-apple" -X PATCH http://localhost:${port}/sales-reports/1`
+    `  curl -H "x-user-id: user-diana" -H "x-org-id: org-apple" -X PATCH http://localhost:${port}/accounts/1`
   );
 });

@@ -39,3 +39,13 @@ build output remains.
   today, and task 11.6 deletes every tag, so the maintainer creates `v0.1.0` on the squashed `main` after task 11.
 - Extracting the quickstart (`test/readme/quickstart.ts`) found two README errors, now fixed: the `accessMap` literal
   did not type as `AccessMap`, and `scopeWhere` was called with a `Scope | null`.
+
+## Example (task 7)
+
+- 2026-12-08: `examples/basic-app` installed from the `npm pack` tarball in a scratch copy: example typecheck passes,
+  seed runs twice in a row, `scripts/smoke.mjs` passes (Alice 200 with 2 in-scope rows; Frank and Alice-in-Banana
+  403), and the playground runs. Against the previous `server.ts`, the smoke script fails with
+  `ERR_PACKAGE_PATH_NOT_EXPORTED`, as intended.
+- Also fixed while there: the error handler used `instanceof` on error types that are interfaces (it could not
+  compile), and reseeding failed because the seed's `DROP TABLE` list missed `role_parents` and
+  `module_field_catalog`.
