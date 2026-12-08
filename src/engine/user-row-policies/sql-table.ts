@@ -74,9 +74,9 @@ function assertOptionalBoolean(value: unknown, fallback: boolean, field: string)
  * @throws {ConfigError} if a name is not a plain identifier or a flag is not a boolean.
  * @example
  * const { sql } = generateUserRowPolicyTableSql({
- *   schema: 'mis_ingestion',
- *   table: 'processing_email',
- *   policySchema: 'mis_ingestion',
+ *   schema: 'crm',
+ *   table: 'accounts',
+ *   policySchema: 'crm',
  * });
  */
 export function generateUserRowPolicyTableSql(opts: UserRowPolicyTableSqlOptions): { sql: string } {

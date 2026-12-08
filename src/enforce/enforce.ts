@@ -20,7 +20,7 @@ import type { AccessMap, EnforceContext, EnforceOptions } from '@/enforce/types.
  * @throws {ForbiddenError} When the endpoint is denied or not found in `accessMap`/`publicFields`.
  * @example
  * const enforceAccess = enforce(accessMap, publicFields, repository);
- * const scope = await enforceAccess('Query.marketingReports', { userId, orgId });
+ * const scope = await enforceAccess('Query.accounts', { userId, orgId });
  */
 export function enforce(
   accessMap: AccessMap,

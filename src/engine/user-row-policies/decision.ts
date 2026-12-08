@@ -52,8 +52,8 @@ export function parseUserRowDecision(raw: unknown): UserRowDecision {
  * @returns `{ sql, params }` with `params` to append at `paramOffset`.
  * @throws {ConfigError} if `alias` or a column is not a plain identifier, or `paramOffset` is not an integer ≥ 1.
  * @example
- * const w = userRowDecisionWhere({ kind: 'filter', checks: [{ column: 'lender_code', values: ['UNITY'] }] }, 'r', 2);
- * // w.sql === '"r"."lender_code"::text = ANY($2::text[])', w.params === [['UNITY']]
+ * const w = userRowDecisionWhere({ kind: 'filter', checks: [{ column: 'region_code', values: ['EMEA'] }] }, 'r', 2);
+ * // w.sql === '"r"."region_code"::text = ANY($2::text[])', w.params === [['EMEA']]
  */
 export function userRowDecisionWhere(
   decision: UserRowDecision,

@@ -64,7 +64,7 @@ export interface GrantModuleRowConstraintInput {
  *   `moduleKey`, or if the supplied fields resolve to more than one table.
  * @example
  * await grantModuleRowConstraint(catalog, rowPolicyRepo, {
- *   moduleKey: 'processing', fields: [{ fieldKey: 'lenderCode', allowedValues: ['X'] }], roleId, orgId,
+ *   moduleKey: 'accounts', fields: [{ fieldKey: 'regionCode', allowedValues: ['X'] }], roleId, orgId,
  * });
  */
 export async function grantModuleRowConstraint(

@@ -17,9 +17,9 @@ import type {
  * @throws {InvalidReferenceError} for a missing table/column or a declared kind that does not match the column.
  * @example
  * await createUserRowPolicy(repo, {
- *   table: { schema: 'mis_ingestion', name: 'processing_email' },
- *   targetColumn: 'lender_code',
- *   support: { schema: 'mis_ingestion', table: 'mis_lender_assignments', userColumn: 'user_id', valueColumn: 'lender_code' },
+ *   table: { schema: 'crm', name: 'accounts' },
+ *   targetColumn: 'region_code',
+ *   support: { schema: 'crm', table: 'account_assignments', userColumn: 'user_id', valueColumn: 'region_code' },
  *   whenNoRecord: 'allow',
  * });
  */
@@ -77,7 +77,7 @@ export async function getUserRowPolicy(
  * @returns policies ordered by protected table, then creation time.
  * @throws {ConfigError} if the filter's table names are not plain identifiers.
  * @example
- * const policies = await listUserRowPolicies(repo, { table: { schema: 'mis_ingestion', name: 'processing_email' } });
+ * const policies = await listUserRowPolicies(repo, { table: { schema: 'crm', name: 'accounts' } });
  */
 export async function listUserRowPolicies(
   repository: UserRowPolicyRepository,

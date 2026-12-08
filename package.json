@@ -59,7 +59,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "db:generate": "drizzle-kit generate",
-    "docs": "typedoc",
+    "docs": "typedoc --out api-docs --entryPoints src/index.ts --entryPoints src/adapters/backends/pg.ts --entryPoints src/testing/index.ts",
     "playground": "tsx scripts/playground.ts",
     "playground:web": "tsx scripts/playground/web/server.ts",
     "release:dry-run": "node scripts/release.mjs",

@@ -15,11 +15,11 @@ merged, with the maintainer confirming each step.
         record the first `scan tree` hit count in `specs/open-source-readiness/progress.md`. Counts only, no terms.
   - _Requirements: 1.1, 1.2, 1.4, 2.1, 2.2_
 
-- [~] 2. Scrub library source
-  - [~] 2.1 Rewrite the TSDoc `@example` blocks in `src/engine/user-row-policies/*.ts`,
+- [x] 2. Scrub library source
+  - [x] 2.1 Rewrite the TSDoc `@example` blocks in `src/engine/user-row-policies/*.ts`,
         `src/engine/module-field-catalog/admin.ts`, `src/adapters/backends/pg-user-row-policies.ts` and any other
         `src/` hit to use the synthetic domain (`crm`, `accounts`, `region_code`, `account_assignments`, `tax_id`).
-  - [~] 2.2 `scan tree` reports zero hits under `src/`. `npm run docs` runs with no new warnings.
+  - [x] 2.2 `scan tree` reports zero hits under `src/`. `npm run docs` runs with no new warnings.
   - _Requirements: 1.1, 1.3, 1.6_
 
 - [~] 3. Scrub tests
