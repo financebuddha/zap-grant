@@ -17,7 +17,10 @@
     "forceConsistentCasingInFileNames": true,
     "baseUrl": ".",
     "paths": {
-      "@/*": ["src/*"]
+      "@/*": ["src/*"],
+      "zap-grant": ["src/index.ts"],
+      "zap-grant/adapters/backends/pg": ["src/adapters/backends/pg.ts"],
+      "zap-grant/testing": ["src/testing/index.ts"]
     }
   },
   "include": ["src", "test", "scripts"],

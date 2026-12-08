@@ -58,10 +58,10 @@ merged, with the maintainer confirming each step.
         to the PR description when the PR is opened._
   - _Requirements: 3.1, 3.2, 3.3, 3.4_
 
-- [~] 6. README matches what ships
-  - [~] 6.1 Rewrite `README.md` so it covers only the Postgres adapter, the functions-only API, row and column
+- [x] 6. README matches what ships
+  - [x] 6.1 Rewrite `README.md` so it covers only the Postgres adapter, the functions-only API, row and column
         policies, and migrations. Remove every MongoDB, in-memory, Express/Apollo adapter and CLI reference.
-  - [~] 6.2 Change the install section to `npm install github:financebuddha/zap-grant#v0.1.0`, with a note that
+  - [x] 6.2 Change the install section to `npm install github:financebuddha/zap-grant#v0.1.0`, with a note that
         npm publication is pending. Check that the quickstart compiles by extracting it into a typechecked file
         under `test/readme/`.
   - _Requirements: 4.2, 4.4_

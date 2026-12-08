@@ -32,3 +32,10 @@ Rewritten in place (consumer references replaced with generic wording): `specs/a
 
 The `main-code-dist` branch (R1.5) is not rebuilt: task 11.6 deletes every branch other than `main`, so no committed
 build output remains.
+
+## README (task 6)
+
+- The documented install, `npm install github:financebuddha/zap-grant#v0.1.0`, needs a `v0.1.0` tag. No tag exists
+  today, and task 11.6 deletes every tag, so the maintainer creates `v0.1.0` on the squashed `main` after task 11.
+- Extracting the quickstart (`test/readme/quickstart.ts`) found two README errors, now fixed: the `accessMap` literal
+  did not type as `AccessMap`, and `scopeWhere` was called with a `Scope | null`.

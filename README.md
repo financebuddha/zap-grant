@@ -24,9 +24,22 @@ checks (sections 8–9 below).
 
 ## Install
 
+`zap-grant` is not on the npm registry yet; publication is pending. Until it
+is, install a tagged release straight from GitHub. npm builds `dist/` from
+source during the install (the package's `prepare` script):
+
 ```sh
-npm install zap-grant pg
+npm install github:financebuddha/zap-grant#v0.1.0 pg
 ```
+
+Requirements: Node.js 18 or later, and PostgreSQL 15 or later (the schema uses
+`UNIQUE NULLS NOT DISTINCT`). `pg` 8 or later is an optional peer dependency,
+needed only for the Postgres adapter (`zap-grant/adapters/backends/pg`).
+
+The package has three entry points: `zap-grant` (the functions and types),
+`zap-grant/adapters/backends/pg` (the Postgres adapter and SQL generators) and
+`zap-grant/testing` (coverage assertions for your own test suite). Each ships
+as ESM and CommonJS with type declarations.
 
 ## Wiring up a new project
 
@@ -110,15 +123,15 @@ or `action_not_granted`).
 ### 3. Enforce access for every endpoint, from one map
 
 `enforce` is plain and framework-agnostic — call it from any transport's
-"before the handler runs" hook (an Express/Fastify middleware, a GraphQL
-resolver wrapper, a gRPC interceptor, or directly in a handler).
+"before the handler runs" hook (an HTTP middleware, a resolver wrapper, an
+RPC interceptor, or directly in a handler).
 
 ```ts
-import { enforce } from 'zap-grant';
+import { enforce, type AccessMap } from 'zap-grant';
 
-const accessMap = {
+const accessMap: AccessMap = {
   'Query.salesReports': ['sales', 'read'],
-  'Mutation.updateCampaign': ['sales', 'update'],
+  'Mutation.updateAccount': ['sales', 'update'],
 };
 const publicFields = ['Query.health'];
 
@@ -126,7 +139,7 @@ const enforceAccess = enforce(accessMap, publicFields, repository);
 
 // anywhere, for any endpoint key:
 const scope = await enforceAccess('Query.salesReports', { userId, orgId });
-// throws ForbiddenError on deny; returns null for a publicFields entry
+// throws ForbiddenError on deny; returns a Scope on allow, or null for a publicFields entry
 ```
 
 ### 4. Filter rows with the returned scope
@@ -144,8 +157,10 @@ const scopedTables = {
   announcements: { org: 'org_id', department: 'department_id', nullDepartmentIsShared: true },
 };
 
-const w = scopeWhere(scope, scopedTables.sales_reports, 'r', 1);
-db.query(`SELECT * FROM sales_reports r WHERE ${w.sql}`, w.params);
+if (scope) {
+  const w = scopeWhere(scope, scopedTables.sales_reports, 'r', 1);
+  await db.query(`SELECT * FROM sales_reports r WHERE ${w.sql}`, w.params);
+}
 ```
 
 `scopeWhere` fails closed: a table with a department column must also declare
@@ -394,8 +409,7 @@ evaluation function runs as invoker by default, so the querying role needs read 
 the policy table and core assignment data it consults; grant least privilege. The app role
 should be `NOBYPASSRLS` and must not have unintended direct access paths that bypass RLS.
 Superusers/table owners/bypass roles can bypass RLS by Postgres rules. See
-`specs/row-level-policies/requirements.md` and `specs/row-level-policies/integration.md`
-for details and evolving semantics.
+`specs/row-level-policies/integration.md` for details and evolving semantics.
 
 ### 9. Column-level masking (Postgres shared view, experimental)
 
@@ -582,13 +596,11 @@ await grantModuleScope(catalog, rowPolicyRepo, { moduleKey: 'email_management', 
 Any registered field can be used for a column grant, a row constraint,
 both, or neither — registering it only makes it *eligible*, never
 *subject to*, either mechanism; RLS/CLSV adoption per field stays entirely
-optional. See `specs/module-field-catalog/requirements.md` and
-`specs/module-field-catalog/design.md` for the full model, including why
-the catalog is a plain in-process object (not a database table) and why
-that's what makes "never admin-writable" an actual guarantee rather than
+optional. The catalog is a plain in-process object (not a database table),
+which is what makes "never admin-writable" an actual guarantee rather than
 a convention.
 
-`createModuleFieldCatalog` above is the in-memory option: entries live in
+`createModuleFieldCatalog` above is the in-code option: entries live in
 reviewed application code, loaded once at startup. If you'd rather manage
 entries through an admin UI the same way roles/grants/policies already are,
 use the persisted option instead — a `module_field_catalog` table, a
@@ -618,8 +630,7 @@ await createModuleFieldCatalogEntry(repository, {
 const catalog = await loadModuleFieldCatalog(repository);
 ```
 
-See `specs/module-field-catalog-persistence/` for the full requirements and
-design of the persisted option.
+See `specs/module-field-catalog-ddl/` for the persisted option's table DDL.
 
 If you're not using the library's own Drizzle-managed migrations (e.g. a
 custom schema/table name), `generateModuleFieldCatalogBaseSql` generates the
@@ -709,10 +720,8 @@ grants[0].extra?.created_at; // Date
 The column must exist on the listed table (an app-owned `users` table without
 `created_at` would make `listUsers({ orderBy: { column: 'created_at' } })` fail
 with Postgres's own "column does not exist"); names are validated as
-identifiers (`ConfigError` otherwise). See
-`specs/audit-metadata/` for the full model, including why
-`created_at`/`created_by` are immutable even against an `UPDATE` that
-explicitly tries to change them.
+identifiers (`ConfigError` otherwise). `created_at`/`created_by` are
+immutable even against an `UPDATE` that explicitly tries to change them.
 
 ### 12. Remove, rename, deactivate and org-scoped grants (admin UIs)
 
@@ -902,7 +911,7 @@ uniqueness error to this. `InvalidReferenceError` is thrown by
 `moduleId`/`toUserId` was never registered — Postgres enforces this via
 foreign keys, normalized from the raw constraint-violation error. `DuplicateNameError`
 is thrown by `updateRole`/`updateDepartment` when the new name is already taken. Translating
-any of these into a transport response (GraphQL error, HTTP 403) is your
+any of these into a transport response (an HTTP 403, an RPC error) is your
 app's job.
 
 ## Development
@@ -958,9 +967,21 @@ version, rolls `## Unreleased` into a dated version heading, commits, tags
 `.github/workflows/publish.yml`, which re-runs the full quality gate and
 publishes from CI using an `NPM_TOKEN` secret — no publish credential ever
 needs to live on a contributor's machine. That workflow refuses to publish
-while `package.json` still has `"private": true` (a deliberate safety brake,
-not a bug) and verifies the pushed tag matches `package.json`'s version
+if `package.json` has `"private": true` or a `license` that is not a valid
+SPDX expression (a deliberate safety brake), and verifies the pushed tag matches `package.json`'s version
 before attempting anything. The target registry defaults to the public npm
 registry and is configurable via the `NPM_REGISTRY_URL` repository variable
 (e.g. point it at GitHub Packages instead — note that requires a scoped
 package name, which `zap-grant` doesn't currently have).
+
+## Contributing and security
+
+See `CONTRIBUTING.md` for the workflow and the DCO sign-off every commit
+needs. Report vulnerabilities privately as described in `SECURITY.md`, not in
+a public issue.
+
+## License
+
+Apache License 2.0. See `LICENSE` and `NOTICE`.
+
+Copyright 2026 Zap Private Limited.
