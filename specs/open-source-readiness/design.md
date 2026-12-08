@@ -158,7 +158,7 @@ Every step below needs the maintainer's explicit go-ahead at the time it runs (R
    delete the comment through `gh api`. Run it again until clean.
 6. **Delete every other branch and tag** on `origin`. Delete local branches only after the mirror backup is
    confirmed.
-7. **GitHub Support.** Ask them to purge `refs/pull/*` for PRs #1 to #16 and the cached commit views. Do not
+7. **GitHub Support.** Ask them to purge `refs/pull/*` for PRs #1 to #17 (#17 is the open-source-readiness PR itself, whose diff shows removed lines) and the cached commit views. Do not
    announce or publish until they confirm, then run `scan history` against a fresh `--mirror` clone, which includes
    `refs/pull/*` (R2.5).
 

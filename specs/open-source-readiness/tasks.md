@@ -113,7 +113,7 @@ merged, with the maintainer confirming each step.
   - [!] 11.4 Close the open PRs #4, #5 and #7 with a note.
   - [!] 11.5 Run `scan github`, edit or delete each PR body and comment that has a hit, and repeat until clean.
   - [!] 11.6 Delete every other branch and tag on `origin`.
-  - [!] 11.7 File the GitHub Support request to purge `refs/pull/*` for PRs #1–#16 and the cached commit views.
+  - [!] 11.7 File the GitHub Support request to purge `refs/pull/*` for PRs #1–#17 and the cached commit views.
         After they confirm, run `scan history` on a fresh `--mirror` clone, which includes `refs/pull/*`.
         _Blocked (2026-12-08): runs only after this branch is approved and merged, with the maintainer confirming
         each step (R2.6). Not started. Read-only baseline: `scan history` over the local refs reports 820 hits in 74
