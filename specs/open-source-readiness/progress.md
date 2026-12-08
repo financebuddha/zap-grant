@@ -85,3 +85,9 @@ Postgres 16 in Docker.
 | `scan dir` on the unpacked tarball | 0 hits |
 
 Not covered here: `scan history` and `scan github` (task 11), and a real CI run of the new jobs (task 8.4).
+
+## History baseline (read-only, 2026-12-08)
+
+`scan history` over every local ref (local branches and remote-tracking refs, before any cleanup): 820 hits in 74
+commits, 0 in ref names. Task 11.2's orphan commit leaves all of them behind; GitHub's `refs/pull/*` keep them until
+the Support purge in 11.7.
