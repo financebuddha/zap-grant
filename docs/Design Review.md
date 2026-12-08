@@ -16,6 +16,9 @@
 
 The important lifecycle finding: **this is pre-usage, not post-ship.** `package.json` is still `"private": true` / `"UNLICENSED"`; `CHANGELOG.md:10` says "the package has never been published"; all real work is on `main-code` while `main`/`staging` sit at the initial commit; the changelog's removal rationale says multi-backend support was cut "without a second real consumer to justify it" — i.e. exactly **one** internal consumer. Specs reference files that don't exist, the README says RLS is *read-only SELECT* (`README.md:321`) while the generator now emits `FOR ALL ... USING/WITH CHECK` (`src/engine/row-policies/sql.ts:293-296`), and the integration doc says `FORCE ROW LEVEL SECURITY` (`docs/Row & Column Security Integration.md:220`) while the code deliberately emits `ENABLE`. That's the good news: **you still get to fix the design before it hardens into a 1.0 contract.**
 
+> **Superseded (2026-12-08):** the package is now Apache-2.0 licensed and no longer `"private"`; see
+> `specs/open-source-readiness/`.
+
 ---
 
 ## 2. What is genuinely excellent

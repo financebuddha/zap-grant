@@ -42,18 +42,20 @@ merged, with the maintainer confirming each step.
         could reach zero; 7.2 keeps the README, description and seed-data review._
   - _Requirements: 1.1, 1.3, 1.4, 1.5, 1.7_
 
-- [~] 5. License and package metadata
-  - [~] 5.1 Replace `LICENSE.md` with the unmodified Apache-2.0 text in `LICENSE`, and add `NOTICE` (Copyright
+- [!] 5. License and package metadata
+  - [x] 5.1 Replace `LICENSE.md` with the unmodified Apache-2.0 text in `LICENSE`, and add `NOTICE` (Copyright
         2026 Zap Private Limited).
-  - [~] 5.2 In `package.json`, set `"license": "Apache-2.0"`, remove `"private"`, and add `author`, `repository`,
+  - [x] 5.2 In `package.json`, set `"license": "Apache-2.0"`, remove `"private"`, and add `author`, `repository`,
         `homepage` and `bugs`. Add `LICENSE` and `NOTICE` to `files`. Then `npm pack --dry-run` lists both files
         and no tests, specs or fixtures.
-  - [~] 5.3 Add `SECURITY.md` (private advisories, supported versions). In `CONTRIBUTING.md`, remove the
+  - [x] 5.3 Add `SECURITY.md` (private advisories, supported versions). In `CONTRIBUTING.md`, remove the
         internal-only wording and add DCO sign-off.
-  - [~] 5.4 Change the `publish.yml` guard so it fails on `"private": true` or a license that isn't a valid SPDX
+  - [x] 5.4 Change the `publish.yml` guard so it fails on `"private": true` or a license that isn't a valid SPDX
         identifier, and update its header comment.
-  - [~] 5.5 Record the owner's approval (name, role, date) in the PR description. **Merge is blocked until it is
+  - [!] 5.5 Record the owner's approval (name, role, date) in the PR description. **Merge is blocked until it is
         there.**
+        _Blocked (2026-12-08): no PR is open yet and the owner's approval is not recorded. The maintainer adds it
+        to the PR description when the PR is opened._
   - _Requirements: 3.1, 3.2, 3.3, 3.4_
 
 - [~] 6. README matches what ships

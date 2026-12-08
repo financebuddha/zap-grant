@@ -3,9 +3,16 @@
   "version": "0.1.0",
   "description": "Org/department/role access control: a plain data model, one check query, and framework-agnostic enforcement.",
   "type": "module",
-  "private": true,
-  "license": "UNLICENSED",
-  "author": "Zap Data <engineering@zapdata.in>",
+  "license": "Apache-2.0",
+  "author": "Zap Private Limited",
+  "homepage": "https://github.com/financebuddha/zap-grant#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/financebuddha/zap-grant.git"
+  },
+  "bugs": {
+    "url": "https://github.com/financebuddha/zap-grant/issues"
+  },
   "keywords": [
     "access-control",
     "rbac",
@@ -44,7 +51,9 @@
     "migrations",
     "!migrations/meta",
     "README.md",
-    "CHANGELOG.md"
+    "CHANGELOG.md",
+    "LICENSE",
+    "NOTICE"
   ],
   "scripts": {
     "prepare": "npm run build",

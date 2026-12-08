@@ -1,15 +1,32 @@
 # Contributing
 
-This is a private, internal library (`"private": true`, `UNLICENSED`) — not
-for outside contribution, but the same workflow applies to anyone on the team.
+Thanks for helping. `zap-grant` is licensed under Apache-2.0 (see `LICENSE`
+and `NOTICE`). By contributing you agree that your contribution is licensed
+under the same terms.
+
+## Sign your commits (DCO)
+
+Every commit must carry a `Signed-off-by` line, certifying the
+[Developer Certificate of Origin](https://developercertificate.org/): that
+you wrote the change or otherwise have the right to submit it under this
+project's license. Git adds the line for you:
+
+```sh
+git commit -s -m "fix(scope): ..."
+```
+
+The name and email must match the commit author. To sign off commits you
+already made on your branch, run `git rebase --signoff main`.
+
+Security issues are not reported through pull requests or public issues; see
+`SECURITY.md`.
 
 ## Workflow
 
 Changes follow the spec-driven process in `CLAUDE.md`: requirements → design
-→ tasks → implementation, tracked under `specs/access-control/`. For a
-behavior change, update the relevant spec file(s) first. For pure tooling
-(lint config, CI, scripts), a short task entry is enough — see the later
-entries in `specs/access-control/tasks.md` for the pattern.
+→ tasks → implementation, with one folder per feature under `specs/<feature>/`.
+For a behavior change, update the relevant spec file(s) first. For pure
+tooling (lint config, CI, scripts), a short task entry is enough.
 
 ## Setup
 
@@ -41,19 +58,15 @@ they have no use for).
 
 ## Package name
 
-The public npm registry already has an unrelated package named
-`access-control` (currently at v1.0.1) — confirmed via `npm publish
---dry-run`. This doesn't matter while the package stays private/internal
-(installed via git/file reference, never the public registry), but if this
-is ever made public, it needs a rename or scope first (e.g.
-`@zapdata/access-control`).
+The package is named `zap-grant`. It is not on the npm registry yet; until it
+is, install it from Git as the README describes.
 
 ## Releasing
 
 See the "Releasing" section in `README.md` — `npm run release:dry-run` is
-always safe to run; `npm run release` is gated behind `--publish` and,
-since this package is `"private": true`, `npm publish` will refuse unless
-that's deliberately overridden.
+always safe to run; `npm run release` is gated behind `--publish`, and the
+publish workflow (`.github/workflows/publish.yml`) refuses to publish a
+package marked `"private": true` or without a valid SPDX license.
 
 ## Sample app
 
