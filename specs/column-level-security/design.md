@@ -9,7 +9,7 @@ masked column checking a stored permissions table
 (`zg_column_visible(table, column)`). The view is generated once per table
 by the library (pure SQL, never executed by the library itself) and applied
 by a developer's own migration; every subsequent permission change is a
-plain data write. This mirrors `specs/row-level-policies/design.md`
+plain data write. This mirrors `specs/row-level-policies/design.md` (not in this repository)
 exactly — same identity model, same identifier-validation discipline, same
 "no DDL ever again" guarantee — and reuses its identity propagation
 (`withCallerIdentity`/`createIdentityAwarePool`) rather than building a

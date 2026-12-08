@@ -11,15 +11,15 @@
  * — nothing here runs at request time, and `drizzle-orm` is a devDependency
  * only, never a peer/runtime dependency of the library.
  *
- * Each adapter owns its own schema/migration story this way: a future Mongo
- * adapter would define its schema with Typegoose/Mongoose and manage its own
- * migrations, entirely independent of this file.
+ * The schema belongs to the Postgres adapter: another backend implementing
+ * `AccessRepository` would manage its own schema and migrations,
+ * independently of this file.
  */
 import { sql } from 'drizzle-orm';
 import { boolean, check, pgTable, primaryKey, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
 
 /**
- * Created/updated metadata (`specs/audit-metadata/`), spread onto every
+ * Created/updated metadata (see the README section of the same name), spread onto every
  * table below. `createdAt`/`updatedAt` are populated entirely by column
  * defaults; `createdBy`/`updatedBy` default to the `zg_current_caller_id()`
  * function (hand-appended to the generated migration, since drizzle-kit

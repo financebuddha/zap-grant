@@ -158,7 +158,7 @@ readable without raw SQL.
   consuming backend, not this library.
 - **Access profiles** (a named organization / department / role combination
   with its own id, archive state and usage counts). See open decision 1.
-- Identity, login, Clerk or user provisioning.
+- Identity, login or user provisioning.
 - Row-level policy, column policy and module-field-catalog changes.
 - Deleting roles, departments, orgs, modules or users (see open decision 2).
 

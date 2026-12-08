@@ -40,7 +40,7 @@ export type PgQueryable = Pick<Pool, 'query'> | Pick<PoolClient, 'query'>;
  * @throws {ConfigError} If `pool` is missing.
  * @example
  * import { Pool } from 'pg';
- * import { createPgAdapter } from 'zap-grant/adapters/pg';
+ * import { createPgAdapter } from 'zap-grant/adapters/backends/pg';
  * const repository = createPgAdapter(new Pool({ connectionString: process.env.DATABASE_URL }));
  */
 export function createPgAdapter(pool: PgQueryable, schemaMapping?: PartialSchemaMapping): AccessRepository {

@@ -12,13 +12,11 @@ export default defineConfig([
     dts: false,
     sourcemap: true,
     clean: true,
-    // true (not false): the two entry points share code (ConfigError,
-    // ForbiddenError, DEFAULT_SCHEMA_MAPPING, etc). Without splitting, each
-    // entry bundles its own independent copy of that code, so e.g.
-    // `err instanceof ForbiddenError` fails when the error was thrown by
-    // adapters/backends/pg.js but checked against the class imported from the
-    // main index.js — two different class identities despite identical
-    // source. Splitting makes esbuild emit one shared chunk instead.
+    // true (not false): the entry points share code (error factories and
+    // guards, DEFAULT_SCHEMA_MAPPING, etc). Without splitting, each entry
+    // bundles its own independent copy, so an error thrown from one entry
+    // point could fail the other's `isXError` guard. Splitting makes esbuild
+    // emit one shared chunk instead (test/public-api-shared-identity.test.ts).
     splitting: true,
   },
   {

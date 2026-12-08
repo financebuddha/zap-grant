@@ -7,7 +7,7 @@ import type { AdminRepository } from '@/engine/admin-repository.js';
 export interface AdminContractFixture {
   repository: AccessRepository;
   admin: AdminRepository;
-  /** A syntactically-valid user/org id for this backend (Postgres: a real uuid; Mongo/memory: any string). */
+  /** A syntactically-valid user/org id for this backend (Postgres: a real uuid; another backend may accept any string). */
   userId: string;
   orgId: string;
 }
@@ -67,9 +67,9 @@ export function runAdminRepositoryContractTests(
       expect(deptAgain.id).toBe(dept.id);
 
       const mod = await admin.createModule('sales');
-      // Postgres's module.id is a real uuid distinct from .key; Mongo/memory
-      // don't distinguish the two (same established asymmetry as elsewhere
-      // in this suite) — only .key is asserted here for that reason.
+      // Postgres's module.id is a real uuid distinct from .key; another
+      // backend need not distinguish the two — only .key is asserted here
+      // for that reason.
       expect(mod.key).toBe('sales');
     });
 

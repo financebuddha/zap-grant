@@ -3,7 +3,7 @@
 **Status:** Implemented, shipped, in current use — this is the original
 system the other three features (`row-level-policies`,
 `column-level-security`, `column-level-crud`) are built on top of.
-**Spec:** `specs/rbac/requirements.md`/`design.md` — written before the
+**Spec:** `specs/rbac/requirements.md`/`design.md` (not in this repository) — written before the
 library's later pg-only/functions-only refactor; some of their detail
 (a `DbAdapter` interface, an optional Apollo adapter) no longer matches
 current code. **`README.md`'s "Wiring up a new project" and Quickstart
@@ -39,8 +39,9 @@ system relates to row-level policies and column-level masking.
 
 1. **Install and apply the schema (once).**
    ```sh
-   npm install zap-grant pg
+   npm install github:financebuddha/zap-grant#v0.1.0 pg
    ```
+   (Until the package is on npm; see the README's Install section.)
    Run `migrations/0000_init.sql` once. If you already have tables under
    different names, don't rename anything — pass a `schemaMapping` instead
    (see "Pre-existing tables?" below).

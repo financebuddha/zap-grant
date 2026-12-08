@@ -50,6 +50,14 @@ breaks a shipped consumer — the package has never been published.
   that calls `enforce` and maps `ForbiddenError` to 403 through `isForbiddenError`. Its seed applies the migrations
   shipped in the installed package and can be rerun, and CI runs it against the packed tarball
   (`examples/basic-app/scripts/smoke.mjs`).
+- **Docs that named things the package doesn't export.** The README's persisted module-field-catalog snippet imported
+  `createPgModuleFieldCatalogRepository` from `zap-grant` (it is exported from `zap-grant/adapters/backends/pg`), and
+  `createPgAdapter`'s `@example` imported from `zap-grant/adapters/pg`. TSDoc that ships in the `.d.ts` files no longer
+  describes Mongo, in-memory or framework adapters. A new test (`test/readme/doc-imports.test.ts`) checks every
+  documented `import` against the entry points' real exports.
+- **`npm run build` starts from an empty `dist/`.** Only the ESM build cleaned its folder, so hash-named type chunks
+  from earlier builds stayed in `dist/types/` and were packed into locally built tarballs. CI builds from a clean
+  checkout and was not affected.
 - **`npm run docs` no longer deletes `docs/`.** Without an output directory TypeDoc wrote into, and wiped, `docs/`;
   it now writes to the git-ignored `api-docs/` with the three entry points set explicitly.
 - **`scopeWhere` rejects malformed configuration instead of widening the filter.** A `nullDepartmentIsShared` that
@@ -97,6 +105,12 @@ breaks a shipped consumer — the package has never been published.
 
 ### Changed
 
+- **Node.js 20 or later is required** (`engines.node` is now `>=20`, was `>=18`). Node 18 is end-of-life and was never
+  tested in CI, which runs Node 20.
+- **Generated SQL comments** from `generateRowPolicyBaseSql` and `generateColumnPolicyBaseSql` no longer cite a spec
+  folder that isn't in the repository; they point to the README. Comment text only: the SQL statements are unchanged.
+- Removed the `playground` and `playground:web` npm scripts, whose files no longer exist, and the root lockfile's
+  leftover entries for removed dependencies (206 packages; no versions changed).
 - **Examples use a synthetic sales/CRM domain.** README, `docs/`, TSDoc `@example` blocks (and so the published
   `.d.ts` files and source maps), tests and `examples/basic-app` use `crm`, `accounts`, `region_code` and
   `account_assignments`. No exported name, signature or default changed.
@@ -370,7 +384,7 @@ breaks a shipped consumer — the package has never been published.
   also checks admin-written data is actually visible to a sibling
   `AccessRepository` on the same connection.
 - `syncUsers(admin, externalUsers)` — upserts a batch of users from an
-  external identity provider (Clerk, Auth0, etc.) via `AdminRepository`.
+  external identity provider (your auth or SSO provider) via `AdminRepository`.
   Fetching the users is necessarily provider-specific and stays your code;
   this is just the "loop and upsert" boilerplate that's otherwise identical
   across apps.

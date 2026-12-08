@@ -32,7 +32,7 @@ source during the install (the package's `prepare` script):
 npm install github:financebuddha/zap-grant#v0.1.0 pg
 ```
 
-Requirements: Node.js 18 or later, and PostgreSQL 15 or later (the schema uses
+Requirements: Node.js 20 or later, and PostgreSQL 15 or later (the schema uses
 `UNIQUE NULLS NOT DISTINCT`). `pg` 8 or later is an optional peer dependency,
 needed only for the Postgres adapter (`zap-grant/adapters/backends/pg`).
 
@@ -202,7 +202,7 @@ null`) can gate it without a dedicated "admin" module.
 library's own `AccessRepository` doesn't — listing/creating roles,
 departments, modules, users, orgs, and joined assignment/grant views for an
 admin UI. `syncUsers(admin, externalUsers)` upserts a batch of users from an
-external identity provider (Clerk, Auth0, etc.) — fetching them is
+external identity provider (your auth or SSO provider) — fetching them is
 necessarily provider-specific and stays your own code; this is just the
 "loop and upsert" boilerplate that's otherwise identical across apps.
 
@@ -609,11 +609,8 @@ use the persisted option instead — a `module_field_catalog` table, a
 from it:
 
 ```ts
-import {
-  createPgModuleFieldCatalogRepository,
-  createModuleFieldCatalogEntry,
-  loadModuleFieldCatalog,
-} from 'zap-grant';
+import { createModuleFieldCatalogEntry, loadModuleFieldCatalog } from 'zap-grant';
+import { createPgModuleFieldCatalogRepository } from 'zap-grant/adapters/backends/pg';
 
 const repository = createPgModuleFieldCatalogRepository(pool);
 

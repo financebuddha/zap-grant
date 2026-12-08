@@ -31,7 +31,7 @@ tooling (lint config, CI, scripts), a short task entry is enough.
 ## Setup
 
 ```sh
-nvm use          # or any Node >=18; .nvmrc pins 20 for consistency
+nvm use          # Node 20 or later is required; .nvmrc pins 20
 npm install
 npm run setup:hooks  # installs the local pre-commit hook (contributors only)
 docker run -d --name ac-test-pg -e POSTGRES_PASSWORD=postgres \

@@ -12,8 +12,8 @@ import {
 /**
  * Opaque IDs for the blueprint scenario matrix (docs/RBAC Blueprint.md
  * section 6), seeded by each adapter's own `setup()` in whatever ID format
- * that backend needs (UUIDs for Postgres's FK-constrained schema, arbitrary
- * strings for Mongo/memory) — the test bodies below never assume a format.
+ * that backend needs (UUIDs for Postgres's FK-constrained schema, possibly
+ * arbitrary strings for another backend) — the test bodies below never assume a format.
  */
 export interface ContractFixtureIds {
   orgApple: string;
@@ -22,7 +22,7 @@ export interface ContractFixtureIds {
   deptTech: string;
   /** The business key `check()`/`explain()` match against (Postgres: `modules.key`, a text column — distinct from `modules.id`). */
   moduleSales: string;
-  /** The same module, but in whatever shape `setGrants`'s `moduleId` needs (Postgres: the real `modules.id` uuid, which is NOT the same value as the business key above). Identical to `moduleSales` on Mongo/memory, which don't distinguish id from key. */
+  /** The same module, but in whatever shape `setGrants`'s `moduleId` needs (Postgres: the real `modules.id` uuid, which is NOT the same value as the business key above). Identical to `moduleSales` on a backend that doesn't distinguish id from key. */
   moduleIdSales: string;
   /** An unregistered module *business key* — valid shape for `check()`/`explain()`'s `module` param (matched against a text key on Postgres), not for `setGrants`'s `moduleId`. */
   moduleUnknown: string;
@@ -53,10 +53,10 @@ export interface ContractFixture {
 
 /**
  * Runs the same behavioral contract against any {@link AccessRepository}
- * implementation, seeded with the blueprint scenario matrix. Every shipped
- * adapter (`pg`, `mongo`, `memory`) is wired into this exact suite — not
- * three independently-written test files — so "identical behavior across
- * backends" (Requirement 2.4) is an enforced property, not a hope.
+ * implementation, seeded with the blueprint scenario matrix. The shipped
+ * `pg` adapter runs this suite, and a new backend can be verified against
+ * the same one, so "identical behavior across backends" (Requirement 2.4) is
+ * an enforced property, not a hope.
  *
  * @param name Adapter name, used only in the `describe` title.
  * @param setup Seeds the backend with the blueprint matrix, returns the repository and the IDs it used.

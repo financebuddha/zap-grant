@@ -12,7 +12,7 @@ describe('generateRowPolicyBaseSql', () => {
     expect(sql).toContain("current_setting('zapgrant.user_id', true)");
     expect(sql).toContain("current_setting('zapgrant.org_id', true)");
     expect(sql).toContain('FROM "public"."assignments" a');
-    // Created/updated metadata (specs/audit-metadata/)
+    // Created/updated metadata (see the README)
     expect(sql).toContain('CREATE OR REPLACE FUNCTION "public"."zg_current_caller_id"');
     expect(sql).toContain('CREATE OR REPLACE FUNCTION "public"."zg_set_audit_columns"');
     expect(sql).toContain('ADD COLUMN IF NOT EXISTS "created_at" timestamptz NOT NULL DEFAULT now()');

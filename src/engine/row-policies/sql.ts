@@ -62,7 +62,7 @@ function resolveSession(opts?: RowPolicySessionConfig): Required<RowPolicySessio
 
 /**
  * Renders the `zg_current_caller_id()` helper function definition
- * (`specs/audit-metadata/design.md`): reads the `userIdGuc` session GUC
+ * (README, "Created/updated metadata"): reads the `userIdGuc` session GUC
  * `zg_row_visible` already reads, returning `NULL` for anything not
  * UUID-shaped (unset, empty, garbage) instead of throwing. Shared by every
  * table's audit columns' defaults and the `zg_set_audit_columns()` trigger
@@ -91,7 +91,7 @@ $fn$;
 
 /**
  * Renders the shared `zg_set_audit_columns()` `BEFORE UPDATE` trigger
- * function definition (`specs/audit-metadata/design.md`): keeps
+ * function definition (README, "Created/updated metadata"): keeps
  * `created_at`/`created_by` immutable (reasserted from `OLD`, overriding
  * whatever the `UPDATE` statement itself supplied), and stamps
  * `updated_at`/`updated_by` with the current time/caller on every update.
@@ -120,7 +120,7 @@ $fn$;
  * Renders the four audit columns (`created_at`/`updated_at`/`created_by`/
  * `updated_by`) and the `BEFORE UPDATE` trigger wiring them to
  * {@link buildSetAuditColumnsFunctionSql}, for one table
- * (`specs/audit-metadata/design.md`). Used both for the two
+ * (README, "Created/updated metadata"). Used both for the two
  * manually-applied policy tables (`row_policies`/`column_policies`, via
  * this function) and hand-appended to the Drizzle-generated migration for
  * every Drizzle-managed table (core tables plus `role_parents`/
@@ -230,7 +230,7 @@ AS $fn$
   );
 $fn$;
 
--- Created/updated metadata (specs/audit-metadata/): same two shared functions
+-- Created/updated metadata (see the zap-grant README): same two shared functions
 -- generateColumnPolicyBaseSql also emits (idempotent CREATE OR REPLACE, so
 -- applying either or both generators' output, in either order, always leaves
 -- exactly one correct copy of each) plus the audit columns/trigger for this

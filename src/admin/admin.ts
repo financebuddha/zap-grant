@@ -155,7 +155,7 @@ export async function setGrantActive(
   return repository.setGrantActive(input);
 }
 
-/** The subset of a user's data an external identity provider (Clerk, Auth0, etc.) hands you, for {@link syncUsers}. */
+/** The subset of a user's data an external identity provider (your auth or SSO provider) hands you, for {@link syncUsers}. */
 export interface ExternalUser {
   id: string;
   email: string | null;
@@ -165,7 +165,7 @@ export interface ExternalUser {
 /**
  * Upserts a batch of users from an external identity provider into
  * {@link AdminRepository}'s `users` table — the "write to our tables" half
- * of syncing from Clerk/Auth0/whatever. Fetching the users themselves is
+ * of syncing from your identity provider. Fetching the users themselves is
  * necessarily provider-specific and stays your code; this is just the
  * "loop and upsert" boilerplate that's otherwise identical across apps.
  *
@@ -173,8 +173,8 @@ export interface ExternalUser {
  * @param users Already-fetched users from your identity provider.
  * @returns The upserted {@link AdminUser} rows, in the same order as `users`.
  * @example
- * const clerkUsers = await fetchFromClerk(orgId); // your own provider-specific code
- * await syncUsers(admin, clerkUsers.map((u) => ({ id: u.id, email: u.primaryEmail, name: u.fullName })));
+ * const providerUsers = await fetchFromYourIdentityProvider(orgId); // your own provider-specific code
+ * await syncUsers(admin, providerUsers.map((u) => ({ id: u.id, email: u.email, name: u.name })));
  */
 export async function syncUsers(admin: AdminRepository, users: ExternalUser[]): Promise<AdminUser[]> {
   const results: AdminUser[] = [];
@@ -186,7 +186,7 @@ export async function syncUsers(admin: AdminRepository, users: ExternalUser[]): 
 
 /**
  * Records that `childRoleId` inherits grants from `parentRoleId` (role
- * inheritance — see `specs/role-inheritance` for the full model). A role's
+ * inheritance, managed with `addRoleParent` / `removeRoleParent`). A role's
  * own grant for a given `(department, module)` pair is always final for
  * that pair; inheritance only fills in pairs the role has no grant of its
  * own for.

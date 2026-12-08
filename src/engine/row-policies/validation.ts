@@ -34,7 +34,7 @@ export function validateAndNormalizeConstraints(
   // constraints is satisfied vacuously by every row, meaning "this
   // role/org/department sees every row in the table, no further value
   // filter" — a legitimate dimension-only policy, not a mistake to guard
-  // against (e.g. specs/module-field-catalog's grantModuleScope).
+  // against (e.g. a module-field-catalog grant scope).
   const entries = Object.entries(raw as Record<string, unknown>);
   const out: RowPolicyConstraints = {};
   for (const [column, values] of entries) {

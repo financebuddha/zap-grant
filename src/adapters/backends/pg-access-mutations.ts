@@ -103,7 +103,7 @@ export function buildSetUserAssignmentsActiveQuery(mapping: SchemaMapping, activ
   const qt = (table: string) => quoteQualified(mapping.schema, table);
   // The org id is bound twice: $2::text only answers "is there a filter?", and $4 (untyped) is compared in the
   // column's own type, like check() does. A uuid column then matches any letter case of the same uuid; a text
-  // column (e.g. a Clerk org id) still matches exactly. Comparing both sides as ::text matched nothing when the
+  // column (e.g. an external provider's org id) still matches exactly. Comparing both sides as ::text matched nothing when the
   // case differed, so a "deactivate" silently left the user active (see copyAssignments too).
   return `
 UPDATE ${qt(a.table)} SET ${q(activeColumn)} = $3

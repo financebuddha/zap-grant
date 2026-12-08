@@ -2,6 +2,11 @@
 
 **Date:** 24 Nov 2026
 **Scope:** Branch `main-code`, HEAD `ef7f442` (working tree). Core engine, adapters, policy subsystems, migrations, specs, docs, changelog and branch history.
+
+> **Note (2026-12-08):** this review predates the open-source release, whose history was squashed into one commit.
+> Branch and commit references (`main-code`, `ef7f442`, line numbers) describe the code at review time and no longer
+> resolve in this repository.
+
 **Purpose:** A design review framed around the real-world journey from shipping to usage, with recommendations for what an industry-standard RBAC library should look like. This is analysis, not an implementation spec.
 
 ---

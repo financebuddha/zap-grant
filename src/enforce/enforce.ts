@@ -8,9 +8,8 @@ import type { AccessMap, EnforceContext, EnforceOptions } from '@/enforce/types.
 /**
  * Builds a framework-agnostic enforcement function from a plain access map.
  * The returned function has no dependency on any transport, request, or
- * response type — call it from an Apollo/`graphql-middleware` hook, an
- * Express middleware, a Fastify hook, a gRPC interceptor, or directly from a
- * handler.
+ * response type — call it from an HTTP middleware, a resolver wrapper, an
+ * RPC interceptor, or directly from a handler.
  *
  * @param accessMap Maps an app-defined endpoint key to the `[module, action]` it requires.
  * @param publicFields Endpoint keys that bypass the check entirely.

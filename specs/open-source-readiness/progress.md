@@ -91,3 +91,12 @@ Not covered here: `scan history` and `scan github` (task 11), and a real CI run 
 `scan history` over every local ref (local branches and remote-tracking refs, before any cleanup): 820 hits in 74
 commits, 0 in ref names. Task 11.2's orphan commit leaves all of them behind; GitHub's `refs/pull/*` keep them until
 the Support purge in 11.7.
+
+## Repo-wide review follow-up (2026-12-08)
+
+Fixed on the same branch after a repo-wide review for similar issues: a README import from the wrong entry point and
+a wrong `@example` path (now guarded by `test/readme/doc-imports.test.ts`); shipped TSDoc and published migration
+comments that named removed adapters or missing paths; broken `playground` scripts; dead GraphQL/Apollo test config;
+a root lockfile still listing 206 removed packages; stale type chunks packed from earlier builds; Node 20 now
+required; identity-provider examples made provider-neutral; and specs that cite files not in the repository are
+annotated rather than rewritten.

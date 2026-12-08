@@ -108,7 +108,7 @@ change the published API by accident.
   - _Requirements: 10.10, 11.2, 12.1, 12.2_
 
 - [x] 10. Public API, docs and release notes
-  - [x] 10.1 `src/engine/user-row-policies/index.ts`; export types, generators, admin functions and `userRowWhere` from
+  - [x] 10.1 Export (directly from `src/index.ts`; no `src/engine/user-row-policies/index.ts` was needed) types, generators, admin functions and `userRowWhere` from
         `src/index.ts`, and `createPgUserRowPolicyRepository` (+ `UserRowPolicyStoreOptions`) from the pg entry point.
   - [x] 10.2 Extend `test/public-api.test.ts` with every new export; run `npm run build` and `npm pack --dry-run` and
         check the file list is unchanged apart from the new code.

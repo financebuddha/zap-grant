@@ -1,6 +1,6 @@
 # Row-Level Policies (RLS) — Implementation Progress
 
-Tracks implementation of `specs/row-level-policies/requirements.md` step by step (implement → test → fix → test → next).
+Tracks implementation of `specs/row-level-policies/requirements.md` (not in this repository) step by step (implement → test → fix → test → next).
 
 ## Status legend
 - [ ] Not started

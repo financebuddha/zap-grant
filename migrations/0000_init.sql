@@ -47,6 +47,6 @@ ALTER TABLE "grants" ADD CONSTRAINT "grants_module_id_modules_id_fk" FOREIGN KEY
 --> statement-breakpoint
 -- Hand-maintained, not drizzle-kit-generated: Drizzle can't express a
 -- foreign key to a table it doesn't also create, and `users` is app-owned
--- (see src/adapters/pg-schema.ts). Apply this only after your own `users`
+-- (see src/adapters/backends/pg-schema.ts). Apply this only after your own `users`
 -- table exists.
 ALTER TABLE "assignments" ADD CONSTRAINT "assignments_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;

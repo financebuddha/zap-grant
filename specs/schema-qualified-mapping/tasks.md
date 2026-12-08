@@ -12,7 +12,7 @@ pass.
         `quoteIdent` in the same file: returns `quoteIdent(table)` when
         `schema` is `'public'`/undefined, else
         `` `${quoteIdent(schema)}.${quoteIdent(table)}` ``.
-  - [x] 1.3 Unit tests in `test/schema-mapping.test.ts`: default schema,
+  - [x] 1.3 Unit tests in `test/engine/schema-mapping.test.ts`: default schema,
         invalid schema identifier throws `ConfigError`, `quoteQualified`
         output for both branches.
   - _Requirements: 1.1, 1.3, 1.4_

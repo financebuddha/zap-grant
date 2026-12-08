@@ -1,7 +1,7 @@
 # Row-Level Policies (RLS) — Integration & Use Cases
 
 **Status:** Draft / in progress (implementation tracked in `progress.md`).  
-**Spec:** `specs/row-level-policies/requirements.md`  
+**Spec:** `specs/row-level-policies/requirements.md` (not in this repository)  
 **See also:** `docs/Row & Column Security Integration.md` for a
 worked-example guide covering this feature together with column-level
 masking and the column write-permission check.

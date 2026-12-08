@@ -24,7 +24,7 @@
   ],
   "sideEffects": false,
   "engines": {
-    "node": ">=18"
+    "node": ">=20"
   },
   "main": "./dist/cjs/index.cjs",
   "module": "./dist/esm/index.js",
@@ -69,8 +69,6 @@
     "format:check": "prettier --check .",
     "db:generate": "drizzle-kit generate",
     "docs": "typedoc --out api-docs --entryPoints src/index.ts --entryPoints src/adapters/backends/pg.ts --entryPoints src/testing/index.ts",
-    "playground": "tsx scripts/playground.ts",
-    "playground:web": "tsx scripts/playground/web/server.ts",
     "release:dry-run": "node scripts/release.mjs",
     "release:local": "node scripts/release.mjs --local",
     "release": "node scripts/release.mjs patch --publish",
