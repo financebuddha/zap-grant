@@ -63,5 +63,25 @@ build output remains.
 | 7. Example uses public entry points only | Done |
 | 8. CI jobs | Jobs added and simulated locally; 8.4 needs the `ZG_DENYLIST` secret and a green PR run |
 | 9. Changelog and progress | Done |
-| 10. Final branch check | See below |
+| 10. Final branch check | Done (results below) |
 | 11. GitHub cleanup | Not started. Runs after merge, each step confirmed by the maintainer (R2.6) |
+
+## Final branch check (task 10, 2026-12-08)
+
+Fresh `git clone --branch chore/open-source-readiness` at `a9fde4b`, Node 26 locally (CI uses `.nvmrc`, Node 20),
+Postgres 16 in Docker.
+
+| Check | Result |
+| --- | --- |
+| `npm ci` | pass |
+| `npm run lint` | pass |
+| `npm run format:check` | pass |
+| `npm run typecheck` | pass |
+| `npm run build` | pass |
+| `npm run test:coverage` | pass: 1062 tests; coverage 96.74 % statements, 91.02 % branches, 98.79 % functions, 96.74 % lines |
+| `npm run test:mapped` | pass: 1062 tests |
+| `npm pack --dry-run` | pass: 30 files, `LICENSE` and `NOTICE` included, no tests, specs or fixtures |
+| `scan tree` | 0 hits |
+| `scan dir` on the unpacked tarball | 0 hits |
+
+Not covered here: `scan history` and `scan github` (task 11), and a real CI run of the new jobs (task 8.4).

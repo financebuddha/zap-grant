@@ -97,8 +97,8 @@ merged, with the maintainer confirming each step.
   - [x] 9.2 Update `docs/PROGRESS.md` and `specs/open-source-readiness/progress.md` with the phase status.
   - _Requirements: 3.1, 4.4, 5.1_
 
-- [~] 10. Final branch check
-  - [~] 10.1 From a fresh clone of the branch, run `npm ci`, lint, format check, typecheck, build, both test
+- [x] 10. Final branch check
+  - [x] 10.1 From a fresh clone of the branch, run `npm ci`, lint, format check, typecheck, build, both test
         configurations, `npm pack --dry-run`, `scan tree`, and `scan dir` on the tarball. All must pass, and the
         results go in `progress.md`.
   - _Requirements: 1.1, 1.4, 1.6, 4.3_
