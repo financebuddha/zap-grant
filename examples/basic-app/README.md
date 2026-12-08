@@ -3,10 +3,10 @@
 A small, runnable demonstration of the high-priority usage patterns:
 
 1. **Express middleware gating** (`accessMiddleware`) — including the
-   `req.route.path` fix for templated routes (`PATCH /marketing-reports/:id`),
+   `req.route.path` fix for templated routes (`PATCH /sales-reports/:id`),
    not just the common `GET /health` case.
 2. **Row-level filtering** with `scopeWhere` against an app-owned
-   `marketing_reports` table (org-scoped, department-scoped, and a
+   `sales_reports` table (org-scoped, department-scoped, and a
    `nullDepartmentIsShared` row visible to whole-org admins only).
 3. **Admin operations** (`assignRole`, `setGrants`) used in `seed.ts`.
 4. **`explain()`-based debugging** — seeing *why* a request was denied.
@@ -62,22 +62,22 @@ Then, in another terminal:
 curl http://localhost:3300/health
 
 # Alice (head, Apple marketing) can read
-curl -H "x-user-id: user-alice" -H "x-org-id: org-apple" http://localhost:3300/marketing-reports
+curl -H "x-user-id: user-alice" -H "x-org-id: org-apple" http://localhost:3300/sales-reports
 
 # Diana (trainee, Apple marketing) can read but not update
-curl -H "x-user-id: user-diana" -H "x-org-id: org-apple" http://localhost:3300/marketing-reports
-curl -X PATCH -H "x-user-id: user-diana" -H "x-org-id: org-apple" http://localhost:3300/marketing-reports/1
+curl -H "x-user-id: user-diana" -H "x-org-id: org-apple" http://localhost:3300/sales-reports
+curl -X PATCH -H "x-user-id: user-diana" -H "x-org-id: org-apple" http://localhost:3300/sales-reports/1
 # -> 403 Forbidden
 
 # Eve is an org admin in Apple — whole-org scope, sees every Apple row
-curl -H "x-user-id: user-eve" -H "x-org-id: org-apple" http://localhost:3300/marketing-reports
+curl -H "x-user-id: user-eve" -H "x-org-id: org-apple" http://localhost:3300/sales-reports
 
 # Alice has no assignment in Banana — denied even though she's a head elsewhere
-curl -H "x-user-id: user-alice" -H "x-org-id: org-banana" http://localhost:3300/marketing-reports
+curl -H "x-user-id: user-alice" -H "x-org-id: org-banana" http://localhost:3300/sales-reports
 # -> 403 Forbidden
 
 # Frank has no assignment anywhere
-curl -H "x-user-id: user-frank" -H "x-org-id: org-apple" http://localhost:3300/marketing-reports
+curl -H "x-user-id: user-frank" -H "x-org-id: org-apple" http://localhost:3300/sales-reports
 # -> 403 Forbidden
 ```
 

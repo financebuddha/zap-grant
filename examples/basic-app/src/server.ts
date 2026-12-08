@@ -36,8 +36,8 @@ function asyncHandler(
 // that's what lets it also work with Connect or Fastify's `.use()`.
 const guard = accessMiddleware(accessMap, publicFields, adapter, {
   // The default `${req.method} ${req.path}` key uses the RESOLVED url (e.g.
-  // "/marketing-reports/42"), which never matches a templated accessMap key
-  // like "PATCH /marketing-reports/:id". Express only populates
+  // "/sales-reports/42"), which never matches a templated accessMap key
+  // like "PATCH /sales-reports/:id". Express only populates
   // `req.route` once routing has matched a specific route — NOT yet when a
   // blanket `app.use(...)` middleware runs before any route is matched.
   // That's why this is mounted per-route below (`app.patch('/x/:id', guard,
@@ -67,7 +67,7 @@ const guard = accessMiddleware(accessMap, publicFields, adapter, {
 }) as unknown as RequestHandler;
 
 const scopedTables = {
-  marketing_reports: { org: 'org_id', department: 'department_id', nullDepartmentIsShared: true },
+  sales_reports: { org: 'org_id', department: 'department_id', nullDepartmentIsShared: true },
 };
 
 app.get('/health', (_req, res) => {
@@ -75,7 +75,7 @@ app.get('/health', (_req, res) => {
 });
 
 app.get(
-  '/marketing-reports',
+  '/sales-reports',
   guard,
   asyncHandler(async (req, res) => {
     const scope = (req as unknown as { accessScope?: Scope }).accessScope;
@@ -83,14 +83,14 @@ app.get(
       res.status(500).json({ error: 'no scope attached — this should not happen for a mapped endpoint' });
       return;
     }
-    const w = scopeWhere(scope, scopedTables.marketing_reports, 'r', 1);
-    const { rows } = await pool.query(`SELECT * FROM marketing_reports r WHERE ${w.sql}`, w.params);
+    const w = scopeWhere(scope, scopedTables.sales_reports, 'r', 1);
+    const { rows } = await pool.query(`SELECT * FROM sales_reports r WHERE ${w.sql}`, w.params);
     res.json(rows);
   })
 );
 
 app.post(
-  '/marketing-reports',
+  '/sales-reports',
   guard,
   asyncHandler(async (req, res) => {
     const scope = (req as unknown as { accessScope?: Scope }).accessScope;
@@ -98,12 +98,12 @@ app.post(
     if (!scope || scope.wholeOrg) {
       // Whole-org admin: pick any department the org has, or null (org-wide row).
       await pool.query(
-        'INSERT INTO marketing_reports (id, org_id, department_id, title) VALUES ($1, $2, NULL, $3)',
+        'INSERT INTO sales_reports (id, org_id, department_id, title) VALUES ($1, $2, NULL, $3)',
         [randomUUID(), scope?.orgId, title]
       );
     } else {
       await pool.query(
-        'INSERT INTO marketing_reports (id, org_id, department_id, title) VALUES ($1, $2, $3, $4)',
+        'INSERT INTO sales_reports (id, org_id, department_id, title) VALUES ($1, $2, $3, $4)',
         [randomUUID(), scope.orgId, scope.departmentIds[0], title]
       );
     }
@@ -140,12 +140,12 @@ app.post(
   })
 );
 
-app.patch('/marketing-reports/:id', guard, (req, res) => {
-  // Reaching here means accessMiddleware already allowed `digital_marketing: update`.
+app.patch('/sales-reports/:id', guard, (req, res) => {
+  // Reaching here means accessMiddleware already allowed `sales: update`.
   res.json({ updated: req.params.id });
 });
 
-app.delete('/marketing-reports/:id', guard, (req, res) => {
+app.delete('/sales-reports/:id', guard, (req, res) => {
   res.json({ deleted: req.params.id });
 });
 
@@ -176,9 +176,9 @@ app.listen(port, () => {
   console.log('Try:');
   console.log(`  curl http://localhost:${port}/health`);
   console.log(
-    `  curl -H "x-user-id: user-alice" -H "x-org-id: org-apple" http://localhost:${port}/marketing-reports`
+    `  curl -H "x-user-id: user-alice" -H "x-org-id: org-apple" http://localhost:${port}/sales-reports`
   );
   console.log(
-    `  curl -H "x-user-id: user-diana" -H "x-org-id: org-apple" -X PATCH http://localhost:${port}/marketing-reports/1`
+    `  curl -H "x-user-id: user-diana" -H "x-org-id: org-apple" -X PATCH http://localhost:${port}/sales-reports/1`
   );
 });

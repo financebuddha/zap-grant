@@ -30,14 +30,16 @@ merged, with the maintainer confirming each step.
   - [x] 3.3 `scan tree` reports zero hits under `test/`. The test count is unchanged from before task 3.
   - _Requirements: 1.1, 1.3, 1.6_
 
-- [~] 4. Scrub docs and specs
-  - [~] 4.1 Move `README.md` and `docs/Row & Column Security Integration.md` examples to the synthetic domain.
-  - [~] 4.2 Delete `specs/admin-ui-gaps/consumer-migration.md`, the "After the library" section of
+- [x] 4. Scrub docs and specs
+  - [x] 4.1 Move `README.md` and `docs/Row & Column Security Integration.md` examples to the synthetic domain.
+  - [x] 4.2 Delete `specs/admin-ui-gaps/consumer-migration.md`, the "After the library" section of
         `specs/user-row-policies/tasks.md`, and `docs/Reference Branches.md`. Fix links that pointed to them.
-  - [~] 4.3 Rewrite or delete every remaining hit in `specs/`, `docs/`, `CONTRIBUTING.md`, `CHANGELOG.md` and
+  - [x] 4.3 Rewrite or delete every remaining hit in `specs/`, `docs/`, `CONTRIBUTING.md`, `CHANGELOG.md` and
         `package.json`. Note each deleted paragraph in `progress.md` by path only.
-  - [~] 4.4 `scan tree` reports zero hits. `npm run build`, `npm pack`, unpack, then `scan dir` reports zero
+  - [x] 4.4 `scan tree` reports zero hits. `npm run build`, `npm pack`, unpack, then `scan dir` reports zero
         hits, `.map` and `.d.ts` files included.
+        _Note: the example's mechanical renames (7.2) were pulled forward into this task so the whole-tree scan
+        could reach zero; 7.2 keeps the README, description and seed-data review._
   - _Requirements: 1.1, 1.3, 1.4, 1.5, 1.7_
 
 - [~] 5. License and package metadata

@@ -187,8 +187,8 @@ breaks a shipped consumer — the package has never been published.
     department_id, module_id)` is replaced by a unique constraint over those
     three plus `org_id` (`NULLS NOT DISTINCT`, Postgres 15+)**, because a primary
     key cannot hold a nullable column. Consumers with their own table
-    definitions apply the equivalent change themselves (see
-    `specs/admin-ui-gaps/consumer-migration.md`).
+    definitions apply the equivalent change themselves, using
+    `migrations/0003_admin_ui_gaps.sql` as the reference.
   - **`npm run test:mapped`** reruns the Postgres suites with the new columns mapped.
 - **`ColumnPolicyLocation`:** a new optional `location` option on
   `generateColumnPolicyBaseSql`, `generateColumnMaskViewSql`,

@@ -97,8 +97,8 @@ Baseline was 45 files / 290 tests. The version bump is left to the release scrip
   columns, so mapping them would fail for a reason unrelated to the library.
 - **Why `0003` is hand-edited after `db:generate`.** drizzle-kit emits plain `ADD COLUMN`
   and `ADD CONSTRAINT`, which fail on a second run; R6.1 requires re-runnable migrations.
-- **Not verified against a real consumer.** `consumer-migration.md` uses illustrative
-  table and constraint names; nothing was applied to shield-api.
+- **Not verified against a real consumer.** No consumer schema was migrated as part of this
+  spec; consumers with their own tables apply the equivalent change themselves.
 
 ## Review fixes (2026-11-30, after a whole-`src` code review)
 

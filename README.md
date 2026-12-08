@@ -94,7 +94,7 @@ import { check } from 'zap-grant';
 const result = await check(repository, {
   userId,
   orgId,
-  module: 'digital_marketing',
+  module: 'sales',
   action: 'read',
 });
 
@@ -117,15 +117,15 @@ resolver wrapper, a gRPC interceptor, or directly in a handler).
 import { enforce } from 'zap-grant';
 
 const accessMap = {
-  'Query.marketingReports': ['digital_marketing', 'read'],
-  'Mutation.updateCampaign': ['digital_marketing', 'update'],
+  'Query.salesReports': ['sales', 'read'],
+  'Mutation.updateCampaign': ['sales', 'update'],
 };
 const publicFields = ['Query.health'];
 
 const enforceAccess = enforce(accessMap, publicFields, repository);
 
 // anywhere, for any endpoint key:
-const scope = await enforceAccess('Query.marketingReports', { userId, orgId });
+const scope = await enforceAccess('Query.salesReports', { userId, orgId });
 // throws ForbiddenError on deny; returns null for a publicFields entry
 ```
 
@@ -138,14 +138,14 @@ scoped, and build the row filter with `scopeWhere`:
 import { scopeWhere } from 'zap-grant';
 
 const scopedTables = {
-  marketing_reports: { org: 'org_id', department: 'department_id' },
+  sales_reports: { org: 'org_id', department: 'department_id' },
   org_settings: { org: 'org_id' },
   country_codes: {}, // shared reference data, no filter
   announcements: { org: 'org_id', department: 'department_id', nullDepartmentIsShared: true },
 };
 
-const w = scopeWhere(scope, scopedTables.marketing_reports, 'r', 1);
-db.query(`SELECT * FROM marketing_reports r WHERE ${w.sql}`, w.params);
+const w = scopeWhere(scope, scopedTables.sales_reports, 'r', 1);
+db.query(`SELECT * FROM sales_reports r WHERE ${w.sql}`, w.params);
 ```
 
 `scopeWhere` fails closed: a table with a department column must also declare
@@ -346,15 +346,15 @@ import { createPgRowPolicyRepository } from 'zap-grant/adapters/backends/pg';
 // Rollout safety: seed row policies matching current access BEFORE applying this on a
 // live table — default deny means zero matching policies = zero rows for everyone.
 await pool.query(generateRowPolicyBaseSql().sql);
-await pool.query(generateRowPolicyTableSql({ table: 'marketing_reports' }).sql);
+await pool.query(generateRowPolicyTableSql({ table: 'sales_reports' }).sql);
 
 // 2) Manage policies as data (no DDL)
 const policyRepo = createPgRowPolicyRepository(pool);
 await createRowPolicy(policyRepo, {
-  tableName: 'marketing_reports',
+  tableName: 'sales_reports',
   roleId,
   orgId,
-  constraints: { lender_code: ['X'] }, // column -> allowed values
+  constraints: { region_code: ['X'] }, // column -> allowed values
 });
 
 // 3) Wrap the pool once at startup — every existing pool.query(...) call
@@ -368,7 +368,7 @@ app.use((req, res, next) => {
 });
 
 // ...anywhere else in the app, no call-site changes at all:
-const { rows } = await pool.query('SELECT * FROM marketing_reports');
+const { rows } = await pool.query('SELECT * FROM sales_reports');
 // rows are filtered by matching policies; no identity / no match => zero rows
 ```
 
@@ -424,8 +424,8 @@ import { createPgColumnPolicyRepository } from 'zap-grant/adapters/backends/pg';
 await pool.query(generateColumnPolicyBaseSql().sql);
 await pool.query(
   generateColumnMaskViewSql({
-    table: 'processing_emails',
-    columns: ['id', 'org_id', 'lender_code', 'ssn'],
+    table: 'accounts',
+    columns: ['id', 'org_id', 'region_code', 'ssn'],
     exemptColumns: ['id', 'org_id'], // never masked, e.g. primary/foreign keys
   }).sql
 );
@@ -433,8 +433,8 @@ await pool.query(
 // 2) Manage column permissions as data (no DDL)
 const columnPolicyRepo = createPgColumnPolicyRepository(pool);
 await createColumnPolicy(columnPolicyRepo, {
-  tableName: 'processing_emails',
-  columnName: 'lender_code',
+  tableName: 'accounts',
+  columnName: 'region_code',
   roleId,
   orgId,
 });
@@ -443,8 +443,8 @@ await createColumnPolicy(columnPolicyRepo, {
 // row-level policies (createIdentityAwarePool/withCallerIdentity, or
 // withRowPolicyIdentity) — no second identity mechanism.
 await withCallerIdentity({ userId, orgId }, async () => {
-  const { rows } = await pool.query('SELECT * FROM processing_emails_secured');
-  // lender_code is NULL unless a matching column policy grants visibility;
+  const { rows } = await pool.query('SELECT * FROM accounts_secured');
+  // region_code is NULL unless a matching column policy grants visibility;
   // ssn stays NULL for everyone until a policy for it is created; id/org_id
   // are always real values (exempt). If the base table also has an active
   // row-level policy, row filtering applies too (security_invoker = true).
@@ -519,12 +519,12 @@ exactly as it always has.
 import { assertColumnsWritable } from 'zap-grant';
 
 await withCallerIdentity({ userId, orgId }, async () => {
-  await assertColumnsWritable(pool, { tableName: 'processing_emails', columns: ['lender_code'] });
+  await assertColumnsWritable(pool, { tableName: 'accounts', columns: ['region_code'] });
   // throws ForbiddenError naming the denied column(s) if not writable; otherwise:
-  await pool.query('UPDATE processing_emails SET lender_code = $1 WHERE id = $2', [value, id]);
+  await pool.query('UPDATE accounts SET region_code = $1 WHERE id = $2', [value, id]);
 
   // optional: read the row back through the masked view for a masked result
-  const { rows } = await pool.query('SELECT * FROM processing_emails_secured WHERE id = $1', [id]);
+  const { rows } = await pool.query('SELECT * FROM accounts_secured WHERE id = $1', [id]);
 });
 ```
 
@@ -792,12 +792,12 @@ primary key `(role_id, department_id, module_id)` is replaced by a unique
 constraint over those columns plus `org_id`, `NULLS NOT DISTINCT`** (Postgres
 15+, which the `assignments` constraint already needs), because a primary key
 cannot contain a nullable column. Your own tables (for example with TEXT ids)
-need the equivalent change; see `specs/admin-ui-gaps/consumer-migration.md`.
+need the equivalent change; use `migrations/0003_admin_ui_gaps.sql` as the reference.
 
 ### 13. User row policies (per-user RLS from your own mapping table, experimental)
 
 Row-level policies (§8) decide visibility by **role**. User row policies decide it per **user**, from a mapping table you
-already own — e.g. `mis_lender_assignments(user_id, lender_code)` saying which lenders each person looks after. A policy
+already own — e.g. `account_assignments(user_id, region_code)` saying which regions each person looks after. A policy
 is data: it names the protected table, the column to compare, and where a user's allowed values live. Creating or
 changing one never needs DDL; Postgres RLS enforces it against the user id bound by `withCallerIdentity` /
 `setCallerIdentity` (no `orgId` needed).
@@ -813,21 +813,21 @@ import {
 import { createPgUserRowPolicyRepository } from 'zap-grant/adapters/backends/pg';
 
 // 1) Once per database, and once per protected table: review, then apply in a migration.
-generateUserRowPolicyBaseSql({ schema: 'mis_ingestion' }).sql;
-generateUserRowPolicyTableSql({ schema: 'mis_ingestion', table: 'processing_email', policySchema: 'mis_ingestion' }).sql;
+generateUserRowPolicyBaseSql({ schema: 'crm' }).sql;
+generateUserRowPolicyTableSql({ schema: 'crm', table: 'accounts', policySchema: 'crm' }).sql;
 
 // 2) Policies are data (an admin page can call these at runtime).
-const repo = createPgUserRowPolicyRepository(pool, { schema: 'mis_ingestion' });
+const repo = createPgUserRowPolicyRepository(pool, { schema: 'crm' });
 await createUserRowPolicy(repo, {
-  table: { schema: 'mis_ingestion', name: 'processing_email' },
-  targetColumn: 'lender_code',
-  support: { schema: 'mis_ingestion', table: 'mis_lender_assignments', userColumn: 'user_id', valueColumn: 'lender_code' },
+  table: { schema: 'crm', name: 'accounts' },
+  targetColumn: 'region_code',
+  support: { schema: 'crm', table: 'account_assignments', userColumn: 'user_id', valueColumn: 'region_code' },
   whenNoRecord: 'deny', // a user with no assignment sees nothing ('allow': sees everything)
 });
 
 // 3) Bind the caller per request; queries are filtered by the database.
 const appPool = createIdentityAwarePool(rawPool);
-await withCallerIdentity({ userId }, () => appPool.query('SELECT * FROM mis_ingestion.processing_email'));
+await withCallerIdentity({ userId }, () => appPool.query('SELECT * FROM crm.accounts'));
 ```
 
 **What a user sees**, per policy:
@@ -847,7 +847,7 @@ await withCallerIdentity({ userId }, () => appPool.query('SELECT * FROM mis_inge
 | Pair rows (`user_id`, `value`) — 1:1, 1:N, N:1, N:N | defaults |
 | Array of values per user (`text[]` or `jsonb` array) | `valueKind: 'array'` |
 | Array of users per value (`uuid[]` or `jsonb` array) | `userKind: 'array'` |
-| user → group → values (`user_teams` + `team_lenders`) | `junction: { table, userColumn, keyColumn }` + `support.keyColumn` |
+| user → group → values (`user_teams` + `team_regions`) | `junction: { table, userColumn, keyColumn }` + `support.keyColumn` |
 | Only some support rows count | `support.scope: { column, value }` |
 
 Saving a policy checks every table/column against the catalog (`InvalidReferenceError` for a missing one or a kind that

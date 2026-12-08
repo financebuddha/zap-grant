@@ -58,7 +58,7 @@ system relates to row-level policies and column-level masking.
 
 4. **Define an `accessMap` and `publicFields` once:**
    ```ts
-   const accessMap = { 'Query.marketingReports': ['digital_marketing', 'read'] };
+   const accessMap = { 'Query.salesReports': ['sales', 'read'] };
    const publicFields = ['Query.health'];
    const enforceAccess = enforce(accessMap, publicFields, repository);
    ```

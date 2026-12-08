@@ -15,7 +15,7 @@ import {
   DIANA,
   EVE,
   FRANK,
-  MODULE_DIGITAL_MARKETING,
+  MODULE_SALES,
   ORG_APPLE,
   ORG_BANANA,
   toUuid,
@@ -29,12 +29,12 @@ function section(title: string): void {
 }
 
 async function showCheck(label: string, userId: string, orgId: string, action: string): Promise<void> {
-  const result = await check(adapter, { userId, orgId, module: MODULE_DIGITAL_MARKETING, action });
+  const result = await check(adapter, { userId, orgId, module: MODULE_SALES, action });
   console.log(`${label}:`, result);
 }
 
 async function showExplain(label: string, userId: string, orgId: string, action: string): Promise<void> {
-  const result = await explain(adapter, { userId, orgId, module: MODULE_DIGITAL_MARKETING, action });
+  const result = await explain(adapter, { userId, orgId, module: MODULE_SALES, action });
   console.log(`${label}:`, result);
 }
 
@@ -48,7 +48,7 @@ async function main(): Promise<void> {
   section('Denied: Diana (trainee, Apple marketing) tries to update — explain() says why');
   await showExplain('Diana update in Apple', toUuid(DIANA), orgApple, 'update');
 
-  section('Denied: Carl (member, Apple TECH) has no grant for digital_marketing there');
+  section('Denied: Carl (member, Apple TECH) has no grant for sales there');
   await showExplain('Carl read in Apple', toUuid(CARL), orgApple, 'read');
 
   section("Denied: Alice asks for Banana — she's not assigned there");
@@ -60,11 +60,11 @@ async function main(): Promise<void> {
   section('Denied: Frank has no assignment anywhere');
   await showExplain('Frank read in Apple', toUuid(FRANK), orgApple, 'read');
 
-  section('Row-level filtering: what does Diana actually SEE in marketing_reports?');
+  section('Row-level filtering: what does Diana actually SEE in sales_reports?');
   const dianaCheck = await check(adapter, {
     userId: toUuid(DIANA),
     orgId: orgApple,
-    module: MODULE_DIGITAL_MARKETING,
+    module: MODULE_SALES,
     action: 'read',
   });
   if (dianaCheck.allowed) {
@@ -74,7 +74,7 @@ async function main(): Promise<void> {
       'r',
       1
     );
-    const { rows } = await pool.query(`SELECT title FROM marketing_reports r WHERE ${w.sql}`, w.params);
+    const { rows } = await pool.query(`SELECT title FROM sales_reports r WHERE ${w.sql}`, w.params);
     console.log(
       'Diana (department-scoped) sees:',
       rows.map((r: { title: string }) => r.title)
@@ -85,7 +85,7 @@ async function main(): Promise<void> {
   const eveCheck = await check(adapter, {
     userId: toUuid(EVE),
     orgId: orgApple,
-    module: MODULE_DIGITAL_MARKETING,
+    module: MODULE_SALES,
     action: 'read',
   });
   if (eveCheck.allowed) {
@@ -95,7 +95,7 @@ async function main(): Promise<void> {
       'r',
       1
     );
-    const { rows } = await pool.query(`SELECT title FROM marketing_reports r WHERE ${w.sql}`, w.params);
+    const { rows } = await pool.query(`SELECT title FROM sales_reports r WHERE ${w.sql}`, w.params);
     console.log(
       'Eve (whole-org) sees:',
       rows.map((r: { title: string }) => r.title)

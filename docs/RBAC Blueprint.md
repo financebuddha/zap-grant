@@ -164,27 +164,27 @@ An app does four things: build the request context, map its endpoints to modules
 ```ts
 // access-map.ts: the one place that says what guards what
 export const accessMap = {
-  Query:    { marketingReports: ['marketing_report', 'read'] },
-  Mutation: { updateCampaign:   ['digital_marketing', 'update'] },
+  Query:    { salesReports: ['sales_report', 'read'] },
+  Mutation: { updateCampaign:   ['sales', 'update'] },
 };
 export const publicFields = ['Query.health'];
 
 // server setup, once — enforce is plain and framework-agnostic; call it from
 // any transport's "before the handler runs" hook
 const enforceAccess = enforce(accessMap, publicFields, repository);
-const scope = await enforceAccess('Query.marketingReports', { userId, orgId });
+const scope = await enforceAccess('Query.salesReports', { userId, orgId });
 ```
 
 For each endpoint key, `enforce` looks up its module and action, runs the check for the user and org, and throws `ForbiddenError` on a deny before the handler runs. On an allow it returns the `Scope`, shaped as `{ orgId, wholeOrg, departmentIds }`. An endpoint that is in neither the map nor the public list is denied.
 
-**3. Register modules.** Each module is one row in `modules` with a stable key such as `marketing_report`. Admin roles get new modules automatically; other roles get access only when a grant row is added.
+**3. Register modules.** Each module is one row in `modules` with a stable key such as `sales_report`. Admin roles get new modules automatically; other roles get access only when a grant row is added.
 
 **4. Declare scoped tables and query through repositories.** Each protected table says which columns scope it, and the only code that touches the table takes the scope as an argument.
 
 ```ts
 // scoped-tables.ts
 export const scoped = {
-  marketing_reports: { org: 'org_id', department: 'department_id' },
+  sales_reports: { org: 'org_id', department: 'department_id' },
   org_settings:      { org: 'org_id' },        // no department column
   country_codes:     {},                       // shared reference data, no filter
   announcements:     { org: 'org_id', department: 'department_id',
@@ -192,13 +192,13 @@ export const scoped = {
 };
 
 // marketing-reports.repo.ts
-export function listMarketingReports(db: Db, scope: Scope) {
-  const w = scopeWhere(scope, scoped.marketing_reports, 'r', 1);
-  return db.query(`SELECT * FROM marketing_reports r WHERE ${w.sql}`, w.params);
+export function listSalesReports(db: Db, scope: Scope) {
+  const w = scopeWhere(scope, scoped.sales_reports, 'r', 1);
+  return db.query(`SELECT * FROM sales_reports r WHERE ${w.sql}`, w.params);
 }
 
 // resolver
-marketingReports: (_, __, ctx) => listMarketingReports(ctx.db, ctx.scope),
+salesReports: (_, __, ctx) => listSalesReports(ctx.db, ctx.scope),
 ```
 
 `scopeWhere` builds the condition from the declaration, so a table can use any column names or lack a column. The column names are constants in code, never request input. Declaring a table as `{}` is a deliberate choice that it needs no row filter.
@@ -222,14 +222,14 @@ marketingReports: (_, __, ctx) => listMarketingReports(ctx.db, ctx.scope),
 
 ## 6. Scenario matrix
 
-Every row below becomes one automated test. Grants assumed: `head` and `trainee` have grants on `digital_marketing` for the marketing department (head: read, create, update, delete; trainee: read only); `member` has none for it.
+Every row below becomes one automated test. Grants assumed: `head` and `trainee` have grants on `sales` for the marketing department (head: read, create, update, delete; trainee: read only); `member` has none for it.
 
 | # | Scenario | Assignments (role, org, department) | Request | Result |
 | --- | --- | --- | --- | --- |
-| 1 | Head in own org | A: head, Apple, marketing | Read `digital_marketing` in Apple | Allowed, scope marketing |
-| 2 | Same role, other org | B: head, Banana, marketing | Update `digital_marketing` in Banana | Allowed |
-| 3 | Head asks for another org | A: head, Apple, marketing | Read `digital_marketing` in Banana | Denied, no assignment in Banana |
-| 4 | Other department | AA: member, Apple, tech | Read `digital_marketing` in Apple | Denied, no grant for member in tech |
+| 1 | Head in own org | A: head, Apple, marketing | Read `sales` in Apple | Allowed, scope marketing |
+| 2 | Same role, other org | B: head, Banana, marketing | Update `sales` in Banana | Allowed |
+| 3 | Head asks for another org | A: head, Apple, marketing | Read `sales` in Banana | Denied, no assignment in Banana |
+| 4 | Other department | AA: member, Apple, tech | Read `sales` in Apple | Denied, no grant for member in tech |
 | 5 | Trainee, view only | AAA: trainee, Apple, marketing | Read, then update | Read allowed, update denied |
 | 6 | Org admin | X: admin, Apple, no department | Any module in Apple, then in Banana | Allowed with whole-org scope, then denied |
 | 7 | Multiple roles in multiple orgs | A: head, Apple, marketing; trainee, Banana, marketing | Update in Apple, update in Banana, read in Banana | Allowed, denied, allowed |
@@ -241,12 +241,12 @@ Every row below becomes one automated test. Grants assumed: `head` and `trainee`
 
 | # | Table declaration | User | Rows returned |
 | --- | --- | --- | --- |
-| 11 | `marketing_reports` (org and department) | Trainee, Apple, marketing | Apple marketing rows only |
-| 12 | `marketing_reports` | Org admin, Apple | All Apple rows, none from Banana |
+| 11 | `sales_reports` (org and department) | Trainee, Apple, marketing | Apple marketing rows only |
+| 12 | `sales_reports` | Org admin, Apple | All Apple rows, none from Banana |
 | 13 | `org_settings` (org only) | Any user with access, Apple | All Apple rows |
 | 14 | `country_codes` (no filter) | Any user with access to the module | All rows |
 | 15 | `announcements` (null department is shared) | Trainee, Apple, marketing | Apple marketing rows and Apple rows with no department |
-| 16 | `marketing_reports`, row with a null department | Trainee, Apple, marketing, then org admin | Hidden from the trainee, visible to the admin |
+| 16 | `sales_reports`, row with a null department | Trainee, Apple, marketing, then org admin | Hidden from the trainee, visible to the admin |
 | 17 | Any | User with no assignment in the org | Denied, and no query runs |
 
 ## 7. Parked decisions

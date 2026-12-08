@@ -32,7 +32,7 @@ counterpart this reuses `canWrite` from.
 2. **Grant write permission as data, same as read visibility:**
    ```ts
    await createColumnPolicy(repo, {
-     tableName: 'processing_emails', columnName: 'lender_code', roleId: complianceRoleId,
+     tableName: 'accounts', columnName: 'region_code', roleId: complianceRoleId,
      canWrite: true, // canRead defaults to true; canWrite defaults to false (fail closed)
    });
    ```
@@ -42,9 +42,9 @@ counterpart this reuses `canWrite` from.
    import { assertColumnsWritable } from 'zap-grant';
 
    await withCallerIdentity({ userId, orgId }, async () => {
-     await assertColumnsWritable(pool, { tableName: 'processing_emails', columns: ['lender_code'] });
+     await assertColumnsWritable(pool, { tableName: 'accounts', columns: ['region_code'] });
      // throws ForbiddenError naming denied column(s); otherwise:
-     await pool.query('UPDATE processing_emails SET lender_code = $1 WHERE id = $2', [value, id]);
+     await pool.query('UPDATE accounts SET region_code = $1 WHERE id = $2', [value, id]);
    });
    ```
    Pass **exactly** the columns your statement sets — nothing more.
@@ -52,17 +52,17 @@ counterpart this reuses `canWrite` from.
 
 4. **For a masked view of the written row, re-read through the existing read-masking view — not a new mechanism:**
    ```ts
-   const { rows } = await pool.query('SELECT * FROM processing_emails_secured WHERE id = $1', [id]);
+   const { rows } = await pool.query('SELECT * FROM accounts_secured WHERE id = $1', [id]);
    ```
 
 ## Use cases
 
 ### UC1 — Gate a sensitive column's write access
-- **Context:** `lender_code` should only be editable by `compliance`, not
+- **Context:** `region_code` should only be editable by `compliance`, not
   by `agent` (who may still read it, per a column-masking policy).
-- **Setup:** `createColumnPolicy(repo, { tableName, columnName: 'lender_code', roleId: complianceRoleId, canWrite: true })` — no row for `agent` grants `canWrite`, so it defaults to denied.
+- **Setup:** `createColumnPolicy(repo, { tableName, columnName: 'region_code', roleId: complianceRoleId, canWrite: true })` — no row for `agent` grants `canWrite`, so it defaults to denied.
 - **Outcome:** `assertColumnsWritable` throws `ForbiddenError` for an
-  `agent` caller attempting to set `lender_code`; resolves for `compliance`.
+  `agent` caller attempting to set `region_code`; resolves for `compliance`.
 
 ### UC2 — Read allowed, write denied (the common case)
 - **Context:** Most roles should see a column but never change it.
@@ -73,10 +73,10 @@ counterpart this reuses `canWrite` from.
   `<table>_secured`, but any write attempt is denied.
 
 ### UC3 — Multi-column write, one denial blocks the whole attempt
-- **Context:** An `UPDATE` sets both `status` (writable) and `lender_code`
+- **Context:** An `UPDATE` sets both `status` (writable) and `region_code`
   (not writable for this role).
-- **Setup:** `assertColumnsWritable(pool, { tableName, columns: ['status', 'lender_code'] })`.
-- **Outcome:** Throws, naming `lender_code` as denied — the app should not
+- **Setup:** `assertColumnsWritable(pool, { tableName, columns: ['status', 'region_code'] })`.
+- **Outcome:** Throws, naming `region_code` as denied — the app should not
   proceed with any part of the write; there's no partial-success mode.
 
 ### UC4 — Database defaults, `RETURNING`, `ON CONFLICT` just work

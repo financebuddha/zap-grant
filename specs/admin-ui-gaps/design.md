@@ -149,7 +149,7 @@ drizzle-kit, plus hand-appended parts as for earlier migrations):
 
 Existing rows become `active = true` and `org_id = NULL`, so every current
 result is unchanged. Consumers with their own table definitions (for example
-shield-api's TEXT-id schema and `ON DELETE CASCADE`) apply an equivalent change
+one with TEXT ids and `ON DELETE CASCADE`) apply an equivalent change
 themselves, as they already do for earlier migrations.
 
 ## Error model
@@ -213,7 +213,7 @@ migration file.
 |---|---|
 | New optional mapping fields and function arguments | none |
 | New fields on `AdminAssignment`, `AdminGrant` and list rows | additive |
-| New methods on `AccessRepository` / `AdminRepository` | **type-level break for anyone who implements these interfaces themselves**; the Postgres adapter is the only shipped implementation and shield-api is the only known consumer |
+| New methods on `AccessRepository` / `AdminRepository` | **type-level break for anyone who implements these interfaces themselves**; the Postgres adapter is the only shipped implementation and there is one known consumer |
 | `grants` primary key replaced by a unique constraint | migration step for consumers that opt into `grants.orgId`; unmapped consumers are unaffected |
 
 `CHANGELOG.md` records all of the above under the next minor version.
@@ -222,4 +222,4 @@ migration file.
 
 1. **Inactive org-specific grant overrides the org-less one** — kept as designed.
 2. **`explain` reasons unchanged** — kept as designed.
-3. **New methods on `AccessRepository` / `AdminRepository`** — accepted; the Postgres adapter and shield-api are the only known users.
+3. **New methods on `AccessRepository` / `AdminRepository`** — accepted; the Postgres adapter and one known consumer are the only users.

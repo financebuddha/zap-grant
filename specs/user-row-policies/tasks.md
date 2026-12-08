@@ -55,9 +55,9 @@ change the published API by accident.
 
 - [x] 5. Test fixtures for the real-database suites
   - [x] 5.1 `test/user-row-policies/fixtures.ts`: apply both generated SQLs to the test database; create a non-owner
-        `NOBYPASSRLS` app role with the needed grants; protected table `reports(id, lender_code text)`; one support table
+        `NOBYPASSRLS` app role with the needed grants; protected table `reports(id, region_code text)`; one support table
         per shape — pair rows, `text[]` values, `jsonb` values, `uuid[]` users, `jsonb` users, junction `user_teams` +
-        `team_lenders`; helpers to run a query as the app role with/without a bound user id (via
+        `team_regions`; helpers to run a query as the app role with/without a bound user id (via
         `withCallerTransaction`).
   - [x] 5.2 Smoke test that the fixtures apply twice on a fresh schema and the app role can query `reports`.
   - _Requirements: 6.4 (and the base for tasks 6–9)_
@@ -113,21 +113,10 @@ change the published API by accident.
   - [x] 10.2 Extend `test/public-api.test.ts` with every new export; run `npm run build` and `npm pack --dry-run` and
         check the file list is unchanged apart from the new code.
   - [x] 10.3 TSDoc on every export (params, return, thrown errors, `@example`).
-  - [x] 10.4 README: new "User row policies" section — quickstart for the shield example (`mis_lender_assignments`),
+  - [x] 10.4 README: new "User row policies" section — quickstart for the synthetic example (`account_assignments`),
         every option, the privilege model (non-owner `NOBYPASSRLS` role; `SELECT` on support, policy and — for bypass —
         assignments tables), the `whenNoRecord: 'allow'` warning, and that `UPDATE` / `DELETE` through the app role
         are unprotected with `includeWrites: false`; link it from
         `docs/Row & Column Security Integration.md`.
   - [x] 10.5 `CHANGELOG.md` "Added" entry; `specs/user-row-policies/progress.md` with the final status.
   - _Requirements: 2.1, 6.1, 6.2, 11.1, 13.1, 13.2, 13.3, 13.4_
-
-## After the library (outside zap-grant, for tracking only)
-
-Not part of this spec; listed so the order is clear. They start once task 10 is merged and a new tarball is vendored.
-
-- shield-api: vendor the new zap-grant; apply the generated base SQL to `shield_combined` (schema `mis_ingestion`);
-  admin-only GraphQL for user row policy CRUD, a table/column catalog limited to `PG_SCHEMA` minus zap-grant's own
-  tables, "test as user" (decision + row count) and "setup SQL" for tables not yet enforced.
-- shield: the user-based policy page at `/temp/row-security` (target table → target column → support table → support
-  value column → support userId column, "when the user has no assignment", advanced junction / scope / bypass roles /
-  no-identity, enforced badge with copyable setup SQL, test as user).

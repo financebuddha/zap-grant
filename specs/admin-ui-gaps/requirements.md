@@ -4,7 +4,7 @@ Status: **Implemented** (decisions below resolved 2026-11-30). Design: see `desi
 
 ## Introduction
 
-A real admin UI (the Access Control console, with shield-api as its backend)
+A real admin UI (an access-control console backed by a consuming service)
 was checked against the library's admin surface. Most of it maps cleanly onto
 `listX`, `createX`, `upsertX`, `assignRole`, `revokeRole` and `setGrants`.
 Five generic gaps remain that any admin backoffice would hit:

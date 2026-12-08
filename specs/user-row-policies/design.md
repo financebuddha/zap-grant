@@ -7,7 +7,7 @@ compare, and how to find a user's allowed values in an integrator-owned support 
 junction). Postgres row-level security enforces it through one generic, `RESTRICTIVE` policy per protected table:
 
 ```sql
-USING (zg_user_row_check((SELECT zg_user_row_filter('mis_ingestion', 'processing_email')), to_jsonb(processing_email)))
+USING (zg_user_row_check((SELECT zg_user_row_filter('crm', 'accounts')), to_jsonb(accounts)))
 ```
 
 - `zg_user_row_filter(schema, table)` (plpgsql, `STABLE`, invoker) reads the table's active policies and the bound user
@@ -29,7 +29,7 @@ written by `setCallerIdentity` / `withCallerIdentity` / `createIdentityAwarePool
   (policies are runtime data managed through CRUD).
 - **Dynamic lookup per row** (`zg_user_row_visible(table, to_jsonb(row))` running the support query for every row, as
   the role-based `zg_row_visible` does). Simple, but cost = rows × support lookups (fails Req 12).
-- **Copying support data into a zap-grant table** (sync `mis_lender_assignments` into `user_row_values`). Rejected:
+- **Copying support data into a zap-grant table** (sync `account_assignments` into `user_row_values`). Rejected:
   zap-grant must not own or mirror the integrator's mapping (Req 2.8), and a sync can lag (Req 4.3 requires the next
   query to see a change).
 - **Extending the role-based `row_policies`** with a `user_id` column. Rejected: Req 2.2 requires a separate family, and
@@ -364,8 +364,8 @@ No new dependencies; `pg` stays an optional peer. Additions are exported from th
   `(SELECT …)` wrapper, idempotent `IF NOT EXISTS` / `OR REPLACE` / `DROP POLICY IF EXISTS` (Req 6–8); decision → WHERE
   for deny / allow / filter, parameter offsets (Req 11.3, 11.4).
 - **Contract (real Postgres, `test/helpers/test-db.ts`):** apply both generated SQLs; create a non-owner `NOBYPASSRLS`
-  role and query as it. Fixtures: protected `reports(lender_code text)` and one support table per shape (pair rows; text[]
-  values; jsonb values; uuid[] users; jsonb users; junction `user_teams` + `team_lenders`). Assert:
+  role and query as it. Fixtures: protected `reports(region_code text)` and one support table per shape (pair rows; text[]
+  values; jsonb values; uuid[] users; jsonb users; junction `user_teams` + `team_regions`). Assert:
   - records filter, several records/elements/paths union, scope narrows, NULL target hidden (Req 3, 10.1–10.4, 10.9);
   - no record → deny / allow; empty array / NULLs / dangling junction = no record; deleting the last record flips on the
     next query (Req 4, 10.8);
