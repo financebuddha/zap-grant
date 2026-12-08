@@ -11,6 +11,17 @@ breaks a shipped consumer — the package has never been published.
 
 ### Added
 
+- **Open-source license: Apache-2.0.** `LICENSE` (the unmodified Apache License 2.0 text) and `NOTICE` (Copyright 2026
+  Zap Private Limited) replace the internal-use `LICENSE.md`, and both ship in the package. `SECURITY.md` describes
+  private vulnerability reporting; `CONTRIBUTING.md` now requires DCO sign-off (`git commit -s`).
+- **Public package metadata.** `package.json` drops `"private": true` and sets `"license": "Apache-2.0"`, `author`,
+  `repository`, `homepage` and `bugs`. The publish workflow now refuses a `"private": true` package or a license that
+  is not a valid SPDX expression. Distribution change only: no exported API changes.
+- **Installing from Git.** Until the package is on npm, the README documents
+  `npm install github:financebuddha/zap-grant#v0.1.0`; npm builds `dist/` through `prepare`. CI installs the packed
+  tarball and a Git checkout into empty projects and imports both entry points via ESM and CommonJS. The README
+  quickstart is now typechecked (`test/readme/quickstart.ts`), which fixed two snippets: the `accessMap` literal now
+  types as `AccessMap`, and `scopeWhere` is no longer called with a possibly-null scope.
 - **User row policies** (experimental, `specs/user-row-policies/`): per-user Postgres row-level security driven by an
   integrator-owned support table that maps user ids to allowed values — pair rows, Postgres/`jsonb` arrays on either
   side, or a user → group → values junction, with an optional scope. Policies are data, managed with
@@ -34,6 +45,21 @@ breaks a shipped consumer — the package has never been published.
 
 ### Fixed
 
+- **The bundled example starts again.** `examples/basic-app` imported the removed Express adapter and failed at
+  startup with `ERR_PACKAGE_PATH_NOT_EXPORTED`. It now uses only the public entry points, with a small local guard
+  that calls `enforce` and maps `ForbiddenError` to 403 through `isForbiddenError`. Its seed applies the migrations
+  shipped in the installed package and can be rerun, and CI runs it against the packed tarball
+  (`examples/basic-app/scripts/smoke.mjs`).
+- **Docs that named things the package doesn't export.** The README's persisted module-field-catalog snippet imported
+  `createPgModuleFieldCatalogRepository` from `zap-grant` (it is exported from `zap-grant/adapters/backends/pg`), and
+  `createPgAdapter`'s `@example` imported from `zap-grant/adapters/pg`. TSDoc that ships in the `.d.ts` files no longer
+  describes Mongo, in-memory or framework adapters. A new test (`test/readme/doc-imports.test.ts`) checks every
+  documented `import` against the entry points' real exports.
+- **`npm run build` starts from an empty `dist/`.** Only the ESM build cleaned its folder, so hash-named type chunks
+  from earlier builds stayed in `dist/types/` and were packed into locally built tarballs. CI builds from a clean
+  checkout and was not affected.
+- **`npm run docs` no longer deletes `docs/`.** Without an output directory TypeDoc wrote into, and wiped, `docs/`;
+  it now writes to the git-ignored `api-docs/` with the three entry points set explicitly.
 - **`scopeWhere` rejects malformed configuration instead of widening the filter.** A `nullDepartmentIsShared` that
   is not a boolean (for example the string `"false"` from JSON or env config, which truthiness read as "share") now
   throws `ConfigError` (`scopeWhere.decl.nullDepartmentIsShared`). Column names and the alias must be plain
@@ -79,6 +105,15 @@ breaks a shipped consumer — the package has never been published.
 
 ### Changed
 
+- **Node.js 20 or later is required** (`engines.node` is now `>=20`, was `>=18`). Node 18 is end-of-life and was never
+  tested in CI, which runs Node 20.
+- **Generated SQL comments** from `generateRowPolicyBaseSql` and `generateColumnPolicyBaseSql` no longer cite a spec
+  folder that isn't in the repository; they point to the README. Comment text only: the SQL statements are unchanged.
+- Removed the `playground` and `playground:web` npm scripts, whose files no longer exist, and the root lockfile's
+  leftover entries for removed dependencies (206 packages; no versions changed).
+- **Examples use a synthetic sales/CRM domain.** README, `docs/`, TSDoc `@example` blocks (and so the published
+  `.d.ts` files and source maps), tests and `examples/basic-app` use `crm`, `accounts`, `region_code` and
+  `account_assignments`. No exported name, signature or default changed.
 - `withCallerIdentity` accepts an identity without `orgId` (still rejects an empty `userId`, or an `orgId`
   that is given but empty). `setRowPolicyIdentity`/`withRowPolicyIdentity` still require both.
 - Documented that `createIdentityAwarePool` runs each query in its own transaction, and when to use
@@ -187,8 +222,8 @@ breaks a shipped consumer — the package has never been published.
     department_id, module_id)` is replaced by a unique constraint over those
     three plus `org_id` (`NULLS NOT DISTINCT`, Postgres 15+)**, because a primary
     key cannot hold a nullable column. Consumers with their own table
-    definitions apply the equivalent change themselves (see
-    `specs/admin-ui-gaps/consumer-migration.md`).
+    definitions apply the equivalent change themselves, using
+    `migrations/0003_admin_ui_gaps.sql` as the reference.
   - **`npm run test:mapped`** reruns the Postgres suites with the new columns mapped.
 - **`ColumnPolicyLocation`:** a new optional `location` option on
   `generateColumnPolicyBaseSql`, `generateColumnMaskViewSql`,
@@ -349,7 +384,7 @@ breaks a shipped consumer — the package has never been published.
   also checks admin-written data is actually visible to a sibling
   `AccessRepository` on the same connection.
 - `syncUsers(admin, externalUsers)` — upserts a batch of users from an
-  external identity provider (Clerk, Auth0, etc.) via `AdminRepository`.
+  external identity provider (your auth or SSO provider) via `AdminRepository`.
   Fetching the users is necessarily provider-specific and stays your code;
   this is just the "loop and upsert" boilerplate that's otherwise identical
   across apps.

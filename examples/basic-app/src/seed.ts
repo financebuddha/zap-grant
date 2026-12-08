@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { assignRole, setGrants } from 'zap-grant';
 import { createPgAdapter } from 'zap-grant/adapters/backends/pg';
@@ -15,7 +15,7 @@ import {
   DIANA,
   EVE,
   FRANK,
-  MODULE_DIGITAL_MARKETING,
+  MODULE_SALES,
   ORG_APPLE,
   ORG_BANANA,
   ROLE_ADMIN,
@@ -25,8 +25,15 @@ import {
   toUuid,
 } from './config.js';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const migrationsDir = path.join(here, '..', '..', '..', 'migrations');
+// Apply the migrations shipped inside the installed zap-grant package, so the
+// schema always matches the library version in node_modules. The package's
+// CommonJS entry is <package>/dist/cjs/index.cjs.
+const packageRoot = path.resolve(
+  path.dirname(createRequire(import.meta.url).resolve('zap-grant')),
+  '..',
+  '..'
+);
+const migrationsDir = path.join(packageRoot, 'migrations');
 
 async function applyMigrations(pool: pg.Pool): Promise<void> {
   const files = readdirSync(migrationsDir)
@@ -43,7 +50,7 @@ async function main(): Promise<void> {
 
   console.log(`Resetting ${DATABASE_URL} ...`);
   await pool.query(
-    'DROP TABLE IF EXISTS marketing_reports, assignments, grants, roles, modules, departments, orgs, users CASCADE'
+    'DROP TABLE IF EXISTS accounts, assignments, grants, role_parents, module_field_catalog, roles, modules, departments, orgs, users CASCADE'
   );
 
   // App-owned table — the library only ever references users(id).
@@ -51,13 +58,13 @@ async function main(): Promise<void> {
 
   await applyMigrations(pool);
 
-  // App-owned protected table, demonstrating scopeWhere (Requirement 6 / README step 5).
+  // App-owned protected table, demonstrating scopeWhere (README, Quickstart step 4).
   await pool.query(`
-    CREATE TABLE marketing_reports (
+    CREATE TABLE accounts (
       id uuid PRIMARY KEY,
       org_id uuid NOT NULL,
       department_id uuid,
-      title text NOT NULL
+      name text NOT NULL
     )
   `);
 
@@ -69,7 +76,7 @@ async function main(): Promise<void> {
   const roleTrainee = toUuid(ROLE_TRAINEE);
   const roleMember = toUuid(ROLE_MEMBER);
   const roleAdmin = toUuid(ROLE_ADMIN);
-  const moduleId = toUuid(MODULE_DIGITAL_MARKETING); // modules.id — distinct from modules.key below
+  const moduleId = toUuid(MODULE_SALES); // modules.id — distinct from modules.key below
 
   console.log('Seeding orgs, departments, modules, roles...');
   await pool.query('INSERT INTO orgs (id, name) VALUES ($1, $2), ($3, $4)', [
@@ -84,7 +91,7 @@ async function main(): Promise<void> {
     deptTech,
     'tech',
   ]);
-  await pool.query('INSERT INTO modules (id, key) VALUES ($1, $2)', [moduleId, MODULE_DIGITAL_MARKETING]);
+  await pool.query('INSERT INTO modules (id, key) VALUES ($1, $2)', [moduleId, MODULE_SALES]);
   await pool.query(
     'INSERT INTO roles (id, name, is_admin) VALUES ($1, $2, false), ($3, $4, false), ($5, $6, false), ($7, $8, true)',
     [roleHead, 'head', roleTrainee, 'trainee', roleMember, 'member', roleAdmin, 'admin']
@@ -102,7 +109,7 @@ async function main(): Promise<void> {
     await pool.query('INSERT INTO users (id, name) VALUES ($1, $2)', [id, name]);
   }
 
-  console.log('Granting digital_marketing permissions to head and trainee in marketing...');
+  console.log('Granting sales permissions to head and trainee in marketing...');
   await setGrants(adapter, {
     roleId: roleHead,
     departmentId: deptMarketing,
@@ -115,7 +122,7 @@ async function main(): Promise<void> {
     moduleId,
     actions: ['read'],
   });
-  // member/tech gets no grant at all — Carl will be denied for digital_marketing.
+  // member/tech gets no grant at all — Carl will be denied for sales.
 
   console.log('Assigning roles (matches docs/RBAC Blueprint.md section 6 scenario matrix)...');
   await assignRole(adapter, {
@@ -145,13 +152,13 @@ async function main(): Promise<void> {
   await assignRole(adapter, { userId: toUuid(EVE), roleId: roleAdmin, orgId: orgApple, departmentId: null });
   // Frank gets no assignment at all — always denied.
 
-  console.log('Seeding marketing_reports rows (for scopeWhere row-filtering demo)...');
+  console.log('Seeding accounts rows (for scopeWhere row-filtering demo)...');
   await pool.query(
-    `INSERT INTO marketing_reports (id, org_id, department_id, title) VALUES
-      ($1, $2, $3, 'Apple Q1 marketing spend'),
-      ($4, $2, $5, 'Apple internal tooling notes'),
-      ($6, $7, $3, 'Banana Q1 marketing spend'),
-      ($8, $2, NULL, 'Apple-wide announcement')`,
+    `INSERT INTO accounts (id, org_id, department_id, name) VALUES
+      ($1, $2, $3, 'Globex (Apple, marketing)'),
+      ($4, $2, $5, 'Initech (Apple, tech)'),
+      ($6, $7, $3, 'Umbrella (Banana, marketing)'),
+      ($8, $2, NULL, 'Acme (Apple, org-wide)')`,
     [randomUUID(), orgApple, deptMarketing, randomUUID(), deptTech, randomUUID(), orgBanana, randomUUID()]
   );
 

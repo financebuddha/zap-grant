@@ -150,7 +150,7 @@ CREATE INDEX IF NOT EXISTS ${q(`${policyTable}_table_idx`)}
  * @returns `{ sql }` to apply.
  * @throws {ConfigError} if a name is not a plain identifier or the GUC name is malformed.
  * @example
- * const { sql } = generateUserRowPolicyBaseSql({ schema: 'mis_ingestion' });
+ * const { sql } = generateUserRowPolicyBaseSql({ schema: 'crm' });
  * // review, then apply in a migration
  */
 export function generateUserRowPolicyBaseSql(opts: UserRowPolicyBaseSqlOptions = {}): { sql: string } {

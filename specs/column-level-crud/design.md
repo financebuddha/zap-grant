@@ -11,8 +11,8 @@ the base table it always wrote to. No view, trigger, rule, or generated
 function performs a write on the app's behalf.
 
 ```ts
-await assertColumnsWritable(pool, { tableName: 'processing_emails', columns: ['lender_code'] });
-await pool.query('UPDATE processing_emails SET lender_code = $1 WHERE id = $2', [value, id]);
+await assertColumnsWritable(pool, { tableName: 'accounts', columns: ['region_code'] });
+await pool.query('UPDATE accounts SET region_code = $1 WHERE id = $2', [value, id]);
 ```
 
 **Why this replaces the `INSTEAD OF` trigger design (not an iteration on

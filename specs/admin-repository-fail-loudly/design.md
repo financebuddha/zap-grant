@@ -92,7 +92,7 @@ implementations).
 
 ## Testing
 
-- **Unit/integration (`test/adapters/pg-admin.test.ts`,
+- **Unit/integration (`test/adapters/pg.admin-repository.test.ts`,
   `test/adapters/pg.test.ts` or equivalent):** `removeRoleParent`/
   `revokeRole` return `true` when the targeted row existed and was deleted;
   return `false` (no throw) when called with a nonexistent

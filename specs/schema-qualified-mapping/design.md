@@ -133,14 +133,14 @@ existing `zap-grant` root export (`src/index.ts`) alongside
 
 ## Testing
 
-- **Unit (`test/schema-mapping.test.ts`):** `schema` defaults to `'public'`
+- **Unit (`test/engine/schema-mapping.test.ts`):** `schema` defaults to `'public'`
   when omitted; invalid `schema` identifier throws `ConfigError`;
   `quoteQualified` returns unqualified output for `'public'`/undefined and
   qualified output otherwise.
-- **Unit (`test/schema-mapping-bridge.test.ts` or existing bridge test
+- **Unit (`test/row-policies/schema-mapping-bridge.test.ts` or existing bridge test
   file):** `toRowPolicyCoreMapping` inherits `mapping.schema`; `opts.schema`
   overrides it when both are set.
-- **Unit (`test/schema-mapping-file.test.ts`):** `loadSchemaMappingFromFile`
+- **Unit (`test/engine/schema-mapping-file.test.ts`):** `loadSchemaMappingFromFile`
   happy path (partial file, confirms per-field default fallback); missing
   file, malformed JSON, and invalid-identifier-in-file all throw
   `ConfigError` with the path in the message.

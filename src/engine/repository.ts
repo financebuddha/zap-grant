@@ -24,9 +24,10 @@ export interface ExplainRow {
 
 /**
  * What `check()`/`explain()`/the admin functions need from a backend —
- * named operations, not SQL text, so any backend (SQL, NoSQL, in-memory)
- * can implement it. See `zap-grant/adapters/pg`, `/mongo`, `/memory` for
- * reference implementations.
+ * named operations, not SQL text, so any backend can implement it. The
+ * shipped implementation is `createPgAdapter` from
+ * `zap-grant/adapters/backends/pg`; `test/adapters/repository.contract.ts`
+ * is the behavioral contract a new implementation should pass.
  */
 export interface AccessRepository {
   /** Rows for {@link check}: one per matching assignment for the given user/org/module/action. */
@@ -85,10 +86,10 @@ export interface AccessRepository {
 /**
  * The allow/deny predicate for one assignment row in {@link AccessRepository.findCheckRows}:
  * true if the role is a whole-org admin assigned with no department, or the
- * matching grant (if any) includes the requested action. Shared by adapters
- * that evaluate this in application code (e.g. `memory`, `mongo`) rather
- * than encoding it in a query (e.g. `pg`'s SQL `WHERE` clause) — pulled out
- * so the formula is written once, not re-derived per adapter.
+ * matching grant (if any) includes the requested action. For a backend that
+ * evaluates this in application code rather than in a query (the `pg`
+ * adapter encodes it in its SQL `WHERE` clause), so the formula is written
+ * once, not re-derived per adapter.
  */
 export function matchesCheckRow(
   row: { isAdmin: boolean; departmentId: string | null },

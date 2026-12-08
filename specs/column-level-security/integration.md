@@ -78,7 +78,7 @@ conventions throughout.
    - Example:
      ```ts
      await withCallerIdentity({ userId, orgId }, async () => {
-       const { rows } = await pool.query('SELECT * FROM processing_emails_secured');
+       const { rows } = await pool.query('SELECT * FROM accounts_secured');
      });
      ```
 
@@ -98,7 +98,7 @@ conventions throughout.
      ```ts
      const repo = createPgColumnPolicyRepository(pool);
      await createColumnPolicy(repo, {
-       tableName: 'processing_emails', columnName: 'lender_code', roleId, orgId,
+       tableName: 'accounts', columnName: 'region_code', roleId, orgId,
      });
      ```
    - Effects apply on the next query.
@@ -122,18 +122,18 @@ conventions throughout.
 ### UC1 — Mask a sensitive column from every role except one
 - **Context:** `ssn` must be invisible to everyone except a `compliance`
   role.
-- **Setup:** `createColumnPolicy(repo, { tableName: 'processing_emails', columnName: 'ssn', roleId: complianceRoleId })`.
-- **Outcome:** Every other role querying `processing_emails_secured` sees
+- **Setup:** `createColumnPolicy(repo, { tableName: 'accounts', columnName: 'ssn', roleId: complianceRoleId })`.
+- **Outcome:** Every other role querying `accounts_secured` sees
   `ssn: null`; `compliance` sees the real value.
 
 ### UC2 — Compose with row-level policies on the same table
-- **Context:** `processing_emails` already has a row-level policy
-  restricting `agent` to `lender_code = 'X'` rows.
+- **Context:** `accounts` already has a row-level policy
+  restricting `agent` to `region_code = 'X'` rows.
 - **Setup:** Add a column policy granting `agent` visibility into
-  `lender_code` (but not `ssn`).
-- **Outcome:** A single `SELECT * FROM processing_emails_secured` returns
-  only the `lender_code = 'X'` rows (row filtering, via
-  `security_invoker`), with `lender_code` visible and `ssn` masked
+  `region_code` (but not `ssn`).
+- **Outcome:** A single `SELECT * FROM accounts_secured` returns
+  only the `region_code = 'X'` rows (row filtering, via
+  `security_invoker`), with `region_code` visible and `ssn` masked
   (column masking) — both apply automatically, no extra code.
 
 ### UC3 — Exempt columns stay visible to everyone

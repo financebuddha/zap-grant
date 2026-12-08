@@ -48,19 +48,19 @@ beforeAll(async () => {
   await applyUserRowFixtures(pool);
   await pool.query(`
     -- "ledger" is both the table and a jsonb column the user can write.
-    CREATE TABLE ${S}.ledger (id int PRIMARY KEY, lender_code text, ledger jsonb);
-    INSERT INTO ${S}.ledger VALUES (1, 'L1', NULL), (2, 'L3', '{"lender_code": "L1"}');
+    CREATE TABLE ${S}.ledger (id int PRIMARY KEY, region_code text, ledger jsonb);
+    INSERT INTO ${S}.ledger VALUES (1, 'L1', NULL), (2, 'L3', '{"region_code": "L1"}');
 
-    -- The same user ids as user_lenders, stored as upper-case text (scalar, text[] and jsonb array shapes).
-    CREATE TABLE ${S}.user_lenders_text (user_id text NOT NULL, lender_code text);
-    INSERT INTO ${S}.user_lenders_text VALUES (upper('${USER_A}'), 'L2');
-    CREATE TABLE ${S}.lender_users_text (lender_code text NOT NULL, user_ids text[]);
-    INSERT INTO ${S}.lender_users_text VALUES ('L2', ARRAY[upper('${USER_A}')]);
-    CREATE TABLE ${S}.lender_users_json (lender_code text NOT NULL, user_ids jsonb);
-    INSERT INTO ${S}.lender_users_json VALUES ('L2', jsonb_build_array(upper('${USER_A}')));
+    -- The same user ids as user_regions, stored as upper-case text (scalar, text[] and jsonb array shapes).
+    CREATE TABLE ${S}.user_regions_text (user_id text NOT NULL, region_code text);
+    INSERT INTO ${S}.user_regions_text VALUES (upper('${USER_A}'), 'L2');
+    CREATE TABLE ${S}.region_users_text (region_code text NOT NULL, user_ids text[]);
+    INSERT INTO ${S}.region_users_text VALUES ('L2', ARRAY[upper('${USER_A}')]);
+    CREATE TABLE ${S}.region_users_json (region_code text NOT NULL, user_ids jsonb);
+    INSERT INTO ${S}.region_users_json VALUES ('L2', jsonb_build_array(upper('${USER_A}')));
 
     GRANT SELECT, INSERT, UPDATE ON ${S}.ledger TO ${APP};
-    GRANT SELECT ON ${S}.user_lenders_text, ${S}.lender_users_text, ${S}.lender_users_json TO ${APP};
+    GRANT SELECT ON ${S}.user_regions_text, ${S}.region_users_text, ${S}.region_users_json TO ${APP};
   `);
   await pool.query(
     generateUserRowPolicyTableSql({ schema: URP_SCHEMA, table: 'ledger', policySchema: URP_SCHEMA }).sql
@@ -93,9 +93,9 @@ describe('user row policies: a column named like its table', () => {
     });
   });
 
-  it('rejects a write of another lender with a planted value', async () => {
+  it('rejects a write of another region with a planted value', async () => {
     await insertPolicy(pool, { table_name: 'ledger' });
-    const insert = await asUser(USER_A, `INSERT INTO ${S}.ledger VALUES (9, 'L3', '{"lender_code": "L1"}')`);
+    const insert = await asUser(USER_A, `INSERT INTO ${S}.ledger VALUES (9, 'L3', '{"region_code": "L1"}')`);
     expect(insert).toEqual({ code: '42501' });
   });
 });
@@ -105,14 +105,14 @@ describe('user row policies: a user id stored in a different letter case', () =>
   const allow = { when_no_record: 'allow' as const };
 
   it('matches a scalar text user column', async () => {
-    await insertPolicy(pool, { ...allow, support_table: 'user_lenders_text' });
+    await insertPolicy(pool, { ...allow, support_table: 'user_regions_text' });
     expect(await reportIdsAs(pool, USER_A)).toEqual(reportIdsFor(['L2']));
   });
 
   it('matches a text[] user column', async () => {
     await insertPolicy(pool, {
       ...allow,
-      support_table: 'lender_users_text',
+      support_table: 'region_users_text',
       support_user_column: 'user_ids',
       support_user_kind: 'pg_array',
     });
@@ -122,7 +122,7 @@ describe('user row policies: a user id stored in a different letter case', () =>
   it('matches a jsonb array user column', async () => {
     await insertPolicy(pool, {
       ...allow,
-      support_table: 'lender_users_json',
+      support_table: 'region_users_json',
       support_user_column: 'user_ids',
       support_user_kind: 'jsonb_array',
     });

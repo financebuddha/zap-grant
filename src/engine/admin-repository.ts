@@ -132,9 +132,9 @@ export interface AdminGrant {
  * and create/upsert the reference data `assignRole`/`setGrants` need to
  * point at (a role, a department, a module, a user, an org).
  *
- * Every shipped adapter (`pg`, `mongo`, `memory`) implements this the same
- * way it implements `AccessRepository` — same backend, same connection,
- * just a different named-operations surface for a different job.
+ * The shipped implementation, `createPgAdminRepository`, shares the backend
+ * and connection with `createPgAdapter`'s `AccessRepository` — just a
+ * different named-operations surface for a different job.
  */
 export interface AdminRepository {
   listRoles(opts?: ListOptions): Promise<AdminRole[]>;

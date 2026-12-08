@@ -1,0 +1,102 @@
+# Open-source readiness: progress
+
+Counts only. This file never names a denylisted term; run the scanner locally with the private denylist to see them.
+
+## Denylist
+
+- 2026-12-08: draft denylist written outside the repo (`../zap-grant-denylist.txt`, 19 patterns) for maintainer
+  review. Not yet reviewed.
+
+## Scan results
+
+| Date | Scan | Scope | Result |
+| --- | --- | --- | --- |
+| 2026-12-08 | `scan tree` (task 1.3, first run) | tracked files at `50a6815` + task 1 | 750 hits in 75 files |
+| 2026-12-08 | `scan tree` after task 2 | `src/` | 0 hits under `src/` |
+| 2026-12-08 | `scan tree` after task 3 | `test/` | 0 hits under `test/`; 1061 tests before and after, both configurations green |
+| 2026-12-08 | `scan tree` after task 4 | whole tree | 0 hits |
+| 2026-12-08 | `scan dir` on the unpacked `npm pack` tarball (task 4.4) | 29 files, 8 `.map`, 5 `.d.ts` | 0 hits |
+
+## Removed rather than rewritten (task 4.2, 4.3)
+
+Paths only.
+
+- `specs/admin-ui-gaps/consumer-migration.md` (file deleted; links now point to `migrations/0003_admin_ui_gaps.sql`)
+- `docs/Reference Branches.md` (file deleted)
+- `specs/user-row-policies/tasks.md`: the "After the library" section (deleted)
+
+Rewritten in place (consumer references replaced with generic wording): `specs/admin-ui-gaps/design.md`,
+`specs/admin-ui-gaps/requirements.md`, `specs/admin-ui-gaps/progress.md`, `specs/admin-ui-gaps/tasks.md`,
+`specs/user-row-policies/requirements.md`, `specs/user-row-policies/tasks.md`,
+`docs/Row & Column Security Integration.md`, `test/adapters/pg.text-ids.test.ts` (one comment).
+
+The `main-code-dist` branch (R1.5) is not rebuilt: task 11.6 deletes every branch other than `main`, so no committed
+build output remains.
+
+## README (task 6)
+
+- The documented install, `npm install github:financebuddha/zap-grant#v0.1.0`, needs a `v0.1.0` tag. No tag exists
+  today, and task 11.6 deletes every tag, so the maintainer creates `v0.1.0` on the squashed `main` after task 11.
+- Extracting the quickstart (`test/readme/quickstart.ts`) found two README errors, now fixed: the `accessMap` literal
+  did not type as `AccessMap`, and `scopeWhere` was called with a `Scope | null`.
+
+## Example (task 7)
+
+- 2026-12-08: `examples/basic-app` installed from the `npm pack` tarball in a scratch copy: example typecheck passes,
+  seed runs twice in a row, `scripts/smoke.mjs` passes (Alice 200 with 2 in-scope rows; Frank and Alice-in-Banana
+  403), and the playground runs. Against the previous `server.ts`, the smoke script fails with
+  `ERR_PACKAGE_PATH_NOT_EXPORTED`, as intended.
+- Also fixed while there: the error handler used `instanceof` on error types that are interfaces (it could not
+  compile), and reseeding failed because the seed's `DROP TABLE` list missed `role_parents` and
+  `module_field_catalog`.
+
+## Phase status (2026-12-08)
+
+| Task | Status |
+| --- | --- |
+| 1. Denylist scanner | Done. Draft denylist awaits maintainer review. |
+| 2. Scrub library source | Done |
+| 3. Scrub tests | Done |
+| 4. Scrub docs and specs | Done |
+| 5. License and package metadata | Done except 5.5: owner's approval must be recorded in the PR description before merge |
+| 6. README matches what ships | Done |
+| 7. Example uses public entry points only | Done |
+| 8. CI jobs | Done: `ZG_DENYLIST` secret added; all four jobs green on PR #17 (run 48008848244) |
+| 9. Changelog and progress | Done |
+| 10. Final branch check | Done (results below) |
+| 11. GitHub cleanup | Not started. Runs after merge, each step confirmed by the maintainer (R2.6) |
+
+## Final branch check (task 10, 2026-12-08)
+
+Fresh `git clone --branch chore/open-source-readiness` at `a9fde4b`, Node 26 locally (CI uses `.nvmrc`, Node 20),
+Postgres 16 in Docker.
+
+| Check | Result |
+| --- | --- |
+| `npm ci` | pass |
+| `npm run lint` | pass |
+| `npm run format:check` | pass |
+| `npm run typecheck` | pass |
+| `npm run build` | pass |
+| `npm run test:coverage` | pass: 1062 tests; coverage 96.74 % statements, 91.02 % branches, 98.79 % functions, 96.74 % lines |
+| `npm run test:mapped` | pass: 1062 tests |
+| `npm pack --dry-run` | pass: 30 files, `LICENSE` and `NOTICE` included, no tests, specs or fixtures |
+| `scan tree` | 0 hits |
+| `scan dir` on the unpacked tarball | 0 hits |
+
+Not covered here: `scan history` and `scan github` (task 11), and a real CI run of the new jobs (task 8.4).
+
+## History baseline (read-only, 2026-12-08)
+
+`scan history` over every local ref (local branches and remote-tracking refs, before any cleanup): 820 hits in 74
+commits, 0 in ref names. Task 11.2's orphan commit leaves all of them behind; GitHub's `refs/pull/*` keep them until
+the Support purge in 11.7.
+
+## Repo-wide review follow-up (2026-12-08)
+
+Fixed on the same branch after a repo-wide review for similar issues: a README import from the wrong entry point and
+a wrong `@example` path (now guarded by `test/readme/doc-imports.test.ts`); shipped TSDoc and published migration
+comments that named removed adapters or missing paths; broken `playground` scripts; dead GraphQL/Apollo test config;
+a root lockfile still listing 206 removed packages; stale type chunks packed from earlier builds; Node 20 now
+required; identity-provider examples made provider-neutral; and specs that cite files not in the repository are
+annotated rather than rewritten.

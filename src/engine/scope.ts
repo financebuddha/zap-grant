@@ -8,7 +8,7 @@ import { createConfigError } from '@/shared/errors.js';
  *
  * @param scope The scope returned by {@link check} or {@link enforce}.
  * @param decl How the table is scoped: an org column with an optional department column, or `{}` for no filter.
- * @param alias The table alias used in the surrounding query, e.g. `'r'` for `... FROM marketing_reports r`.
+ * @param alias The table alias used in the surrounding query, e.g. `'r'` for `... FROM accounts r`.
  * @param paramOffset The next free positional parameter index (1-based) in the surrounding query.
  * @returns A SQL boolean condition and the params to splice in at `paramOffset`.
  * @throws {ConfigError} `field: 'scopeWhere.decl.org'` when `decl` declares a
@@ -21,7 +21,7 @@ import { createConfigError } from '@/shared/errors.js';
  *   an unrestricted `TRUE`.
  * @example
  * const w = scopeWhere(scope, { org: 'org_id', department: 'department_id' }, 'r', 2);
- * db.query(`SELECT * FROM marketing_reports r WHERE r.org_id = $1 AND ${w.sql}`, [otherParam, ...w.params]);
+ * db.query(`SELECT * FROM accounts r WHERE r.org_id = $1 AND ${w.sql}`, [otherParam, ...w.params]);
  */
 export function scopeWhere(
   scope: Scope,

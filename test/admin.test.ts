@@ -6,7 +6,7 @@ import {
   DEPT_MARKETING,
   DEPT_TECH,
   FakeAdapter,
-  MODULE_DIGITAL_MARKETING,
+  MODULE_SALES,
   ORG_APPLE,
   ROLE_HEAD,
   ROLE_MEMBER,
@@ -29,7 +29,7 @@ describe('assignRole', () => {
     const result = await check(adapter, {
       userId: USER_Z,
       orgId: ORG_APPLE,
-      module: MODULE_DIGITAL_MARKETING,
+      module: MODULE_SALES,
       action: 'read',
     });
     expect(result.allowed).toBe(true);
@@ -66,7 +66,7 @@ describe('revokeRole', () => {
     const result = await check(adapter, {
       userId: USER_AA,
       orgId: ORG_APPLE,
-      module: MODULE_DIGITAL_MARKETING,
+      module: MODULE_SALES,
       action: 'read',
     });
     expect(result).toEqual({ allowed: false });
@@ -81,7 +81,7 @@ describe('copyAssignments', () => {
     const result = await check(adapter, {
       userId: USER_Z,
       orgId: ORG_APPLE,
-      module: MODULE_DIGITAL_MARKETING,
+      module: MODULE_SALES,
       action: 'read',
     });
     expect(result.allowed).toBe(true);
@@ -94,7 +94,7 @@ describe('setGrants', () => {
     const before = await check(adapter, {
       userId: USER_AA,
       orgId: ORG_APPLE,
-      module: MODULE_DIGITAL_MARKETING,
+      module: MODULE_SALES,
       action: 'read',
     });
     expect(before).toEqual({ allowed: false });
@@ -102,14 +102,14 @@ describe('setGrants', () => {
     await setGrants(adapter, {
       roleId: ROLE_MEMBER,
       departmentId: DEPT_TECH,
-      moduleId: MODULE_DIGITAL_MARKETING,
+      moduleId: MODULE_SALES,
       actions: ['read'],
     });
 
     const after = await check(adapter, {
       userId: USER_AA,
       orgId: ORG_APPLE,
-      module: MODULE_DIGITAL_MARKETING,
+      module: MODULE_SALES,
       action: 'read',
     });
     expect(after.allowed).toBe(true);
@@ -120,14 +120,14 @@ describe('setGrants', () => {
     await setGrants(adapter, {
       roleId: ROLE_HEAD,
       departmentId: DEPT_MARKETING,
-      moduleId: MODULE_DIGITAL_MARKETING,
+      moduleId: MODULE_SALES,
       actions: ['read'],
     });
 
     const result = await check(adapter, {
       userId: USER_A,
       orgId: ORG_APPLE,
-      module: MODULE_DIGITAL_MARKETING,
+      module: MODULE_SALES,
       action: 'delete',
     });
     expect(result).toEqual({ allowed: false });

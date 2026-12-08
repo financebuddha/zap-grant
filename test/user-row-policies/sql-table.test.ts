@@ -13,25 +13,25 @@ function fieldOf(fn: () => unknown): string {
 }
 
 const VISIBLE =
-  `"mis"."zg_user_row_check"((SELECT "mis"."zg_user_row_filter"('mis', 'processing_email')), ` +
-  `to_jsonb("processing_email".*))`;
+  `"crm"."zg_user_row_check"((SELECT "crm"."zg_user_row_filter"('crm', 'accounts')), ` +
+  `to_jsonb("accounts".*))`;
 
 describe('generateUserRowPolicyTableSql', () => {
-  const opts = { schema: 'mis', table: 'processing_email', policySchema: 'mis' };
+  const opts = { schema: 'crm', table: 'accounts', policySchema: 'crm' };
 
   it('enables (never forces) row-level security', () => {
     const { sql } = generateUserRowPolicyTableSql(opts);
-    expect(sql).toContain('ALTER TABLE "mis"."processing_email" ENABLE ROW LEVEL SECURITY;');
+    expect(sql).toContain('ALTER TABLE "crm"."accounts" ENABLE ROW LEVEL SECURITY;');
     expect(sql).not.toContain('FORCE ROW LEVEL SECURITY');
   });
 
   it('defaults: standalone base policy + restrictive policy filtering reads AND writes, once per statement', () => {
     const { sql } = generateUserRowPolicyTableSql(opts);
     expect(sql).toContain(
-      'CREATE POLICY "zg_user_row_base" ON "mis"."processing_email" AS PERMISSIVE\n  FOR ALL\n  USING (true)\n  WITH CHECK (true);'
+      'CREATE POLICY "zg_user_row_base" ON "crm"."accounts" AS PERMISSIVE\n  FOR ALL\n  USING (true)\n  WITH CHECK (true);'
     );
     expect(sql).toContain(
-      `CREATE POLICY "zg_user_row_access" ON "mis"."processing_email" AS RESTRICTIVE\n  FOR ALL\n  USING (${VISIBLE})\n  WITH CHECK (${VISIBLE});`
+      `CREATE POLICY "zg_user_row_access" ON "crm"."accounts" AS RESTRICTIVE\n  FOR ALL\n  USING (${VISIBLE})\n  WITH CHECK (${VISIBLE});`
     );
     expect(sql).not.toContain('FOR SELECT');
     expect(generateUserRowPolicyTableSql({ ...opts, includeWrites: true }).sql).toBe(sql);
@@ -40,15 +40,15 @@ describe('generateUserRowPolicyTableSql', () => {
   it('includeWrites: false makes a SELECT-only policy', () => {
     const { sql } = generateUserRowPolicyTableSql({ ...opts, includeWrites: false });
     expect(sql).toContain(
-      `CREATE POLICY "zg_user_row_access" ON "mis"."processing_email" AS RESTRICTIVE\n  FOR SELECT\n  USING (${VISIBLE});`
+      `CREATE POLICY "zg_user_row_access" ON "crm"."accounts" AS RESTRICTIVE\n  FOR SELECT\n  USING (${VISIBLE});`
     );
-    expect(sql).not.toContain('WITH CHECK ("mis"."zg_user_row_check"');
+    expect(sql).not.toContain('WITH CHECK ("crm"."zg_user_row_check"');
   });
 
   it('without standalone, adds no permissive policy and drops an earlier base policy', () => {
     const { sql } = generateUserRowPolicyTableSql({ ...opts, standalone: false });
     expect(sql).not.toContain('AS PERMISSIVE');
-    expect(sql).toContain('DROP POLICY IF EXISTS "zg_user_row_base" ON "mis"."processing_email";');
+    expect(sql).toContain('DROP POLICY IF EXISTS "zg_user_row_base" ON "crm"."accounts";');
     expect(sql).toContain('AS RESTRICTIVE');
   });
 

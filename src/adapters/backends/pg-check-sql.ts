@@ -2,8 +2,7 @@ import { quoteIdent, quoteQualified } from '@/engine/schema-mapping.js';
 import type { SchemaMapping } from '@/engine/schema-mapping.js';
 
 // --- SQL, moved from the former src/engine/queries.ts / src/admin/queries.ts ---
-// (unchanged text; see specs/pluggable-adapters/legacy-reference/ for the
-// pre-redesign originals). Postgres-adapter-internal now, not library-wide.
+// Postgres-adapter-internal now, not library-wide.
 
 /**
  * ` AND a.<active>` when `assignments.active` is mapped, otherwise an empty
@@ -52,7 +51,7 @@ function effectiveGrantFilter(mapping: SchemaMapping, alias = 'g'): string {
 /**
  * Shared `WITH RECURSIVE` role-closure fragment for `buildCheckQuery`/
  * `buildExplainRowsQuery`, implementing the role-inheritance override rule
- * (specs/role-inheritance): starting from each matching assignment row
+ * (role inheritance): starting from each matching assignment row
  * (one `frontier` seed per assignment, keyed by `origin_role_id`), a
  * role's parents are only visited if that role has no `grants` row of its
  * own for the `(department, module)` pair being resolved — a role with its
@@ -216,7 +215,7 @@ export function buildCopyAssignmentsQuery(mapping: SchemaMapping): string {
   // infer its type at all in this "$3 IS NULL OR column = $3" shape — but
   // hardcoding ::uuid (as a prior version of this query did) broke any
   // consumer whose orgId column isn't uuid (e.g. a schemaMapping pointing at
-  // a `text` column storing an external id like a Clerk org id): comparing
+  // a `text` column storing an external id such as an identity provider's org id): comparing
   // `text_col = $3::uuid` fails outright, and even when $3 is null the cast
   // itself throws on a non-uuid-shaped string before NULL-ness is ever
   // checked. So $3::text only answers "is there a filter?", and the same org

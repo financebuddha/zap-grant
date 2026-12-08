@@ -100,7 +100,7 @@ time, then policy SQL, then admin helpers, then docs.
 - [x] 14. Docs, changelog and packaging
   - [x] 14.1 README: new functions, the opt-in mapping, the migration note including the `grants` primary-key change, and the `Config reference` entries
   - [x] 14.2 `CHANGELOG.md` under Unreleased as a minor release; call out the new interface methods
-  - [x] 14.3 Add a short consumer note, `specs/admin-ui-gaps/consumer-migration.md`, showing the equivalent change for a TEXT-id schema such as shield-api's (documentation only; no change to shield-api)
+  - [x] 14.3 Add a short consumer note showing the equivalent change for a TEXT-id schema (documentation only; later removed from the public tree)
   - [x] 14.4 `npm pack --dry-run` shows the expected files plus the new migration
   - _Requirements: 6.3_
 

@@ -54,12 +54,12 @@ describe('column masking ignores inactive assignments', () => {
     await pool.query('DROP VIEW IF EXISTS active_emails_secured CASCADE');
     await pool.query('DROP TABLE IF EXISTS active_emails CASCADE');
     await pool.query(
-      'CREATE TABLE active_emails (id uuid PRIMARY KEY, org_id uuid NOT NULL, lender_code text)'
+      'CREATE TABLE active_emails (id uuid PRIMARY KEY, org_id uuid NOT NULL, region_code text)'
     );
     await pool.query(
       generateColumnMaskViewSql({
         table: 'active_emails',
-        columns: ['id', 'org_id', 'lender_code'],
+        columns: ['id', 'org_id', 'region_code'],
         exemptColumns: ['id', 'org_id'],
       }).sql
     );
@@ -71,7 +71,7 @@ describe('column masking ignores inactive assignments', () => {
       ROLE,
       ORG,
     ]);
-    await pool.query('INSERT INTO active_emails (id, org_id, lender_code) VALUES ($1,$2,$3)', [
+    await pool.query('INSERT INTO active_emails (id, org_id, region_code) VALUES ($1,$2,$3)', [
       randomUUID(),
       ORG,
       'X',
@@ -90,7 +90,7 @@ describe('column masking ignores inactive assignments', () => {
     );
     await createColumnPolicy(createPgColumnPolicyRepository(pool), {
       tableName: 'active_emails',
-      columnName: 'lender_code',
+      columnName: 'region_code',
       roleId: ROLE,
       orgId: ORG,
     });
@@ -100,20 +100,20 @@ describe('column masking ignores inactive assignments', () => {
     await pool.end();
   });
 
-  const lenderCode = () =>
+  const regionCode = () =>
     withRowPolicyIdentity(pool, { userId: USER, orgId: ORG }, async (client) => {
       await client.query(`SET LOCAL ROLE ${APP_ROLE}`);
-      const { rows } = await client.query<{ lender_code: string | null }>(
-        'SELECT lender_code FROM active_emails_secured'
+      const { rows } = await client.query<{ region_code: string | null }>(
+        'SELECT region_code FROM active_emails_secured'
       );
-      return rows[0]?.lender_code;
+      return rows[0]?.region_code;
     });
 
   it('an inactive assignment loses column visibility, and re-activating restores it', async () => {
-    expect(await lenderCode()).toBe('X');
+    expect(await regionCode()).toBe('X');
     await pool.query('UPDATE assignments SET active = false WHERE user_id = $1', [USER]);
-    expect(await lenderCode()).toBeNull();
+    expect(await regionCode()).toBeNull();
     await pool.query('UPDATE assignments SET active = true WHERE user_id = $1', [USER]);
-    expect(await lenderCode()).toBe('X');
+    expect(await regionCode()).toBe('X');
   });
 });

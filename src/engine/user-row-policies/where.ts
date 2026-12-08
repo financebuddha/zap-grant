@@ -14,8 +14,8 @@ import type { UserRowPolicyRepository } from '@/engine/user-row-policies/policy-
  * @returns `{ sql, params }`.
  * @throws {ConfigError} for an invalid alias, offset or table name, or a repository not built on a pool.
  * @example
- * const w = await userRowWhere(repo, { userId, schema: 'mis_ingestion', table: 'processing_email' }, 'e', 1);
- * await pool.query(`SELECT * FROM mis_ingestion.processing_email e WHERE ${w.sql}`, w.params);
+ * const w = await userRowWhere(repo, { userId, schema: 'crm', table: 'accounts' }, 'a', 1);
+ * await pool.query(`SELECT * FROM crm.accounts a WHERE ${w.sql}`, w.params);
  */
 export async function userRowWhere(
   repository: UserRowPolicyRepository,

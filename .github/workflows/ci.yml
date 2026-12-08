@@ -47,3 +47,121 @@ jobs:
       - run: npm run test:mapped
 
       - run: npm pack --dry-run
+
+  # Fails if any term from the private denylist appears in the tree or in the
+  # packed tarball (specs/open-source-readiness, R1). The denylist comes from
+  # the ZG_DENYLIST secret, which is not available to pull requests from forks,
+  # so this job runs on pushes to main and on pull requests from this repo.
+  # The scanner never prints a matched term, only its location.
+  denylist:
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    env:
+      ZG_DENYLIST: ${{ secrets.ZG_DENYLIST }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+
+      - run: npm ci
+
+      - name: Scan tracked files
+        run: node scripts/scan-denylist.mjs tree
+
+      - name: Pack, unpack and scan the tarball (including .map and .d.ts)
+        run: |
+          mkdir -p "$RUNNER_TEMP/pack"
+          npm pack --pack-destination "$RUNNER_TEMP/pack"
+          tar -xzf "$RUNNER_TEMP"/pack/zap-grant-*.tgz -C "$RUNNER_TEMP/pack"
+          node scripts/scan-denylist.mjs dir "$RUNNER_TEMP/pack/package"
+
+  # Installs the package the two ways a consumer can today, into empty
+  # projects, and imports both entry points via ESM and CommonJS (R4.3).
+  install-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+
+      - run: npm ci
+
+      - run: npm run build
+
+      - name: Pack
+        run: |
+          mkdir -p "$RUNNER_TEMP/pack"
+          npm pack --pack-destination "$RUNNER_TEMP/pack"
+
+      - name: Install the tarball into an empty project and import it
+        run: |
+          mkdir "$RUNNER_TEMP/from-tarball" && cd "$RUNNER_TEMP/from-tarball"
+          npm init -y > /dev/null
+          npm install --no-audit --no-fund "$RUNNER_TEMP"/pack/zap-grant-*.tgz pg
+          node "$GITHUB_WORKSPACE/scripts/install-smoke.mjs"
+
+      # The README's documented install is from Git; this exercises the same
+      # path, including the `prepare` build npm runs for a Git dependency.
+      - name: Install from Git into an empty project and import it
+        run: |
+          mkdir "$RUNNER_TEMP/from-git" && cd "$RUNNER_TEMP/from-git"
+          npm init -y > /dev/null
+          npm install --no-audit --no-fund "git+file://$GITHUB_WORKSPACE#$GITHUB_SHA" pg
+          node "$GITHUB_WORKSPACE/scripts/install-smoke.mjs"
+
+  # Runs examples/basic-app against exactly what would be published: the
+  # packed tarball, a Postgres service, the seed, then one allowed and two
+  # denied requests (R5.2).
+  example-smoke:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: access_control_example
+        ports:
+          - 55433:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:55433/access_control_example
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+
+      - run: npm ci
+
+      - name: Pack
+        run: |
+          mkdir -p "$RUNNER_TEMP/pack"
+          npm pack --pack-destination "$RUNNER_TEMP/pack"
+
+      - name: Install the tarball into the example
+        working-directory: examples/basic-app
+        run: npm install --no-audit --no-fund "$RUNNER_TEMP"/pack/zap-grant-*.tgz
+
+      - name: Typecheck the example
+        working-directory: examples/basic-app
+        run: npx tsc --noEmit -p .
+
+      - name: Seed
+        working-directory: examples/basic-app
+        run: npx tsx src/seed.ts
+
+      - name: Smoke test
+        working-directory: examples/basic-app
+        run: npm run smoke

@@ -3,7 +3,7 @@ import { explain } from '@/engine/explain.js';
 import {
   DEPT_MARKETING,
   FakeAdapter,
-  MODULE_DIGITAL_MARKETING,
+  MODULE_SALES,
   MODULE_UNKNOWN,
   ORG_APPLE,
   scenarioDataset,
@@ -30,7 +30,7 @@ describe('explain', () => {
     const result = await explain(adapter, {
       userId: USER_Z,
       orgId: ORG_APPLE,
-      module: MODULE_DIGITAL_MARKETING,
+      module: MODULE_SALES,
       action: 'read',
     });
     expect(result).toEqual({ allowed: false, reason: 'no_assignment_in_org' });
@@ -41,7 +41,7 @@ describe('explain', () => {
     const result = await explain(adapter, {
       userId: USER_AA,
       orgId: ORG_APPLE,
-      module: MODULE_DIGITAL_MARKETING,
+      module: MODULE_SALES,
       action: 'read',
     });
     expect(result).toEqual({ allowed: false, reason: 'no_grant_for_role_department' });
@@ -52,7 +52,7 @@ describe('explain', () => {
     const result = await explain(adapter, {
       userId: USER_AAA,
       orgId: ORG_APPLE,
-      module: MODULE_DIGITAL_MARKETING,
+      module: MODULE_SALES,
       action: 'update',
     });
     expect(result).toEqual({ allowed: false, reason: 'action_not_granted' });
@@ -63,7 +63,7 @@ describe('explain', () => {
     const result = await explain(adapter, {
       userId: USER_A,
       orgId: ORG_APPLE,
-      module: MODULE_DIGITAL_MARKETING,
+      module: MODULE_SALES,
       action: 'read',
     });
     expect(result).toEqual({

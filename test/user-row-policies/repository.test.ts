@@ -27,8 +27,8 @@ import {
 
 const pairs = (over: Partial<CreateUserRowPolicyInput> = {}): CreateUserRowPolicyInput => ({
   table: { schema: URP_SCHEMA, name: 'reports' },
-  targetColumn: 'lender_code',
-  support: { schema: URP_SCHEMA, table: 'user_lenders', userColumn: 'user_id', valueColumn: 'lender_code' },
+  targetColumn: 'region_code',
+  support: { schema: URP_SCHEMA, table: 'user_regions', userColumn: 'user_id', valueColumn: 'region_code' },
   ...over,
 });
 
@@ -64,13 +64,13 @@ describe('user row policy repository: CRUD', () => {
     const created = await createUserRowPolicy(repo, pairs());
     expect(created).toMatchObject({
       table: { schema: URP_SCHEMA, name: 'reports' },
-      targetColumn: 'lender_code',
+      targetColumn: 'region_code',
       support: {
         schema: URP_SCHEMA,
-        table: 'user_lenders',
+        table: 'user_regions',
         userColumn: 'user_id',
         userKind: 'scalar',
-        valueColumn: 'lender_code',
+        valueColumn: 'region_code',
         valueKind: 'scalar',
         keyColumn: null,
         scope: null,
@@ -94,9 +94,9 @@ describe('user row policy repository: CRUD', () => {
       pairs({
         support: {
           schema: URP_SCHEMA,
-          table: 'user_lender_arrays',
+          table: 'user_region_arrays',
           userColumn: 'user_id',
-          valueColumn: 'lender_codes',
+          valueColumn: 'region_codes',
           valueKind: 'array',
         },
       })
@@ -113,10 +113,10 @@ describe('user row policy repository: CRUD', () => {
       pairs({
         support: {
           schema: URP_SCHEMA,
-          table: 'lender_managers_json',
+          table: 'region_managers_json',
           userColumn: 'manager_ids',
           userKind: 'array',
-          valueColumn: 'lender_code',
+          valueColumn: 'region_code',
         },
       })
     );
@@ -132,11 +132,11 @@ describe('user row policy repository: CRUD', () => {
       ...pairs(),
       support: {
         schema: URP_SCHEMA,
-        table: 'team_lenders',
+        table: 'team_regions',
         userColumn: 'team_id',
-        valueColumn: 'lender_code',
+        valueColumn: 'region_code',
         keyColumn: 'team_id',
-        scope: { column: 'region', value: 'north' },
+        scope: { column: 'territory', value: 'north' },
       },
       junction: { schema: URP_SCHEMA, table: 'user_teams', userColumn: 'user_id', keyColumn: 'team_id' },
       whenNoRecord: 'allow',
@@ -147,7 +147,7 @@ describe('user row policy repository: CRUD', () => {
       userColumn: 'user_id',
       keyColumn: 'team_id',
     });
-    expect(p.support.scope).toEqual({ column: 'region', value: 'north' });
+    expect(p.support.scope).toEqual({ column: 'territory', value: 'north' });
     expect(p.whenNoRecord).toBe('allow');
   });
 
@@ -165,27 +165,27 @@ describe('user row policy repository: CRUD', () => {
       id: p.id,
       whenNoRecord: 'allow',
       active: false,
-      targetColumn: 'lender_code',
+      targetColumn: 'region_code',
     });
 
     const toArray = await updateUserRowPolicy(repo, {
       id: p.id,
       support: {
         schema: URP_SCHEMA,
-        table: 'user_lender_json',
+        table: 'user_region_json',
         userColumn: 'user_id',
-        valueColumn: 'lender_codes',
+        valueColumn: 'region_codes',
         valueKind: 'array',
       },
     });
-    expect(toArray?.support).toMatchObject({ table: 'user_lender_json', valueKind: 'array' });
+    expect(toArray?.support).toMatchObject({ table: 'user_region_json', valueKind: 'array' });
 
     // An invalid update throws and leaves the stored policy as it was.
     expect(await errorOf(updateUserRowPolicy(repo, { id: p.id, targetColumn: 'nope' }))).toEqual({
       kind: 'InvalidReferenceError',
       field: 'userRowPolicy.targetColumn',
     });
-    expect((await getUserRowPolicy(repo, p.id))?.support.table).toBe('user_lender_json');
+    expect((await getUserRowPolicy(repo, p.id))?.support.table).toBe('user_region_json');
 
     expect(
       await updateUserRowPolicy(repo, { id: '00000000-0000-4000-8000-000000000000', active: true })
@@ -231,7 +231,7 @@ describe('user row policy repository: CRUD', () => {
 
   it('never touches the support tables', async () => {
     const count = async () =>
-      (await pool.query<{ n: string }>(`SELECT count(*)::text AS n FROM ${URP_SCHEMA}.user_lenders`)).rows[0]
+      (await pool.query<{ n: string }>(`SELECT count(*)::text AS n FROM ${URP_SCHEMA}.user_regions`)).rows[0]
         ?.n;
     const before = await count();
     const p = await createUserRowPolicy(repo, pairs());
@@ -263,9 +263,9 @@ describe('user row policy repository: validation against the catalog', () => {
       {
         support: {
           schema: URP_SCHEMA,
-          table: 'user_lenders',
+          table: 'user_regions',
           userColumn: 'nope',
-          valueColumn: 'lender_code',
+          valueColumn: 'region_code',
         },
       },
       { kind: 'InvalidReferenceError', field: 'userRowPolicy.support.userColumn' },
@@ -275,9 +275,9 @@ describe('user row policy repository: validation against the catalog', () => {
       {
         support: {
           schema: URP_SCHEMA,
-          table: 'user_lenders',
+          table: 'user_regions',
           userColumn: 'user_id',
-          valueColumn: 'lender_code',
+          valueColumn: 'region_code',
           scope: { column: 'nope', value: 'x' },
         },
       },
@@ -288,9 +288,9 @@ describe('user row policy repository: validation against the catalog', () => {
       {
         support: {
           schema: URP_SCHEMA,
-          table: 'user_lenders',
+          table: 'user_regions',
           userColumn: 'user_id',
-          valueColumn: 'lender_code',
+          valueColumn: 'region_code',
           valueKind: 'array',
         },
       },
@@ -301,9 +301,9 @@ describe('user row policy repository: validation against the catalog', () => {
       {
         support: {
           schema: URP_SCHEMA,
-          table: 'user_lender_arrays',
+          table: 'user_region_arrays',
           userColumn: 'user_id',
-          valueColumn: 'lender_codes',
+          valueColumn: 'region_codes',
         },
       },
       { kind: 'InvalidReferenceError', field: 'userRowPolicy.support.valueColumn' },
@@ -313,9 +313,9 @@ describe('user row policy repository: validation against the catalog', () => {
       {
         support: {
           schema: URP_SCHEMA,
-          table: 'lender_managers',
+          table: 'region_managers',
           userColumn: 'manager_ids',
-          valueColumn: 'lender_code',
+          valueColumn: 'region_code',
         },
       },
       { kind: 'InvalidReferenceError', field: 'userRowPolicy.support.userColumn' },
@@ -325,9 +325,9 @@ describe('user row policy repository: validation against the catalog', () => {
       {
         support: {
           schema: URP_SCHEMA,
-          table: 'user_lender_json',
+          table: 'user_region_json',
           userColumn: 'user_id',
-          valueColumn: 'lender_codes',
+          valueColumn: 'region_codes',
         },
       },
       { kind: 'ConfigError', field: 'userRowPolicy.support.valueColumn' },
@@ -342,9 +342,9 @@ describe('user row policy repository: validation against the catalog', () => {
       {
         support: {
           schema: URP_SCHEMA,
-          table: 'team_lenders',
+          table: 'team_regions',
           userColumn: 'team_id',
-          valueColumn: 'lender_code',
+          valueColumn: 'region_code',
           keyColumn: 'team_id',
         },
         junction: { schema: URP_SCHEMA, table: 'user_teams', userColumn: 'user_id', keyColumn: 'nope' },
@@ -357,8 +357,8 @@ describe('user row policy repository: validation against the catalog', () => {
         support: {
           schema: URP_SCHEMA,
           table: 'reports',
-          userColumn: 'lender_code',
-          valueColumn: 'lender_code',
+          userColumn: 'region_code',
+          valueColumn: 'region_code',
         },
       },
       { kind: 'ConfigError', field: 'userRowPolicy.support.table' },
@@ -369,9 +369,9 @@ describe('user row policy repository: validation against the catalog', () => {
       {
         support: {
           schema: URP_SCHEMA,
-          table: 'team_lenders',
+          table: 'team_regions',
           userColumn: 'team_id',
-          valueColumn: 'lender_code',
+          valueColumn: 'region_code',
         },
       },
       { kind: 'ConfigError', field: 'userRowPolicy.support.userColumn' },
@@ -381,9 +381,9 @@ describe('user row policy repository: validation against the catalog', () => {
       {
         support: {
           schema: URP_SCHEMA,
-          table: 'team_lenders',
+          table: 'team_regions',
           userColumn: 'team_id',
-          valueColumn: 'lender_code',
+          valueColumn: 'region_code',
           keyColumn: 'team_id',
         },
         junction: { schema: URP_SCHEMA, table: 'user_teams', userColumn: 'team_id', keyColumn: 'team_id' },
@@ -395,16 +395,16 @@ describe('user row policy repository: validation against the catalog', () => {
       {
         support: {
           schema: URP_SCHEMA,
-          table: 'team_lenders',
+          table: 'team_regions',
           userColumn: 'team_id',
-          valueColumn: 'lender_code',
+          valueColumn: 'region_code',
           keyColumn: 'team_id',
         },
         junction: {
           schema: URP_SCHEMA,
-          table: 'lender_managers',
+          table: 'region_managers',
           userColumn: 'manager_ids',
-          keyColumn: 'lender_code',
+          keyColumn: 'region_code',
         },
       },
       { kind: 'ConfigError', field: 'userRowPolicy.junction.userColumn' },
@@ -418,13 +418,13 @@ describe('user row policy repository: validation against the catalog', () => {
     expect(
       await errorOf(
         createUserRowPolicy(repo, {
-          table: { schema: URP_SCHEMA, name: 'user_lender_json' },
-          targetColumn: 'lender_codes',
+          table: { schema: URP_SCHEMA, name: 'user_region_json' },
+          targetColumn: 'region_codes',
           support: {
             schema: URP_SCHEMA,
-            table: 'user_lenders',
+            table: 'user_regions',
             userColumn: 'user_id',
-            valueColumn: 'lender_code',
+            valueColumn: 'region_code',
           },
         })
       )
@@ -432,18 +432,18 @@ describe('user row policy repository: validation against the catalog', () => {
   });
 
   it('rejects recursion in both directions', async () => {
-    await createUserRowPolicy(repo, pairs()); // protects reports, reads user_lenders
+    await createUserRowPolicy(repo, pairs()); // protects reports, reads user_regions
     // Protecting a table another policy reads from.
     expect(
       await errorOf(
         createUserRowPolicy(repo, {
-          table: { schema: URP_SCHEMA, name: 'user_lenders' },
-          targetColumn: 'lender_code',
+          table: { schema: URP_SCHEMA, name: 'user_regions' },
+          targetColumn: 'region_code',
           support: {
             schema: URP_SCHEMA,
-            table: 'user_lender_arrays',
+            table: 'user_region_arrays',
             userColumn: 'user_id',
-            valueColumn: 'lender_codes',
+            valueColumn: 'region_codes',
             valueKind: 'array',
           },
         })
@@ -453,13 +453,13 @@ describe('user row policy repository: validation against the catalog', () => {
     expect(
       await errorOf(
         createUserRowPolicy(repo, {
-          table: { schema: URP_SCHEMA, name: 'team_lenders' },
-          targetColumn: 'lender_code',
+          table: { schema: URP_SCHEMA, name: 'team_regions' },
+          targetColumn: 'region_code',
           support: {
             schema: URP_SCHEMA,
             table: 'reports',
-            userColumn: 'lender_code',
-            valueColumn: 'lender_code',
+            userColumn: 'region_code',
+            valueColumn: 'region_code',
           },
         })
       )
@@ -479,7 +479,7 @@ describe('user row policy repository: validation against the catalog', () => {
         `INSERT INTO ${QUALIFIED_POLICY_TABLE}
            (table_schema, table_name, target_column, support_schema, support_table, support_user_column,
             support_user_kind, support_value_column, support_value_kind)
-         VALUES ('zg_urp', 'reports', 'lender_code', 'zg_urp', 'x"; drop table t; --', 'u', 'scalar', 'v', 'scalar')`
+         VALUES ('zg_urp', 'reports', 'region_code', 'zg_urp', 'x"; drop table t; --', 'u', 'scalar', 'v', 'scalar')`
       )
     ).rejects.toMatchObject({ code: '23514' });
   });
@@ -491,7 +491,7 @@ describe('resolveDecision and userRowWhere', () => {
     const table = { schema: URP_SCHEMA, name: 'reports' };
     expect(await repo.resolveDecision({ userId: USER_A, table })).toEqual({
       kind: 'filter',
-      checks: [{ column: 'lender_code', values: ['L1', 'L2'] }],
+      checks: [{ column: 'region_code', values: ['L1', 'L2'] }],
     });
     expect(await repo.resolveDecision({ userId: USER_B, table })).toEqual({ kind: 'deny' });
     expect(await repo.resolveDecision({ userId: null, table })).toEqual({ kind: 'deny' });
@@ -517,7 +517,7 @@ describe('resolveDecision and userRowWhere', () => {
   it('userRowWhere selects the user’s rows', async () => {
     await createUserRowPolicy(repo, pairs());
     const w = await userRowWhere(repo, { userId: USER_A, schema: URP_SCHEMA, table: 'reports' }, 'r', 1);
-    expect(w).toEqual({ sql: '"r"."lender_code"::text = ANY($1::text[])', params: [['L1', 'L2']] });
+    expect(w).toEqual({ sql: '"r"."region_code"::text = ANY($1::text[])', params: [['L1', 'L2']] });
     const { rows } = await pool.query<{ id: number }>(
       `SELECT id FROM ${URP_SCHEMA}.reports r WHERE ${w.sql} ORDER BY id`,
       w.params

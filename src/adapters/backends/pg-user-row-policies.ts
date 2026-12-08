@@ -59,11 +59,11 @@ function asPool(db: PgQueryable): { connect(): Promise<PoolClient> } | null {
  * @returns the repository.
  * @throws {ConfigError} if `db` has no `query` function or an option is not a valid name.
  * @example
- * const repo = createPgUserRowPolicyRepository(pool, { schema: 'mis_ingestion' });
+ * const repo = createPgUserRowPolicyRepository(pool, { schema: 'crm' });
  * await createUserRowPolicy(repo, {
- *   table: { schema: 'mis_ingestion', name: 'processing_email' },
- *   targetColumn: 'lender_code',
- *   support: { schema: 'mis_ingestion', table: 'mis_lender_assignments', userColumn: 'user_id', valueColumn: 'lender_code' },
+ *   table: { schema: 'crm', name: 'accounts' },
+ *   targetColumn: 'region_code',
+ *   support: { schema: 'crm', table: 'account_assignments', userColumn: 'user_id', valueColumn: 'region_code' },
  * });
  */
 export function createPgUserRowPolicyRepository(

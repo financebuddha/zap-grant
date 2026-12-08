@@ -36,18 +36,18 @@ await pool.query(generateRowPolicyBaseSql().sql);     // zg_row_policies, zg_row
 await pool.query(generateColumnPolicyBaseSql().sql);  // zg_column_policies, zg_column_visible(...), zg_column_writable(...)
 
 // Per protected table:
-await pool.query(generateRowPolicyTableSql({ table: 'processing_emails' }).sql);
+await pool.query(generateRowPolicyTableSql({ table: 'accounts' }).sql);
 await pool.query(generateColumnMaskViewSql({
-  table: 'processing_emails',
-  columns: ['id', 'org_id', 'lender_code', 'ssn'],
+  table: 'accounts',
+  columns: ['id', 'org_id', 'region_code', 'ssn'],
   exemptColumns: ['id', 'org_id'], // never masked — primary/foreign keys, join targets
 }).sql);
 ```
 
 None of this SQL is ever executed by the library — every generator returns
 `{ sql }` for you to review and paste into your own migration. After this
-runs, `processing_emails` is row-filtered by Postgres itself, and
-`processing_emails_secured` is a column-masked view over it. **Nothing
+runs, `accounts` is row-filtered by Postgres itself, and
+`accounts_secured` is a column-masked view over it. **Nothing
 below this point is ever DDL again.**
 
 **Using a custom `schemaMapping`?** (your `assignments`/`roles` tables have
@@ -94,11 +94,11 @@ const rowRepo = createPgRowPolicyRepository(pool);
 const colRepo = createPgColumnPolicyRepository(pool);
 
 await createRowPolicy(rowRepo, {
-  tableName: 'processing_emails', roleId: agentRoleId, orgId: orgAId,
-  constraints: { lender_code: ['OrgAz_marketing_mis'] },
+  tableName: 'accounts', roleId: agentRoleId, orgId: orgAId,
+  constraints: { region_code: ['EMEA'] },
 });
 await createColumnPolicy(colRepo, {
-  tableName: 'processing_emails', columnName: 'ssn', roleId: complianceRoleId,
+  tableName: 'accounts', columnName: 'ssn', roleId: complianceRoleId,
 });
 ```
 
@@ -113,46 +113,46 @@ visibility; a user querying the table sees only their department's rows,
 even if the app forgets an explicit filter.
 ```ts
 await createRowPolicy(rowRepo, {
-  tableName: 'marketing_reports', roleId: marketingRoleId, departmentId: marketingDeptId,
+  tableName: 'sales_reports', roleId: marketingRoleId, departmentId: marketingDeptId,
   constraints: { department_id: [marketingDeptId] },
 });
 ```
 
 ### UC2 — Same role, different orgs, different allowed values
 Org A's agents and Org B's agents hold the *same* role (`agent`) and the
-*same* department (`Marketing`), but must see disjoint `lender_code`
+*same* department (`Marketing`), but must see disjoint `region_code`
 slices of the same table. This is two policy rows differentiated by
 `org_id`, each with its own constraint — no special-casing needed:
 ```ts
 await createRowPolicy(rowRepo, {
-  tableName: 'processing_emails', roleId: agentRoleId, orgId: orgAId, departmentId: marketingDeptId,
-  constraints: { lender_code: ['OrgAz_marketing_mis'] },
+  tableName: 'accounts', roleId: agentRoleId, orgId: orgAId, departmentId: marketingDeptId,
+  constraints: { region_code: ['EMEA'] },
 });
 await createRowPolicy(rowRepo, {
-  tableName: 'processing_emails', roleId: agentRoleId, orgId: orgBId, departmentId: marketingDeptId,
-  constraints: { lender_code: ['OrgBz_marketing_mis'] },
+  tableName: 'accounts', roleId: agentRoleId, orgId: orgBId, departmentId: marketingDeptId,
+  constraints: { region_code: ['APAC'] },
 });
 ```
-An Org A agent's query against `processing_emails` matches only the first
+An Org A agent's query against `accounts` matches only the first
 policy (its `org_id` doesn't match the second); an Org B agent's query
 matches only the second. Neither can ever see the other's rows, and the
 pattern is identical for any other table/column — nothing here is specific
-to `processing_emails` or `lender_code`.
+to `accounts` or `region_code`.
 
 ### UC3 — Admin-defined arbitrary column constraint, no deploy
-Need to restrict a role to rows where `lender_code IN (...)`, and that list
+Need to restrict a role to rows where `region_code IN (...)`, and that list
 changes over time. Admin edits the policy's constraint directly:
 ```ts
-await updateRowPolicy(rowRepo, { id: policyId, constraints: { lender_code: ['X', 'Y'] } });
+await updateRowPolicy(rowRepo, { id: policyId, constraints: { region_code: ['X', 'Y'] } });
 ```
 Takes effect on the next query. No migration, no redeploy, no developer.
 
 ### UC4 — AND within a policy, OR across policies
-- **AND:** "Org A's agents see rows where `lender_code` is X **and**
-  `region` is APAC" → one policy, two constraint columns:
-  `constraints: { lender_code: ['X'], region: ['APAC'] }`.
-- **OR:** "visible if `lender_code` is X, *or separately* if `region` is
-  APAC regardless of `lender_code`" → **two** policy rows, same
+- **AND:** "Org A's agents see rows where `region_code` is X **and**
+  `segment` is SMB" → one policy, two constraint columns:
+  `constraints: { region_code: ['X'], segment: ['SMB'] }`.
+- **OR:** "visible if `region_code` is X, *or separately* if `segment` is
+  SMB regardless of `region_code`" → **two** policy rows, same
   role/org/department, each with one constraint. `createRowPolicy`
   deliberately allows duplicate `(table, role, org, department)` tuples for
   exactly this reason.
@@ -161,10 +161,10 @@ Takes effect on the next query. No migration, no redeploy, no developer.
 `ssn` should be invisible to every role except `compliance`. Query the
 masked view instead of the base table; nothing else changes:
 ```ts
-await createColumnPolicy(colRepo, { tableName: 'processing_emails', columnName: 'ssn', roleId: complianceRoleId });
+await createColumnPolicy(colRepo, { tableName: 'accounts', columnName: 'ssn', roleId: complianceRoleId });
 
 await withCallerIdentity({ userId, orgId }, async () => {
-  const { rows } = await pool.query('SELECT * FROM processing_emails_secured');
+  const { rows } = await pool.query('SELECT * FROM accounts_secured');
   // ssn is NULL for every role except compliance; id/org_id (exempt) always real.
 });
 ```
@@ -174,23 +174,23 @@ Both features apply together automatically when a protected table also has
 a masked view (`security_invoker = true` carries the base table's RLS
 policy through the view):
 ```ts
-// agent role: row-level policy restricts to lender_code = 'X'; column policy reveals lender_code, masks ssn
-const { rows } = await pool.query('SELECT * FROM processing_emails_secured');
-// rows: only lender_code='X' rows, each with lender_code visible and ssn NULL
+// agent role: row-level policy restricts to region_code = 'X'; column policy reveals region_code, masks ssn
+const { rows } = await pool.query('SELECT * FROM accounts_secured');
+// rows: only region_code='X' rows, each with region_code visible and ssn NULL
 ```
 
 ### UC7 — Check-then-write for a governed column
-`lender_code` should only be editable by `compliance`. Check before
+`region_code` should only be editable by `compliance`. Check before
 writing — the write itself is completely ordinary:
 ```ts
 import { assertColumnsWritable } from 'zap-grant';
 
 await withCallerIdentity({ userId, orgId }, async () => {
-  await assertColumnsWritable(pool, { tableName: 'processing_emails', columns: ['lender_code'] });
+  await assertColumnsWritable(pool, { tableName: 'accounts', columns: ['region_code'] });
   // throws ForbiddenError if not writable; otherwise:
-  await pool.query('UPDATE processing_emails SET lender_code = $1 WHERE id = $2', [value, id]);
+  await pool.query('UPDATE accounts SET region_code = $1 WHERE id = $2', [value, id]);
   // masked re-read, if wanted:
-  const { rows } = await pool.query('SELECT * FROM processing_emails_secured WHERE id = $1', [id]);
+  const { rows } = await pool.query('SELECT * FROM accounts_secured WHERE id = $1', [id]);
 });
 ```
 Only the column(s) actually supplied are ever checked — an update that
@@ -217,8 +217,8 @@ unfiltered data the way it could before.
 
 ### UC10 — Per-user visibility from your own mapping table (user row policies)
 
-Role policies cannot say "Aman sees only Unity Bank" without a role per person. User row policies read the mapping you
-already keep (`mis_lender_assignments(user_id, lender_code)`, arrays, or a user → team → lender junction) and filter the
+Role policies cannot say "Alex sees only EMEA accounts" without a role per person. User row policies read the mapping you
+already keep (`account_assignments(user_id, region_code)`, arrays, or a user → team → region junction) and filter the
 protected table by the bound user id; `whenNoRecord` decides whether a user with no mapping sees nothing or everything.
 They are `RESTRICTIVE`, so adding one to a table with role policies only narrows access. See the README, section 13,
 and `specs/user-row-policies/`.

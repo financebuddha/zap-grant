@@ -12,8 +12,8 @@ import {
 /**
  * Opaque IDs for the blueprint scenario matrix (docs/RBAC Blueprint.md
  * section 6), seeded by each adapter's own `setup()` in whatever ID format
- * that backend needs (UUIDs for Postgres's FK-constrained schema, arbitrary
- * strings for Mongo/memory) — the test bodies below never assume a format.
+ * that backend needs (UUIDs for Postgres's FK-constrained schema, possibly
+ * arbitrary strings for another backend) — the test bodies below never assume a format.
  */
 export interface ContractFixtureIds {
   orgApple: string;
@@ -21,9 +21,9 @@ export interface ContractFixtureIds {
   deptMarketing: string;
   deptTech: string;
   /** The business key `check()`/`explain()` match against (Postgres: `modules.key`, a text column — distinct from `modules.id`). */
-  moduleDigitalMarketing: string;
-  /** The same module, but in whatever shape `setGrants`'s `moduleId` needs (Postgres: the real `modules.id` uuid, which is NOT the same value as the business key above). Identical to `moduleDigitalMarketing` on Mongo/memory, which don't distinguish id from key. */
-  moduleIdDigitalMarketing: string;
+  moduleSales: string;
+  /** The same module, but in whatever shape `setGrants`'s `moduleId` needs (Postgres: the real `modules.id` uuid, which is NOT the same value as the business key above). Identical to `moduleSales` on a backend that doesn't distinguish id from key. */
+  moduleIdSales: string;
   /** An unregistered module *business key* — valid shape for `check()`/`explain()`'s `module` param (matched against a text key on Postgres), not for `setGrants`'s `moduleId`. */
   moduleUnknown: string;
   /** A syntactically-valid id in whatever format the backend needs, guaranteed never seeded as a real role. */
@@ -53,10 +53,10 @@ export interface ContractFixture {
 
 /**
  * Runs the same behavioral contract against any {@link AccessRepository}
- * implementation, seeded with the blueprint scenario matrix. Every shipped
- * adapter (`pg`, `mongo`, `memory`) is wired into this exact suite — not
- * three independently-written test files — so "identical behavior across
- * backends" (Requirement 2.4) is an enforced property, not a hope.
+ * implementation, seeded with the blueprint scenario matrix. The shipped
+ * `pg` adapter runs this suite, and a new backend can be verified against
+ * the same one, so "identical behavior across backends" (Requirement 2.4) is
+ * an enforced property, not a hope.
  *
  * @param name Adapter name, used only in the `describe` title.
  * @param setup Seeds the backend with the blueprint matrix, returns the repository and the IDs it used.
@@ -84,7 +84,7 @@ export function runRepositoryContractTests(
         const result = await check(repository, {
           userId: ids.userA,
           orgId: ids.orgApple,
-          module: ids.moduleDigitalMarketing,
+          module: ids.moduleSales,
           action: 'read',
         });
         expect(result).toEqual({
@@ -98,7 +98,7 @@ export function runRepositoryContractTests(
         const result = await check(repository, {
           userId: ids.userB,
           orgId: ids.orgBanana,
-          module: ids.moduleDigitalMarketing,
+          module: ids.moduleSales,
           action: 'update',
         });
         expect(result.allowed).toBe(true);
@@ -109,7 +109,7 @@ export function runRepositoryContractTests(
         const result = await check(repository, {
           userId: ids.userA,
           orgId: ids.orgBanana,
-          module: ids.moduleDigitalMarketing,
+          module: ids.moduleSales,
           action: 'read',
         });
         expect(result).toEqual({ allowed: false });
@@ -120,7 +120,7 @@ export function runRepositoryContractTests(
         const result = await check(repository, {
           userId: ids.userAA,
           orgId: ids.orgApple,
-          module: ids.moduleDigitalMarketing,
+          module: ids.moduleSales,
           action: 'read',
         });
         expect(result).toEqual({ allowed: false });
@@ -131,14 +131,14 @@ export function runRepositoryContractTests(
         const read = await check(repository, {
           userId: ids.userAAA,
           orgId: ids.orgApple,
-          module: ids.moduleDigitalMarketing,
+          module: ids.moduleSales,
           action: 'read',
         });
         expect(read.allowed).toBe(true);
         const update = await check(repository, {
           userId: ids.userAAA,
           orgId: ids.orgApple,
-          module: ids.moduleDigitalMarketing,
+          module: ids.moduleSales,
           action: 'update',
         });
         expect(update).toEqual({ allowed: false });
@@ -149,7 +149,7 @@ export function runRepositoryContractTests(
         const inApple = await check(repository, {
           userId: ids.userX,
           orgId: ids.orgApple,
-          module: ids.moduleDigitalMarketing,
+          module: ids.moduleSales,
           action: 'delete',
         });
         expect(inApple).toEqual({
@@ -159,7 +159,7 @@ export function runRepositoryContractTests(
         const inBanana = await check(repository, {
           userId: ids.userX,
           orgId: ids.orgBanana,
-          module: ids.moduleDigitalMarketing,
+          module: ids.moduleSales,
           action: 'read',
         });
         expect(inBanana).toEqual({ allowed: false });
@@ -170,21 +170,21 @@ export function runRepositoryContractTests(
         const updateApple = await check(repository, {
           userId: ids.userA7,
           orgId: ids.orgApple,
-          module: ids.moduleDigitalMarketing,
+          module: ids.moduleSales,
           action: 'update',
         });
         expect(updateApple.allowed).toBe(true);
         const updateBanana = await check(repository, {
           userId: ids.userA7,
           orgId: ids.orgBanana,
-          module: ids.moduleDigitalMarketing,
+          module: ids.moduleSales,
           action: 'update',
         });
         expect(updateBanana).toEqual({ allowed: false });
         const readBanana = await check(repository, {
           userId: ids.userA7,
           orgId: ids.orgBanana,
-          module: ids.moduleDigitalMarketing,
+          module: ids.moduleSales,
           action: 'read',
         });
         expect(readBanana.allowed).toBe(true);
@@ -195,7 +195,7 @@ export function runRepositoryContractTests(
         const result = await check(repository, {
           userId: ids.userY,
           orgId: ids.orgApple,
-          module: ids.moduleDigitalMarketing,
+          module: ids.moduleSales,
           action: 'update',
         });
         expect(result).toEqual({ allowed: false });
@@ -206,7 +206,7 @@ export function runRepositoryContractTests(
         const result = await check(repository, {
           userId: ids.userZ,
           orgId: ids.orgApple,
-          module: ids.moduleDigitalMarketing,
+          module: ids.moduleSales,
           action: 'read',
         });
         expect(result).toEqual({ allowed: false });
@@ -241,7 +241,7 @@ export function runRepositoryContractTests(
         const result = await explain(repository, {
           userId: ids.userZ,
           orgId: ids.orgApple,
-          module: ids.moduleDigitalMarketing,
+          module: ids.moduleSales,
           action: 'read',
         });
         expect(result).toEqual({ allowed: false, reason: 'no_assignment_in_org' });
@@ -252,7 +252,7 @@ export function runRepositoryContractTests(
         const result = await explain(repository, {
           userId: ids.userAA,
           orgId: ids.orgApple,
-          module: ids.moduleDigitalMarketing,
+          module: ids.moduleSales,
           action: 'read',
         });
         expect(result).toEqual({ allowed: false, reason: 'no_grant_for_role_department' });
@@ -263,7 +263,7 @@ export function runRepositoryContractTests(
         const result = await explain(repository, {
           userId: ids.userAAA,
           orgId: ids.orgApple,
-          module: ids.moduleDigitalMarketing,
+          module: ids.moduleSales,
           action: 'delete',
         });
         expect(result).toEqual({ allowed: false, reason: 'action_not_granted' });
@@ -274,7 +274,7 @@ export function runRepositoryContractTests(
         const result = await explain(repository, {
           userId: ids.userA,
           orgId: ids.orgApple,
-          module: ids.moduleDigitalMarketing,
+          module: ids.moduleSales,
           action: 'read',
         });
         expect(result).toEqual({
@@ -296,7 +296,7 @@ export function runRepositoryContractTests(
         const result = await check(repository, {
           userId: ids.userNew,
           orgId: ids.orgApple,
-          module: ids.moduleDigitalMarketing,
+          module: ids.moduleSales,
           action: 'read',
         });
         expect(result.allowed).toBe(true);
@@ -342,7 +342,7 @@ export function runRepositoryContractTests(
           setGrants(repository, {
             roleId: ids.roleUnknown,
             departmentId: ids.deptMarketing,
-            moduleId: ids.moduleIdDigitalMarketing,
+            moduleId: ids.moduleIdSales,
             actions: ['read'],
           })
         ).rejects.toSatisfy(isInvalidReferenceError);
@@ -372,7 +372,7 @@ export function runRepositoryContractTests(
         const result = await check(repository, {
           userId: ids.userNew,
           orgId: ids.orgApple,
-          module: ids.moduleDigitalMarketing,
+          module: ids.moduleSales,
           action: 'read',
         });
         expect(result.allowed).toBe(false);
@@ -399,7 +399,7 @@ export function runRepositoryContractTests(
         const result = await check(repository, {
           userId: ids.userNew,
           orgId: ids.orgApple,
-          module: ids.moduleDigitalMarketing,
+          module: ids.moduleSales,
           action: 'read',
         });
         expect(result.allowed).toBe(true);
@@ -416,13 +416,13 @@ export function runRepositoryContractTests(
         await setGrants(repository, {
           roleId: ids.roleMember,
           departmentId: ids.deptTech,
-          moduleId: ids.moduleIdDigitalMarketing,
+          moduleId: ids.moduleIdSales,
           actions: ['read'],
         });
         const result = await check(repository, {
           userId: ids.userAA,
           orgId: ids.orgApple,
-          module: ids.moduleDigitalMarketing,
+          module: ids.moduleSales,
           action: 'read',
         });
         expect(result.allowed).toBe(true);

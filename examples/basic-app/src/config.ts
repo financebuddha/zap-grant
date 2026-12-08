@@ -26,7 +26,7 @@ export const ORG_BANANA = 'org-banana';
 export const DEPT_MARKETING = 'dept-marketing';
 export const DEPT_TECH = 'dept-tech';
 
-export const MODULE_DIGITAL_MARKETING = 'digital_marketing';
+export const MODULE_SALES = 'sales';
 
 export const ROLE_HEAD = 'role-head';
 export const ROLE_TRAINEE = 'role-trainee';
@@ -36,7 +36,7 @@ export const ROLE_ADMIN = 'role-admin';
 // Readable "named users" for the demo, matching docs/RBAC Blueprint.md's scenario matrix:
 export const ALICE = 'user-alice'; // head, Apple, marketing
 export const BOB = 'user-bob'; // head, Banana, marketing
-export const CARL = 'user-carl'; // member, Apple, tech — no grant for digital_marketing there
+export const CARL = 'user-carl'; // member, Apple, tech — no grant for sales there
 export const DIANA = 'user-diana'; // trainee, Apple, marketing — read only
 export const EVE = 'user-eve'; // org admin, Apple (whole-org scope)
 export const FRANK = 'user-frank'; // no assignments anywhere — always denied
@@ -47,17 +47,17 @@ export const FRANK = 'user-frank'; // no assignments anywhere — always denied
  * access-control code themselves.
  */
 export const accessMap: AccessMap = {
-  'GET /marketing-reports': [MODULE_DIGITAL_MARKETING, 'read'],
-  'POST /marketing-reports': [MODULE_DIGITAL_MARKETING, 'create'],
-  'PATCH /marketing-reports/:id': [MODULE_DIGITAL_MARKETING, 'update'],
-  'DELETE /marketing-reports/:id': [MODULE_DIGITAL_MARKETING, 'delete'],
+  'GET /accounts': [MODULE_SALES, 'read'],
+  'POST /accounts': [MODULE_SALES, 'create'],
+  'PATCH /accounts/:id': [MODULE_SALES, 'update'],
+  'DELETE /accounts/:id': [MODULE_SALES, 'delete'],
   // 'manage' is never granted to any non-admin role in seed.ts — only a
   // whole-org admin role (isAdmin: true, departmentId: null) passes check()
   // for it, per src/adapters/backends/pg.ts's buildCheckQuery: an admin
   // assignment bypasses the grants table entirely for any existing module,
-  // so this reuses MODULE_DIGITAL_MARKETING instead of needing a dedicated
+  // so this reuses MODULE_SALES instead of needing a dedicated
   // "admin" module just to demonstrate the pattern.
-  'POST /admin/assignments': [MODULE_DIGITAL_MARKETING, 'manage'],
+  'POST /admin/assignments': [MODULE_SALES, 'manage'],
 };
 
 export const publicFields = ['GET /health'];

@@ -1,6 +1,6 @@
 -- Hand-maintained, not drizzle-kit-generated: Drizzle can't generate function
--- or trigger DDL (see src/adapters/pg-schema.ts's auditColumns comment and
--- specs/audit-metadata/design.md) — same "one piece of DDL this schema file
+-- or trigger DDL (see src/adapters/backends/pg-schema.ts's auditColumns comment and the
+-- README section "Created/updated metadata") — same "one piece of DDL this schema file
 -- can't express on its own" precedent as migrations/0000_init.sql's
 -- hand-maintained users(id) foreign key.
 --
@@ -51,7 +51,7 @@ ALTER TABLE "roles" ADD COLUMN "created_by" uuid DEFAULT public.zg_current_calle
 ALTER TABLE "roles" ADD COLUMN "updated_by" uuid DEFAULT public.zg_current_caller_id();--> statement-breakpoint
 -- Hand-maintained (see note at top of file): the shared BEFORE UPDATE
 -- trigger function, and one CREATE TRIGGER per table, for created/updated
--- metadata (specs/audit-metadata/). Insert-time values are handled entirely
+-- metadata (README, "Created/updated metadata"). Insert-time values are handled entirely
 -- by the column defaults above; this trigger only re-stamps on UPDATE.
 CREATE OR REPLACE FUNCTION "public"."zg_set_audit_columns"() RETURNS trigger
 LANGUAGE plpgsql

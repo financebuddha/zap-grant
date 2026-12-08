@@ -82,26 +82,26 @@ describe('grantModuleRowConstraint', () => {
     const catalog = createModuleFieldCatalog([
       {
         moduleKey: 'processing',
-        fieldKey: 'lenderCode',
-        tableName: 'processing_emails',
-        columnName: 'lender_code',
+        fieldKey: 'regionCode',
+        tableName: 'accounts',
+        columnName: 'region_code',
       },
     ]);
     const repo = fakeRowPolicyRepo();
 
     await grantModuleRowConstraint(catalog, repo, {
       moduleKey: 'processing',
-      fields: [{ fieldKey: 'lenderCode', allowedValues: ['X'] }],
+      fields: [{ fieldKey: 'regionCode', allowedValues: ['X'] }],
       roleId: ROLE,
       orgId: ORG,
     });
 
     expect(repo.createPolicy).toHaveBeenCalledWith({
-      tableName: 'processing_emails',
+      tableName: 'accounts',
       roleId: ROLE,
       orgId: ORG,
       departmentId: undefined,
-      constraints: { lender_code: ['X'] },
+      constraints: { region_code: ['X'] },
     });
   });
 

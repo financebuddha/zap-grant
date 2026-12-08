@@ -54,7 +54,7 @@ const USERS: readonly { label: string; userId: string | null }[] = [
 ];
 
 const SHAPES = Object.keys(SHAPE_POLICIES) as SupportShape[];
-/** Shapes whose support table has a `region` scope column (see fixtureTablesSql). */
+/** Shapes whose support table has a `territory` scope column (see fixtureTablesSql). */
 const SCOPED_SHAPES: readonly SupportShape[] = ['pairs', 'junction'];
 
 interface Variant {
@@ -77,12 +77,12 @@ const BASE_VARIANTS: Variant[] = (['deny', 'allow'] as const).flatMap((noRecord)
 );
 
 const SCOPE_VARIANTS: Variant[] = [
-  { label: 'scope region=north', row: { scope_column: 'region', scope_value: 'north' } },
-  { label: 'scope region=south', row: { scope_column: 'region', scope_value: 'south' } },
+  { label: 'scope territory=north', row: { scope_column: 'territory', scope_value: 'north' } },
+  { label: 'scope territory=south', row: { scope_column: 'territory', scope_value: 'south' } },
   {
-    label: 'scope region=north noRecord=allow noIdentity=allow +bypass',
+    label: 'scope territory=north noRecord=allow noIdentity=allow +bypass',
     row: {
-      scope_column: 'region',
+      scope_column: 'territory',
       scope_value: 'north',
       when_no_record: 'allow',
       when_no_identity: 'allow',
@@ -152,10 +152,10 @@ describe('equivalence sanity: the compared results are the expected ones', () =>
     await clearPolicies(pool);
   });
 
-  it.each(SHAPES)('%s: USER_A gets its lenders, USER_B nothing, bypass admin everything', async (shape) => {
+  it.each(SHAPES)('%s: USER_A gets its regions, USER_B nothing, bypass admin everything', async (shape) => {
     await clearPolicies(pool);
     await insertPolicy(pool, { ...SHAPE_POLICIES[shape].row, bypass_role_ids: [BYPASS_ROLE_ID] });
-    expect(await idsViaWhere(USER_A)).toEqual(reportIdsFor(SHAPE_POLICIES[shape].userALenders));
+    expect(await idsViaWhere(USER_A)).toEqual(reportIdsFor(SHAPE_POLICIES[shape].userARegions));
     expect(await idsViaWhere(USER_B)).toEqual([]);
     expect(await idsViaWhere(null)).toEqual([]);
     expect(await idsViaWhere(USER_ADMIN)).toEqual(ALL_REPORT_IDS);

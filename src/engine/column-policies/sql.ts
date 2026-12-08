@@ -218,7 +218,7 @@ AS $fn$
   );
 $fn$;
 
--- Created/updated metadata (specs/audit-metadata/): same two shared functions
+-- Created/updated metadata (see the zap-grant README): same two shared functions
 -- generateRowPolicyBaseSql also emits (idempotent CREATE OR REPLACE, so
 -- applying either or both generators' output, in either order, always leaves
 -- exactly one correct copy of each) plus the audit columns/trigger for this

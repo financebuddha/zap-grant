@@ -5,8 +5,8 @@
 zap-grant's existing row-level policies (`specs/row-level-policies/`) decide row visibility by **role**: a policy names a
 role (optionally an organization and department) and the column values its members may see. Some consumers need the
 decision per **user** instead, and already keep that mapping in a table of their own — for example a
-`mis_lender_assignments` table saying which lenders each user looks after, where a user should only see rows of the
-lenders assigned to them.
+`account_assignments` table saying which regions each user looks after, where a user should only see rows of the
+regions assigned to them.
 
 This feature adds a separate, generic mechanism: a **user row policy** tells zap-grant which table to protect, which of
 its columns to compare, and which integrator-owned **support table** maps a user id to the values that user may see.
@@ -15,7 +15,7 @@ row-level security enforces them against the user id already bound by `withCalle
 a user sees when the support table has **no record** for them is chosen per policy: nothing, or everything.
 
 Consumers: backend engineers using zap-grant's Postgres adapter who need per-user row filtering driven by a mapping
-table they already maintain, and the admin UIs (e.g. shield's row-security page) that manage those policies.
+table they already maintain, and the admin UIs (e.g. a per-user row policy settings page) that manage those policies.
 
 Terms used below:
 
@@ -201,14 +201,14 @@ one-to-one, one-to-many, many-to-one or many-to-many — so that I do not have t
 
 1. WHEN the support table stores pair rows (a scalar user column and a scalar value column) THEN every row whose user
    column equals the bound user id SHALL contribute its value. This SHALL cover one-to-one (e.g. `users(id,
-   lender_code)`), one-to-many, many-to-one and many-to-many links, with no option needed to declare the cardinality.
+   region_code)`), one-to-many, many-to-one and many-to-many links, with no option needed to declare the cardinality.
 2. WHEN the value column is declared `valueKind: 'array'` THEN every element of the user's array(s) SHALL be one of the
-   user's values (e.g. `users(id, lender_codes text[])`).
+   user's values (e.g. `users(id, region_codes text[])`).
 3. WHEN the user column is declared `userKind: 'array'` THEN a support row SHALL contribute its value to every user id
-   contained in that array (e.g. `lenders(code, manager_ids uuid[])`).
+   contained in that array (e.g. `regions(code, manager_ids uuid[])`).
 4. WHEN a policy declares a `junction` (`{ schema, table, userColumn, keyColumn }`) THEN the user's values SHALL be the
    value-column values of support rows whose `supportKeyColumn` equals a `keyColumn` value of the bound user's junction
-   rows (user → group → values, e.g. `user_teams` + `team_lenders`).
+   rows (user → group → values, e.g. `user_teams` + `team_regions`).
 5. Array kinds SHALL accept Postgres array columns and `jsonb` arrays; `valueKind` and `userKind` SHALL default to
    `'scalar'`.
 6. WHEN a column declared `'array'` is not an array or `jsonb` column, or a column declared `'scalar'` is an array

@@ -1,7 +1,7 @@
 # Row-Level Policies (RLS) — Integration & Use Cases
 
 **Status:** Draft / in progress (implementation tracked in `progress.md`).  
-**Spec:** `specs/row-level-policies/requirements.md`  
+**Spec:** `specs/row-level-policies/requirements.md` (not in this repository)  
 **See also:** `docs/Row & Column Security Integration.md` for a
 worked-example guide covering this feature together with column-level
 masking and the column write-permission check.
@@ -28,7 +28,7 @@ This document describes how the Postgres RLS row-level policy feature is intende
 2. **One-time per protected table (developer, reviewed migration)** — **implemented & exported**
    - Generate SQL to `ENABLE`/`FORCE ROW LEVEL SECURITY` and create a generic `SELECT` policy (`zg_row_access`) that evaluates stored policy rows against session identity.
    - API: `generateRowPolicyTableSql({ table, schema?, ... })` → `{ sql }` (no execution). Exported from `zap-grant`.
-   - Example: `import { generateRowPolicyTableSql } from 'zap-grant'; const { sql } = generateRowPolicyTableSql({ table: 'marketing_reports' });` → review and run in a migration.
+   - Example: `import { generateRowPolicyTableSql } from 'zap-grant'; const { sql } = generateRowPolicyTableSql({ table: 'sales_reports' });` → review and run in a migration.
    - No further DDL for future policy data changes on that table.
 
 3. **Bind caller identity per request/unit of work (application code)** — **implemented & exported**, two ways:
@@ -56,7 +56,7 @@ This document describes how the Postgres RLS row-level policy feature is intende
      });
 
      // anywhere else in the app, completely unchanged:
-     const { rows } = await pool.query('SELECT * FROM marketing_reports WHERE ...');
+     const { rows } = await pool.query('SELECT * FROM sales_reports WHERE ...');
      ```
    - **Lower-level: explicit per-unit-of-work wrapper, for code that wants a
      client handle directly.** `setRowPolicyIdentity(client, { userId, orgId })`
@@ -94,7 +94,7 @@ This document describes how the Postgres RLS row-level policy feature is intende
    - Create/update/delete/list/get policy rows via plain functions (no DDL) against a `RowPolicyRepository`.
    - APIs: `createRowPolicy`, `updateRowPolicy` (returns `null` if missing), `deleteRowPolicy`, `listRowPolicies`, `getRowPolicy` exported from `zap-grant`. Pg repository: `createPgRowPolicyRepository(db, opts?)` exported from `zap-grant/adapters/backends/pg` (and also usable via main if re-exported later; currently pg subpath).
    - Policy shape: `tableName`, `roleId`, optional `orgId`/`departmentId`, and `constraints` (object mapping column identifier -> non-empty allowed-values array). Table/column identifiers validated at write time.
-   - Example: `import { createRowPolicy } from 'zap-grant'; import { createPgRowPolicyRepository } from 'zap-grant/adapters/backends/pg'; const repo = createPgRowPolicyRepository(pool); await createRowPolicy(repo, { tableName: 'marketing_reports', roleId, orgId, constraints: { lender_code: ['X'] } });`
+   - Example: `import { createRowPolicy } from 'zap-grant'; import { createPgRowPolicyRepository } from 'zap-grant/adapters/backends/pg'; const repo = createPgRowPolicyRepository(pool); await createRowPolicy(repo, { tableName: 'sales_reports', roleId, orgId, constraints: { region_code: ['X'] } });`
    - Effects apply on the next query.
 
 5. **Query as usual**
@@ -104,13 +104,13 @@ This document describes how the Postgres RLS row-level policy feature is intende
 ## Use cases
 
 ### UC1 — Dept-scoped visibility within a shared table
-- **Context:** `marketing_reports` contains rows for multiple departments (and/or carries `department_id` / business columns).
-- **Setup:** Enable RLS for `marketing_reports` (one-time). Create policies granting Marketing-role users visibility only where `department_id` (or relevant column) matches allowed values for their dept context.
-- **Outcome:** A marketing user querying `SELECT * FROM marketing_reports` sees only permitted rows; other depts’ rows are invisible, even if the app forgets an explicit filter.
+- **Context:** `sales_reports` contains rows for multiple departments (and/or carries `department_id` / business columns).
+- **Setup:** Enable RLS for `sales_reports` (one-time). Create policies granting Marketing-role users visibility only where `department_id` (or relevant column) matches allowed values for their dept context.
+- **Outcome:** A marketing user querying `SELECT * FROM sales_reports` sees only permitted rows; other depts’ rows are invisible, even if the app forgets an explicit filter.
 
 ### UC2 — Admin-defined arbitrary column constraint (no deploy)
-- **Context:** Need to restrict a role to rows where `lender_code IN (...)`.
-- **Setup:** Admin writes/updates a policy row with `constraints: { lender_code: ['X','Y'] }`.
+- **Context:** Need to restrict a role to rows where `region_code IN (...)`.
+- **Setup:** Admin writes/updates a policy row with `constraints: { region_code: ['X','Y'] }`.
 - **Outcome:** Takes effect on next query; no migration or redeploy.
 
 ### UC3 — Defense in depth with `enforce`/`scopeWhere`

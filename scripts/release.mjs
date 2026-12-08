@@ -144,9 +144,9 @@ writeFileSync(changelogPath, updatedChangelog);
 
 // 8. Commit, tag, push. Pushing the tag is what triggers
 // .github/workflows/publish.yml — that workflow runs `npm publish` in CI,
-// not this script. If that workflow isn't set up yet, or the package is
-// still `"private": true`, the tag push succeeds but nothing publishes —
-// safe by design, not a bug.
+// not this script. If that workflow isn't set up yet, or its guard fails
+// (`"private": true` or a license that isn't a valid SPDX expression), the
+// tag push succeeds but nothing publishes — safe by design, not a bug.
 run('git add package.json CHANGELOG.md');
 run(`git commit -m "release: v${newVersion}"`);
 run(`git tag v${newVersion}`);

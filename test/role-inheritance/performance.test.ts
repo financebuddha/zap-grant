@@ -8,7 +8,7 @@ import { check } from '@/engine/check.js';
 import { freshTestPool, testSchemaMapping } from '../helpers/test-db.js';
 
 /**
- * Lightweight regression guard (specs/role-inheritance R5.4), not a
+ * Lightweight regression guard (role inheritance), not a
  * benchmark: a graph where most roles have 2 parents (overlapping
  * diamonds converging on one grant-holder) must resolve in roughly the
  * same order of magnitude as a same-depth single-parent chain. This
@@ -23,7 +23,7 @@ let repository: AccessRepository;
 let admin: AdminRepository;
 
 const ORG = randomUUID();
-const MODULE = 'digital_marketing';
+const MODULE = 'sales';
 const DEPARTMENT = randomUUID();
 const DEPTH = 12;
 

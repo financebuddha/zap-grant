@@ -7,3 +7,5 @@ migrations
 docs/
 specs/
 .claude/
+# Generated from README.md by scripts/readme-quickstart.mjs
+test/readme/quickstart.ts

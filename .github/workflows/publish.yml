@@ -14,11 +14,10 @@ name: Publish
 # whichever registry is configured — for npmjs.org, use an "Automation"
 # token type so CI publishing isn't blocked on 2FA.
 #
-# Safety brake, not a bug: this package is currently "private": true in
-# package.json. The guard step below fails clearly before ever attempting
-# to publish — flip private to false (and pick a real license; UNLICENSED
-# won't do for a public package) only when the team deliberately decides
-# to ship this externally.
+# Safety brake: the guard step below refuses to publish if package.json is
+# marked "private": true or its "license" is not a valid SPDX expression
+# (UNLICENSED and "SEE LICENSE IN ..." both fail). The package is Apache-2.0;
+# the guard stays so an accidental regression of either field cannot ship.
 
 on:
   push:
@@ -78,14 +77,24 @@ jobs:
           fi
           echo "Tag v$TAG_VERSION matches package.json version $PKG_VERSION."
 
-      - name: Refuse to publish while package.json is still "private"
+      - name: Refuse to publish a private package or one without a valid SPDX license
         run: |
-          IS_PRIVATE=$(node -p "require('./package.json').private === true")
-          if [ "$IS_PRIVATE" = "true" ]; then
-            echo "::error::package.json has \"private\": true — this is a deliberate safety brake, not a bug."
-            echo "::error::Set \"private\": false (and pick a real license — not UNLICENSED) when the team decides to actually publish this externally."
-            exit 1
-          fi
+          npm install --no-save --no-audit --no-fund spdx-expression-parse@4.0.0
+          node -e '
+            const pkg = require("./package.json");
+            const parse = require("spdx-expression-parse");
+            if (pkg.private === true) {
+              console.log("::error::package.json has \"private\": true; refusing to publish.");
+              process.exit(1);
+            }
+            try {
+              parse(String(pkg.license));
+            } catch {
+              console.log(`::error::package.json license "${pkg.license}" is not a valid SPDX expression; refusing to publish.`);
+              process.exit(1);
+            }
+            console.log(`Publishable: license ${pkg.license}, not private.`);
+          '
 
       - run: npm publish
         env:

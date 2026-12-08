@@ -20,7 +20,7 @@ describe('generateColumnPolicyBaseSql', () => {
     expect(sql).toContain("current_setting('zapgrant.user_id', true)");
     expect(sql).toContain("current_setting('zapgrant.org_id', true)");
     expect(sql).toContain('FROM "public"."assignments" a');
-    // Created/updated metadata (specs/audit-metadata/)
+    // Created/updated metadata (see the README)
     expect(sql).toContain('CREATE OR REPLACE FUNCTION "public"."zg_current_caller_id"');
     expect(sql).toContain('CREATE OR REPLACE FUNCTION "public"."zg_set_audit_columns"');
     expect(sql).toContain('ADD COLUMN IF NOT EXISTS "created_at" timestamptz NOT NULL DEFAULT now()');
@@ -69,18 +69,18 @@ describe('generateColumnPolicyBaseSql', () => {
     const { sql } = generateColumnPolicyBaseSql({
       core: {
         assignments: {
-          schema: 'authz',
+          schema: 'iam',
           table: 'role_assignments',
           userId: 'uid',
           roleId: 'rid',
           orgId: 'oid',
           departmentId: 'did',
         },
-        roles: { schema: 'authz', table: 'roles', id: 'id' },
+        roles: { schema: 'iam', table: 'roles', id: 'id' },
       },
       session: { userIdGuc: 'myapp.user_id', orgIdGuc: 'myapp.org_id' },
     });
-    expect(sql).toContain('FROM "authz"."role_assignments" a');
+    expect(sql).toContain('FROM "iam"."role_assignments" a');
     expect(sql).toContain('a."uid"');
     expect(sql).toContain("current_setting('myapp.user_id', true)");
     expect(sql).toContain("current_setting('myapp.org_id', true)");
@@ -96,22 +96,22 @@ describe('generateColumnPolicyBaseSql', () => {
 describe('generateColumnMaskViewSql', () => {
   it('generates a masked view with default name, masking non-exempt columns', () => {
     const { sql } = generateColumnMaskViewSql({
-      table: 'processing_emails',
-      columns: ['id', 'org_id', 'lender_code', 'ssn'],
+      table: 'accounts',
+      columns: ['id', 'org_id', 'region_code', 'ssn'],
       exemptColumns: ['id', 'org_id'],
     });
-    expect(sql).toContain('CREATE OR REPLACE VIEW "public"."processing_emails_secured"');
+    expect(sql).toContain('CREATE OR REPLACE VIEW "public"."accounts_secured"');
     expect(sql).toContain('WITH (security_invoker = true) AS');
-    expect(sql).toContain('FROM "public"."processing_emails";');
+    expect(sql).toContain('FROM "public"."accounts";');
     // exempt columns pass through unmasked
     expect(sql).toMatch(/^\s+"id"/m);
     expect(sql).toMatch(/^\s+"org_id"/m);
     // masked columns reference zg_column_visible
     expect(sql).toContain(
-      'CASE WHEN "public"."zg_column_visible"(\'processing_emails\', \'lender_code\') THEN "lender_code" END AS "lender_code"'
+      'CASE WHEN "public"."zg_column_visible"(\'accounts\', \'region_code\') THEN "region_code" END AS "region_code"'
     );
     expect(sql).toContain(
-      'CASE WHEN "public"."zg_column_visible"(\'processing_emails\', \'ssn\') THEN "ssn" END AS "ssn"'
+      'CASE WHEN "public"."zg_column_visible"(\'accounts\', \'ssn\') THEN "ssn" END AS "ssn"'
     );
   });
 

@@ -17,8 +17,8 @@ describe('parseUserRowDecision', () => {
     expect(parseUserRowDecision({ kind: 'deny' })).toEqual({ kind: 'deny' });
     expect(parseUserRowDecision({ kind: 'allow' })).toEqual({ kind: 'allow' });
     expect(
-      parseUserRowDecision({ kind: 'filter', checks: [{ column: 'lender_code', values: ['A', 'B'] }] })
-    ).toEqual({ kind: 'filter', checks: [{ column: 'lender_code', values: ['A', 'B'] }] });
+      parseUserRowDecision({ kind: 'filter', checks: [{ column: 'region_code', values: ['A', 'B'] }] })
+    ).toEqual({ kind: 'filter', checks: [{ column: 'region_code', values: ['A', 'B'] }] });
   });
 
   it.each([
@@ -45,11 +45,11 @@ describe('userRowDecisionWhere', () => {
   it('one check → one ANY over a text[] parameter at the offset', () => {
     expect(
       userRowDecisionWhere(
-        { kind: 'filter', checks: [{ column: 'lender_code', values: ['UNITY', 'LT'] }] },
+        { kind: 'filter', checks: [{ column: 'region_code', values: ['EMEA', 'APAC'] }] },
         'r',
         3
       )
-    ).toEqual({ sql: '"r"."lender_code"::text = ANY($3::text[])', params: [['UNITY', 'LT']] });
+    ).toEqual({ sql: '"r"."region_code"::text = ANY($3::text[])', params: [['EMEA', 'APAC']] });
   });
 
   it('several checks are ANDed, one parameter each, numbered from the offset', () => {
@@ -57,15 +57,15 @@ describe('userRowDecisionWhere', () => {
       {
         kind: 'filter',
         checks: [
-          { column: 'lender_code', values: ['A'] },
-          { column: 'region', values: ['north', 'south'] },
+          { column: 'region_code', values: ['A'] },
+          { column: 'territory', values: ['north', 'south'] },
         ],
       },
       'e',
       5
     );
     expect(w.sql).toBe(
-      '("e"."lender_code"::text = ANY($5::text[]) AND "e"."region"::text = ANY($6::text[]))'
+      '("e"."region_code"::text = ANY($5::text[]) AND "e"."territory"::text = ANY($6::text[]))'
     );
     expect(w.params).toEqual([['A'], ['north', 'south']]);
   });

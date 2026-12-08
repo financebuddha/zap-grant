@@ -2,6 +2,10 @@
 
 Traces to `requirements.md` (R1–R8). Each section names the requirement it satisfies.
 
+> **Status (2026-12-08):** `tasks.md` implemented only R4, plus the later R9 and R10 additions. The other sections
+> are design proposals that were not built as written: for example, there is no `src/shared/identifiers.ts` (each
+> module keeps its own identifier pattern) and no role-parent guard generator.
+
 ## Overview
 
 Eight independent fixes, no new runtime dependencies, no change to the "pure core / injected adapters" layering. Most are local edits to one module; two add a small public API (`verifyRowPolicySetup`, org-wide grants) and one adds database objects (role-parent guard trigger).

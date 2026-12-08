@@ -10,9 +10,9 @@ import { testDatabaseUrl } from '../helpers/test-db.js';
  * Regression test for a real bug: `copyAssignments` hardcoded a `$3::uuid`
  * cast on its optional `orgId` filter, which threw `invalid input syntax
  * for type uuid` for any consumer whose `userId`/`orgId` columns are `text`
- * holding an external id (e.g. shield-api's `authz` schema, which stores
- * Clerk's own ids — "user_2NxLk...", "org_2NxLk..." — directly instead of
- * generating uuids). Only the `orgId: null` case ever worked before the fix.
+ * holding an external id (e.g. a schema that stores an identity provider's
+ * ids — "user_2NxLk...", "org_2NxLk..." — directly instead of generating
+ * uuids). Only the `orgId: null` case ever worked before the fix.
  */
 let pool: pg.Pool;
 const userA = 'user_a';

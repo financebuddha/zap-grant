@@ -10,7 +10,7 @@ import type { CheckInput, ExplainResult, Scope } from '@/engine/types.js';
  * @param input The user, org, module, and action to check.
  * @returns The matching {@link Scope} on allow, or a reasoned deny.
  * @example
- * const result = await explain(repository, { userId, orgId, module: 'digital_marketing', action: 'update' });
+ * const result = await explain(repository, { userId, orgId, module: 'accounts', action: 'update' });
  * if (!result.allowed) console.log(result.reason);
  */
 export async function explain(repository: AccessRepository, input: CheckInput): Promise<ExplainResult> {

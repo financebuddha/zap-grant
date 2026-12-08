@@ -29,7 +29,7 @@ export function assertAllEndpointsMapped(
  *
  * @throws {Error} Listing the undeclared table names, if any.
  * @example
- * assertAllTablesScoped(['marketing_reports', 'org_settings'], scopedTables);
+ * assertAllTablesScoped(['accounts', 'org_settings'], scopedTables);
  */
 export function assertAllTablesScoped(
   tables: string[],

@@ -24,9 +24,22 @@ checks (sections 8–9 below).
 
 ## Install
 
+`zap-grant` is not on the npm registry yet; publication is pending. Until it
+is, install a tagged release straight from GitHub. npm builds `dist/` from
+source during the install (the package's `prepare` script):
+
 ```sh
-npm install zap-grant pg
+npm install github:financebuddha/zap-grant#v0.1.0 pg
 ```
+
+Requirements: Node.js 20 or later, and PostgreSQL 15 or later (the schema uses
+`UNIQUE NULLS NOT DISTINCT`). `pg` 8 or later is an optional peer dependency,
+needed only for the Postgres adapter (`zap-grant/adapters/backends/pg`).
+
+The package has three entry points: `zap-grant` (the functions and types),
+`zap-grant/adapters/backends/pg` (the Postgres adapter and SQL generators) and
+`zap-grant/testing` (coverage assertions for your own test suite). Each ships
+as ESM and CommonJS with type declarations.
 
 ## Wiring up a new project
 
@@ -94,7 +107,7 @@ import { check } from 'zap-grant';
 const result = await check(repository, {
   userId,
   orgId,
-  module: 'digital_marketing',
+  module: 'sales',
   action: 'read',
 });
 
@@ -110,23 +123,23 @@ or `action_not_granted`).
 ### 3. Enforce access for every endpoint, from one map
 
 `enforce` is plain and framework-agnostic — call it from any transport's
-"before the handler runs" hook (an Express/Fastify middleware, a GraphQL
-resolver wrapper, a gRPC interceptor, or directly in a handler).
+"before the handler runs" hook (an HTTP middleware, a resolver wrapper, an
+RPC interceptor, or directly in a handler).
 
 ```ts
-import { enforce } from 'zap-grant';
+import { enforce, type AccessMap } from 'zap-grant';
 
-const accessMap = {
-  'Query.marketingReports': ['digital_marketing', 'read'],
-  'Mutation.updateCampaign': ['digital_marketing', 'update'],
+const accessMap: AccessMap = {
+  'Query.salesReports': ['sales', 'read'],
+  'Mutation.updateAccount': ['sales', 'update'],
 };
 const publicFields = ['Query.health'];
 
 const enforceAccess = enforce(accessMap, publicFields, repository);
 
 // anywhere, for any endpoint key:
-const scope = await enforceAccess('Query.marketingReports', { userId, orgId });
-// throws ForbiddenError on deny; returns null for a publicFields entry
+const scope = await enforceAccess('Query.salesReports', { userId, orgId });
+// throws ForbiddenError on deny; returns a Scope on allow, or null for a publicFields entry
 ```
 
 ### 4. Filter rows with the returned scope
@@ -138,14 +151,16 @@ scoped, and build the row filter with `scopeWhere`:
 import { scopeWhere } from 'zap-grant';
 
 const scopedTables = {
-  marketing_reports: { org: 'org_id', department: 'department_id' },
+  sales_reports: { org: 'org_id', department: 'department_id' },
   org_settings: { org: 'org_id' },
   country_codes: {}, // shared reference data, no filter
   announcements: { org: 'org_id', department: 'department_id', nullDepartmentIsShared: true },
 };
 
-const w = scopeWhere(scope, scopedTables.marketing_reports, 'r', 1);
-db.query(`SELECT * FROM marketing_reports r WHERE ${w.sql}`, w.params);
+if (scope) {
+  const w = scopeWhere(scope, scopedTables.sales_reports, 'r', 1);
+  await db.query(`SELECT * FROM sales_reports r WHERE ${w.sql}`, w.params);
+}
 ```
 
 `scopeWhere` fails closed: a table with a department column must also declare
@@ -187,7 +202,7 @@ null`) can gate it without a dedicated "admin" module.
 library's own `AccessRepository` doesn't — listing/creating roles,
 departments, modules, users, orgs, and joined assignment/grant views for an
 admin UI. `syncUsers(admin, externalUsers)` upserts a batch of users from an
-external identity provider (Clerk, Auth0, etc.) — fetching them is
+external identity provider (your auth or SSO provider) — fetching them is
 necessarily provider-specific and stays your own code; this is just the
 "loop and upsert" boilerplate that's otherwise identical across apps.
 
@@ -346,15 +361,15 @@ import { createPgRowPolicyRepository } from 'zap-grant/adapters/backends/pg';
 // Rollout safety: seed row policies matching current access BEFORE applying this on a
 // live table — default deny means zero matching policies = zero rows for everyone.
 await pool.query(generateRowPolicyBaseSql().sql);
-await pool.query(generateRowPolicyTableSql({ table: 'marketing_reports' }).sql);
+await pool.query(generateRowPolicyTableSql({ table: 'sales_reports' }).sql);
 
 // 2) Manage policies as data (no DDL)
 const policyRepo = createPgRowPolicyRepository(pool);
 await createRowPolicy(policyRepo, {
-  tableName: 'marketing_reports',
+  tableName: 'sales_reports',
   roleId,
   orgId,
-  constraints: { lender_code: ['X'] }, // column -> allowed values
+  constraints: { region_code: ['X'] }, // column -> allowed values
 });
 
 // 3) Wrap the pool once at startup — every existing pool.query(...) call
@@ -368,7 +383,7 @@ app.use((req, res, next) => {
 });
 
 // ...anywhere else in the app, no call-site changes at all:
-const { rows } = await pool.query('SELECT * FROM marketing_reports');
+const { rows } = await pool.query('SELECT * FROM sales_reports');
 // rows are filtered by matching policies; no identity / no match => zero rows
 ```
 
@@ -394,8 +409,7 @@ evaluation function runs as invoker by default, so the querying role needs read 
 the policy table and core assignment data it consults; grant least privilege. The app role
 should be `NOBYPASSRLS` and must not have unintended direct access paths that bypass RLS.
 Superusers/table owners/bypass roles can bypass RLS by Postgres rules. See
-`specs/row-level-policies/requirements.md` and `specs/row-level-policies/integration.md`
-for details and evolving semantics.
+`specs/row-level-policies/integration.md` for details and evolving semantics.
 
 ### 9. Column-level masking (Postgres shared view, experimental)
 
@@ -424,8 +438,8 @@ import { createPgColumnPolicyRepository } from 'zap-grant/adapters/backends/pg';
 await pool.query(generateColumnPolicyBaseSql().sql);
 await pool.query(
   generateColumnMaskViewSql({
-    table: 'processing_emails',
-    columns: ['id', 'org_id', 'lender_code', 'ssn'],
+    table: 'accounts',
+    columns: ['id', 'org_id', 'region_code', 'ssn'],
     exemptColumns: ['id', 'org_id'], // never masked, e.g. primary/foreign keys
   }).sql
 );
@@ -433,8 +447,8 @@ await pool.query(
 // 2) Manage column permissions as data (no DDL)
 const columnPolicyRepo = createPgColumnPolicyRepository(pool);
 await createColumnPolicy(columnPolicyRepo, {
-  tableName: 'processing_emails',
-  columnName: 'lender_code',
+  tableName: 'accounts',
+  columnName: 'region_code',
   roleId,
   orgId,
 });
@@ -443,8 +457,8 @@ await createColumnPolicy(columnPolicyRepo, {
 // row-level policies (createIdentityAwarePool/withCallerIdentity, or
 // withRowPolicyIdentity) — no second identity mechanism.
 await withCallerIdentity({ userId, orgId }, async () => {
-  const { rows } = await pool.query('SELECT * FROM processing_emails_secured');
-  // lender_code is NULL unless a matching column policy grants visibility;
+  const { rows } = await pool.query('SELECT * FROM accounts_secured');
+  // region_code is NULL unless a matching column policy grants visibility;
   // ssn stays NULL for everyone until a policy for it is created; id/org_id
   // are always real values (exempt). If the base table also has an active
   // row-level policy, row filtering applies too (security_invoker = true).
@@ -519,12 +533,12 @@ exactly as it always has.
 import { assertColumnsWritable } from 'zap-grant';
 
 await withCallerIdentity({ userId, orgId }, async () => {
-  await assertColumnsWritable(pool, { tableName: 'processing_emails', columns: ['lender_code'] });
+  await assertColumnsWritable(pool, { tableName: 'accounts', columns: ['region_code'] });
   // throws ForbiddenError naming the denied column(s) if not writable; otherwise:
-  await pool.query('UPDATE processing_emails SET lender_code = $1 WHERE id = $2', [value, id]);
+  await pool.query('UPDATE accounts SET region_code = $1 WHERE id = $2', [value, id]);
 
   // optional: read the row back through the masked view for a masked result
-  const { rows } = await pool.query('SELECT * FROM processing_emails_secured WHERE id = $1', [id]);
+  const { rows } = await pool.query('SELECT * FROM accounts_secured WHERE id = $1', [id]);
 });
 ```
 
@@ -582,13 +596,11 @@ await grantModuleScope(catalog, rowPolicyRepo, { moduleKey: 'email_management', 
 Any registered field can be used for a column grant, a row constraint,
 both, or neither — registering it only makes it *eligible*, never
 *subject to*, either mechanism; RLS/CLSV adoption per field stays entirely
-optional. See `specs/module-field-catalog/requirements.md` and
-`specs/module-field-catalog/design.md` for the full model, including why
-the catalog is a plain in-process object (not a database table) and why
-that's what makes "never admin-writable" an actual guarantee rather than
+optional. The catalog is a plain in-process object (not a database table),
+which is what makes "never admin-writable" an actual guarantee rather than
 a convention.
 
-`createModuleFieldCatalog` above is the in-memory option: entries live in
+`createModuleFieldCatalog` above is the in-code option: entries live in
 reviewed application code, loaded once at startup. If you'd rather manage
 entries through an admin UI the same way roles/grants/policies already are,
 use the persisted option instead — a `module_field_catalog` table, a
@@ -597,11 +609,8 @@ use the persisted option instead — a `module_field_catalog` table, a
 from it:
 
 ```ts
-import {
-  createPgModuleFieldCatalogRepository,
-  createModuleFieldCatalogEntry,
-  loadModuleFieldCatalog,
-} from 'zap-grant';
+import { createModuleFieldCatalogEntry, loadModuleFieldCatalog } from 'zap-grant';
+import { createPgModuleFieldCatalogRepository } from 'zap-grant/adapters/backends/pg';
 
 const repository = createPgModuleFieldCatalogRepository(pool);
 
@@ -618,8 +627,7 @@ await createModuleFieldCatalogEntry(repository, {
 const catalog = await loadModuleFieldCatalog(repository);
 ```
 
-See `specs/module-field-catalog-persistence/` for the full requirements and
-design of the persisted option.
+See `specs/module-field-catalog-ddl/` for the persisted option's table DDL.
 
 If you're not using the library's own Drizzle-managed migrations (e.g. a
 custom schema/table name), `generateModuleFieldCatalogBaseSql` generates the
@@ -709,10 +717,8 @@ grants[0].extra?.created_at; // Date
 The column must exist on the listed table (an app-owned `users` table without
 `created_at` would make `listUsers({ orderBy: { column: 'created_at' } })` fail
 with Postgres's own "column does not exist"); names are validated as
-identifiers (`ConfigError` otherwise). See
-`specs/audit-metadata/` for the full model, including why
-`created_at`/`created_by` are immutable even against an `UPDATE` that
-explicitly tries to change them.
+identifiers (`ConfigError` otherwise). `created_at`/`created_by` are
+immutable even against an `UPDATE` that explicitly tries to change them.
 
 ### 12. Remove, rename, deactivate and org-scoped grants (admin UIs)
 
@@ -792,12 +798,12 @@ primary key `(role_id, department_id, module_id)` is replaced by a unique
 constraint over those columns plus `org_id`, `NULLS NOT DISTINCT`** (Postgres
 15+, which the `assignments` constraint already needs), because a primary key
 cannot contain a nullable column. Your own tables (for example with TEXT ids)
-need the equivalent change; see `specs/admin-ui-gaps/consumer-migration.md`.
+need the equivalent change; use `migrations/0003_admin_ui_gaps.sql` as the reference.
 
 ### 13. User row policies (per-user RLS from your own mapping table, experimental)
 
 Row-level policies (§8) decide visibility by **role**. User row policies decide it per **user**, from a mapping table you
-already own — e.g. `mis_lender_assignments(user_id, lender_code)` saying which lenders each person looks after. A policy
+already own — e.g. `account_assignments(user_id, region_code)` saying which regions each person looks after. A policy
 is data: it names the protected table, the column to compare, and where a user's allowed values live. Creating or
 changing one never needs DDL; Postgres RLS enforces it against the user id bound by `withCallerIdentity` /
 `setCallerIdentity` (no `orgId` needed).
@@ -813,21 +819,21 @@ import {
 import { createPgUserRowPolicyRepository } from 'zap-grant/adapters/backends/pg';
 
 // 1) Once per database, and once per protected table: review, then apply in a migration.
-generateUserRowPolicyBaseSql({ schema: 'mis_ingestion' }).sql;
-generateUserRowPolicyTableSql({ schema: 'mis_ingestion', table: 'processing_email', policySchema: 'mis_ingestion' }).sql;
+generateUserRowPolicyBaseSql({ schema: 'crm' }).sql;
+generateUserRowPolicyTableSql({ schema: 'crm', table: 'accounts', policySchema: 'crm' }).sql;
 
 // 2) Policies are data (an admin page can call these at runtime).
-const repo = createPgUserRowPolicyRepository(pool, { schema: 'mis_ingestion' });
+const repo = createPgUserRowPolicyRepository(pool, { schema: 'crm' });
 await createUserRowPolicy(repo, {
-  table: { schema: 'mis_ingestion', name: 'processing_email' },
-  targetColumn: 'lender_code',
-  support: { schema: 'mis_ingestion', table: 'mis_lender_assignments', userColumn: 'user_id', valueColumn: 'lender_code' },
+  table: { schema: 'crm', name: 'accounts' },
+  targetColumn: 'region_code',
+  support: { schema: 'crm', table: 'account_assignments', userColumn: 'user_id', valueColumn: 'region_code' },
   whenNoRecord: 'deny', // a user with no assignment sees nothing ('allow': sees everything)
 });
 
 // 3) Bind the caller per request; queries are filtered by the database.
 const appPool = createIdentityAwarePool(rawPool);
-await withCallerIdentity({ userId }, () => appPool.query('SELECT * FROM mis_ingestion.processing_email'));
+await withCallerIdentity({ userId }, () => appPool.query('SELECT * FROM crm.accounts'));
 ```
 
 **What a user sees**, per policy:
@@ -847,7 +853,7 @@ await withCallerIdentity({ userId }, () => appPool.query('SELECT * FROM mis_inge
 | Pair rows (`user_id`, `value`) — 1:1, 1:N, N:1, N:N | defaults |
 | Array of values per user (`text[]` or `jsonb` array) | `valueKind: 'array'` |
 | Array of users per value (`uuid[]` or `jsonb` array) | `userKind: 'array'` |
-| user → group → values (`user_teams` + `team_lenders`) | `junction: { table, userColumn, keyColumn }` + `support.keyColumn` |
+| user → group → values (`user_teams` + `team_regions`) | `junction: { table, userColumn, keyColumn }` + `support.keyColumn` |
 | Only some support rows count | `support.scope: { column, value }` |
 
 Saving a policy checks every table/column against the catalog (`InvalidReferenceError` for a missing one or a kind that
@@ -902,7 +908,7 @@ uniqueness error to this. `InvalidReferenceError` is thrown by
 `moduleId`/`toUserId` was never registered — Postgres enforces this via
 foreign keys, normalized from the raw constraint-violation error. `DuplicateNameError`
 is thrown by `updateRole`/`updateDepartment` when the new name is already taken. Translating
-any of these into a transport response (GraphQL error, HTTP 403) is your
+any of these into a transport response (an HTTP 403, an RPC error) is your
 app's job.
 
 ## Development
@@ -958,9 +964,21 @@ version, rolls `## Unreleased` into a dated version heading, commits, tags
 `.github/workflows/publish.yml`, which re-runs the full quality gate and
 publishes from CI using an `NPM_TOKEN` secret — no publish credential ever
 needs to live on a contributor's machine. That workflow refuses to publish
-while `package.json` still has `"private": true` (a deliberate safety brake,
-not a bug) and verifies the pushed tag matches `package.json`'s version
+if `package.json` has `"private": true` or a `license` that is not a valid
+SPDX expression (a deliberate safety brake), and verifies the pushed tag matches `package.json`'s version
 before attempting anything. The target registry defaults to the public npm
 registry and is configurable via the `NPM_REGISTRY_URL` repository variable
 (e.g. point it at GitHub Packages instead — note that requires a scoped
 package name, which `zap-grant` doesn't currently have).
+
+## Contributing and security
+
+See `CONTRIBUTING.md` for the workflow and the DCO sign-off every commit
+needs. Report vulnerabilities privately as described in `SECURITY.md`, not in
+a public issue.
+
+## License
+
+Apache License 2.0. See `LICENSE` and `NOTICE`.
+
+Copyright 2026 Zap Private Limited.

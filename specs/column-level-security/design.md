@@ -9,7 +9,7 @@ masked column checking a stored permissions table
 (`zg_column_visible(table, column)`). The view is generated once per table
 by the library (pure SQL, never executed by the library itself) and applied
 by a developer's own migration; every subsequent permission change is a
-plain data write. This mirrors `specs/row-level-policies/design.md`
+plain data write. This mirrors `specs/row-level-policies/design.md` (not in this repository)
 exactly — same identity model, same identifier-validation discipline, same
 "no DDL ever again" guarantee — and reuses its identity propagation
 (`withCallerIdentity`/`createIdentityAwarePool`) rather than building a
@@ -120,20 +120,20 @@ function createPgColumnPolicyRepository(db: PgQueryable, opts?: { schema?: strin
 ```
 developer migration (one-time, per table):
   generateColumnPolicyBaseSql()   → zg_column_policies table + zg_column_visible(table, column) fn
-  generateColumnMaskViewSql({ tableName: 'processing_emails', columns: [...], exemptColumns: ['id','org_id'] })
-    → CREATE VIEW processing_emails_secured WITH (security_invoker = true) AS
+  generateColumnMaskViewSql({ tableName: 'accounts', columns: [...], exemptColumns: ['id','org_id'] })
+    → CREATE VIEW accounts_secured WITH (security_invoker = true) AS
         SELECT id, org_id,
-          CASE WHEN zg_column_visible('processing_emails','lender_code') THEN lender_code END AS lender_code,
-          CASE WHEN zg_column_visible('processing_emails','ssn')         THEN ssn         END AS ssn
-        FROM processing_emails;
+          CASE WHEN zg_column_visible('accounts','region_code') THEN region_code END AS region_code,
+          CASE WHEN zg_column_visible('accounts','ssn')         THEN ssn         END AS ssn
+        FROM accounts;
 
 admin (plain data, no DDL):
-  createColumnPolicy(repo, { tableName: 'processing_emails', columnName: 'lender_code', roleId: agentRole })
+  createColumnPolicy(repo, { tableName: 'accounts', columnName: 'region_code', roleId: agentRole })
 
 application (query the view, same identity binding already set up for row-level policies):
   await withCallerIdentity({ userId, orgId }, () =>
-    pool.query('SELECT * FROM processing_emails_secured'));
-  // lender_code is NULL unless a matching column-permission row exists;
+    pool.query('SELECT * FROM accounts_secured'));
+  // region_code is NULL unless a matching column-permission row exists;
   // row set is filtered the same as the base table would be, via
   // security_invoker + the base table's existing RLS policy.
 ```

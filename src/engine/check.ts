@@ -9,7 +9,7 @@ import type { CheckInput, CheckResult, Scope } from '@/engine/types.js';
  * @param input The user, org, module, and action to check.
  * @returns A deny result, or an allow result carrying the matched {@link Scope}.
  * @example
- * const result = await check(repository, { userId, orgId, module: 'digital_marketing', action: 'read' });
+ * const result = await check(repository, { userId, orgId, module: 'accounts', action: 'read' });
  */
 export async function check(repository: AccessRepository, input: CheckInput): Promise<CheckResult> {
   const rows = await repository.findCheckRows(input.userId, input.orgId, input.module, input.action);

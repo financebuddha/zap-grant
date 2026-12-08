@@ -64,7 +64,7 @@ beforeAll(async () => {
   await pool.query('INSERT INTO accounts (id) VALUES ($1)', [userId]);
   await pool.query('INSERT INTO companies (id, company_name) VALUES ($1, $2)', [orgId, 'Acme']);
   await pool.query('INSERT INTO teams (id, name) VALUES ($1, $2)', [deptId, 'marketing']);
-  await pool.query('INSERT INTO feature_modules (id, slug) VALUES ($1, $2)', [moduleId, 'digital_marketing']);
+  await pool.query('INSERT INTO feature_modules (id, slug) VALUES ($1, $2)', [moduleId, 'sales']);
   await pool.query('INSERT INTO user_roles (id, name, is_super_admin) VALUES ($1, $2, false)', [
     roleId,
     'head',
@@ -86,13 +86,13 @@ afterAll(async () => {
 describe('createPgAdapter + schemaMapping against pre-existing, differently-named tables', () => {
   it('allows read, matching the real grant', async () => {
     const repository = createPgAdapter(pool, mapping);
-    const result = await check(repository, { userId, orgId, module: 'digital_marketing', action: 'read' });
+    const result = await check(repository, { userId, orgId, module: 'sales', action: 'read' });
     expect(result).toEqual({ allowed: true, scope: { orgId, wholeOrg: false, departmentIds: [deptId] } });
   });
 
   it('denies an action not in the grant', async () => {
     const repository = createPgAdapter(pool, mapping);
-    const result = await check(repository, { userId, orgId, module: 'digital_marketing', action: 'delete' });
+    const result = await check(repository, { userId, orgId, module: 'sales', action: 'delete' });
     expect(result).toEqual({ allowed: false });
   });
 });

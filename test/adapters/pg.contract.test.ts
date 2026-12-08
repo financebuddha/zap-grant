@@ -17,8 +17,8 @@ runRepositoryContractTests(
     const orgBanana = randomUUID();
     const deptMarketing = randomUUID();
     const deptTech = randomUUID();
-    const moduleIdDigitalMarketing = randomUUID(); // modules.id — distinct from the business key below
-    const moduleDigitalMarketing = 'digital_marketing'; // modules.key — what check()/explain() match against
+    const moduleIdSales = randomUUID(); // modules.id — distinct from the business key below
+    const moduleSales = 'sales'; // modules.key — what check()/explain() match against
     const roleHead = randomUUID();
     const roleTrainee = randomUUID();
     const roleMember = randomUUID();
@@ -46,10 +46,7 @@ runRepositoryContractTests(
       deptTech,
       'tech',
     ]);
-    await pool.query('INSERT INTO modules (id, key) VALUES ($1, $2)', [
-      moduleIdDigitalMarketing,
-      moduleDigitalMarketing,
-    ]);
+    await pool.query('INSERT INTO modules (id, key) VALUES ($1, $2)', [moduleIdSales, moduleSales]);
     await pool.query(
       'INSERT INTO roles (id, name, is_admin) VALUES ($1, $2, false), ($3, $4, false), ($5, $6, false), ($7, $8, true)',
       [roleHead, 'head', roleTrainee, 'trainee', roleMember, 'member', roleAdmin, 'admin']
@@ -59,11 +56,11 @@ runRepositoryContractTests(
       [
         roleHead,
         deptMarketing,
-        moduleIdDigitalMarketing,
+        moduleIdSales,
         ['read', 'create', 'update', 'delete'],
         roleTrainee,
         deptMarketing,
-        moduleIdDigitalMarketing,
+        moduleIdSales,
         ['read'],
       ]
     );
@@ -94,8 +91,8 @@ runRepositoryContractTests(
         orgBanana,
         deptMarketing,
         deptTech,
-        moduleDigitalMarketing,
-        moduleIdDigitalMarketing,
+        moduleSales,
+        moduleIdSales,
         moduleUnknown: 'unregistered_module',
         roleUnknown,
         moduleIdUnknown: randomUUID(), // syntactically valid uuid, deliberately never inserted into modules

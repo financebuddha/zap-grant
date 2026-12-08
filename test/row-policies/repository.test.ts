@@ -35,34 +35,34 @@ describe('pg row policy repository (data-only CRUD)', () => {
     const repo = createPgRowPolicyRepository(pool);
 
     const created = await createRowPolicy(repo, {
-      tableName: 'marketing_reports',
+      tableName: 'sales_reports',
       roleId: ROLE_A,
       orgId: ORG_1,
       departmentId: null,
-      constraints: { lender_code: ['X', 'Y'] },
+      constraints: { region_code: ['X', 'Y'] },
     });
 
     expect(created.id).toBeTruthy();
-    expect(created.tableName).toBe('marketing_reports');
+    expect(created.tableName).toBe('sales_reports');
     expect(created.roleId).toBe(ROLE_A);
     expect(created.orgId).toBe(ORG_1);
     expect(created.departmentId).toBeNull();
-    expect(created.constraints).toEqual({ lender_code: ['X', 'Y'] });
+    expect(created.constraints).toEqual({ region_code: ['X', 'Y'] });
 
     const fetched = await getRowPolicy(repo, created.id);
     expect(fetched).toEqual(created);
 
-    const listed = await listRowPolicies(repo, { tableName: 'marketing_reports' });
+    const listed = await listRowPolicies(repo, { tableName: 'sales_reports' });
     expect(listed.map((p) => p.id)).toContain(created.id);
 
     const updated = await updateRowPolicy(repo, {
       id: created.id,
       departmentId: DEPT_1,
-      constraints: { lender_code: ['Z'] },
+      constraints: { region_code: ['Z'] },
     });
     expect(updated).not.toBeNull();
     expect(updated?.departmentId).toBe(DEPT_1);
-    expect(updated?.constraints).toEqual({ lender_code: ['Z'] });
+    expect(updated?.constraints).toEqual({ region_code: ['Z'] });
     expect(updated?.roleId).toBe(ROLE_A); // unchanged
 
     const deleted = await deleteRowPolicy(repo, created.id);

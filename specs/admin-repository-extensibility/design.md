@@ -98,7 +98,7 @@ No new entry point; the updated method signatures ship from the existing
 
 ## Testing
 
-- **Unit (`test/adapters/pg-admin.test.ts`):** `buildUpsertOrgQuery`/
+- **Unit (`test/adapters/pg.admin-repository.test.ts`):** `buildUpsertOrgQuery`/
   `buildCreateDepartmentQuery`/`buildCreateModuleQuery`/
   `buildCreateRoleQuery` each tested with: no extra columns (byte-identical
   SQL to current behavior — regression guard), extra columns present
