@@ -1,0 +1,31 @@
+{
+  "name": "zap-grant-example-basic-app",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Sample app for zap-grant: a small access guard that calls enforce(), row filtering with scopeWhere, admin operations, and explain()-based debugging.",
+  "scripts": {
+    "db:up": "docker compose up -d && node scripts/wait-for-db.mjs",
+    "db:down": "docker compose down",
+    "db:reset": "docker compose down -v && npm run db:up",
+    "preseed": "npm run db:up",
+    "seed": "tsx src/seed.ts",
+    "predev": "npm run seed",
+    "dev": "tsx src/server.ts",
+    "preplayground": "npm run seed",
+    "playground": "tsx src/playground.ts",
+    "smoke": "node scripts/smoke.mjs"
+  },
+  "dependencies": {
+    "zap-grant": "file:../..",
+    "express": "^4.21.2",
+    "pg": "^8.13.0"
+  },
+  "devDependencies": {
+    "@types/express": "^4.17.21",
+    "@types/pg": "^8.11.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0"
+  },
+  "license": "Apache-2.0"
+}

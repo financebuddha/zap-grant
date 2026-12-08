@@ -1,0 +1,101 @@
+name: Publish
+
+# Triggered by pushing a tag matching vX.Y.Z — see `npm run release` /
+# `scripts/release.mjs`, which bumps the version, tags, and pushes. This
+# workflow does the actual `npm publish`, using a token from GitHub Secrets
+# — no npm token ever needs to live on a contributor's machine.
+#
+# Registry is configurable via the NPM_REGISTRY_URL repository variable
+# (Settings → Secrets and variables → Actions → Variables), defaulting to
+# the public npm registry. Point it at https://npm.pkg.github.com to publish
+# to GitHub Packages instead (note: GitHub Packages requires a scoped
+# package name, e.g. @your-org/zap-grant — this package is currently
+# unscoped). Either way, set NPM_TOKEN (Secrets) to a token valid for
+# whichever registry is configured — for npmjs.org, use an "Automation"
+# token type so CI publishing isn't blocked on 2FA.
+#
+# Safety brake: the guard step below refuses to publish if package.json is
+# marked "private": true or its "license" is not a valid SPDX expression
+# (UNLICENSED and "SEE LICENSE IN ..." both fail). The package is Apache-2.0;
+# the guard stays so an accidental regression of either field cannot ship.
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: access_control_test
+        ports:
+          - 55432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://postgres:postgres@localhost:55432/access_control_test
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+          registry-url: ${{ vars.NPM_REGISTRY_URL || 'https://registry.npmjs.org' }}
+
+      - run: npm ci
+
+      # Full quality gate, not a subset — a pushed tag isn't guaranteed to be
+      # a commit that already passed ci.yml (branches can diverge from main,
+      # a tag can be re-pointed), so this re-validates everything rather than
+      # trusting the tag.
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm run test:coverage
+      - run: npm pack --dry-run
+
+      - name: Verify tag matches package.json version
+        run: |
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          PKG_VERSION=$(node -p "require('./package.json').version")
+          if [ "$TAG_VERSION" != "$PKG_VERSION" ]; then
+            echo "::error::Tag is v$TAG_VERSION but package.json says $PKG_VERSION — refusing to publish a mismatch."
+            exit 1
+          fi
+          echo "Tag v$TAG_VERSION matches package.json version $PKG_VERSION."
+
+      - name: Refuse to publish a private package or one without a valid SPDX license
+        run: |
+          npm install --no-save --no-audit --no-fund spdx-expression-parse@4.0.0
+          node -e '
+            const pkg = require("./package.json");
+            const parse = require("spdx-expression-parse");
+            if (pkg.private === true) {
+              console.log("::error::package.json has \"private\": true; refusing to publish.");
+              process.exit(1);
+            }
+            try {
+              parse(String(pkg.license));
+            } catch {
+              console.log(`::error::package.json license "${pkg.license}" is not a valid SPDX expression; refusing to publish.`);
+              process.exit(1);
+            }
+            console.log(`Publishable: license ${pkg.license}, not private.`);
+          '
+
+      - run: npm publish
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
