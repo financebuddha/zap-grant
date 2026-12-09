@@ -151,10 +151,12 @@ Tasks 13.1–13.8 are commits on `fix/release-path`, branched from `dev`. Each l
         `checkPublishable` failure.
         _Done 2026-12-09: plus `scripts/release-lib.d.mts`, so the typed test can import the `.mjs` under `strict`.
         37 new tests; 1100 tests pass in both configurations._
-  - [ ] 13.2 Add `scripts/publish-checks.mjs`, which reads Git, `package.json`, `package-lock.json`,
+  - [x] 13.2 Add `scripts/publish-checks.mjs`, which reads Git, `package.json`, `package-lock.json`,
         `CHANGELOG.md` and the registry's versions (`ZG_PUBLISHED_VERSIONS` overrides the lookup in tests), and
         `test/scripts/publish-checks.test.ts` using a temp repo with an annotated tag, a lightweight tag, a tree
         mismatch and a lockfile mismatch.
+        _Done 2026-12-09: 12 tests; 1112 tests pass in both configurations. Run against this repository, it
+        refuses `0.1.0` on the tree check only, and reads npm's 404 for `zap-grant` as "not published"._
   - [ ] 13.3 Rewrite `scripts/release.mjs`: add `prepare <bump>` as designed, keep the dry-run and `--local` modes,
         make `--publish` exit 2 with a pointer to the new flow. In `package.json`, replace the `release` script with
         `release:prepare`. Add `test/scripts/release-prepare.test.ts` (temp repo with a bare `origin`): success,
