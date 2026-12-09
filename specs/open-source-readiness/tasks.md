@@ -262,7 +262,7 @@ Tasks 15.1–15.7 are commits on `fix/release-path` (PR #19). Each leaves `npm r
 Tasks 16.1–16.6 are commits on `fix/release-path`. Each leaves `npm run typecheck`, `npm test` and
 `npm run test:mapped` green.
 
-- [~] 16. No dropped, stuck or backwards releases
+- [x] 16. No dropped, stuck or backwards releases
   - [x] 16.1 In `scripts/release-lib.mjs` (and its types), make `decideRelease` refuse a version not greater than the
         highest stable published version (prereleases ignored; "already published" still checked first), and return
         `warnings`, with one for a published version that has no `vV` tag. Unit tests for both.
@@ -286,8 +286,9 @@ Tasks 16.1–16.6 are commits on `fix/release-path`. Each leaves `npm run typech
   - [x] 16.5 Add the operating notes (prompt approval, rejected approvals, hand-made tags) to README "Releasing".
         README doc tests stay green.
         _Done 2026-12-09 (parallel session, reviewed here): four notes, including keeping skip markers out of PRs into `main`. README doc tests green._
-  - [~] 16.6 From a fresh clone: every gate, both test configurations, coverage, `npm pack --dry-run` (30 files),
+  - [x] 16.6 From a fresh clone: every gate, both test configurations, coverage, `npm pack --dry-run` (30 files),
         `scan tree`, `scan history`. Record results in `progress.md` and the phase in `docs/PROGRESS.md`.
+        _Done 2026-12-09: all pass at `a7282c7`; details in `progress.md`._
   - _Requirements: 6.17, 6.18, 6.19, 6.20, 6.21_
 
 ## Release path operations (each step confirmed by the maintainer)

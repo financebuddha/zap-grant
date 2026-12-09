@@ -172,3 +172,19 @@ Fresh `--no-local` clone of `fix/release-path` at `b89eb76`, outside the reposit
 | `node scripts/check-release-settings.mjs`, live and read-only, before task 14.3 | 1 pass (no npm repository secret), 7 fail |
 
 Not run: `actionlint`, and a real Publish run (it starts only on a push to `main`).
+
+## Task 16: hardening after the second review (2026-12-09)
+
+Fresh `--no-local` clone of `fix/release-path` at `a7282c7`, outside the repository. Tasks 16.2–16.5 were written by
+a parallel session on the same branch; they were reviewed against the spec, run, and spot-checked by breaking a
+safeguard (each break below fails a test) before being committed.
+
+| Check | Result |
+| --- | --- |
+| `npm ci`, lint, format check, typecheck, build | pass |
+| `npm run test:coverage` (thresholds) / `npm run test:mapped` | 81 files, 1233 tests, both pass |
+| `npm pack --dry-run` file list | 30 files |
+| `scan tree`, `scan history` (branch only), `scan dir` on the unpacked tarball | 0 hits each |
+| Removing `queue: max` / the integrity comparison / case-insensitive markers | 1 / 1 / 12 tests fail |
+
+Not run: `actionlint`, and a real Publish run (it starts only on a push to `main`).
