@@ -172,9 +172,13 @@ Tasks 13.1–13.8 are commits on `fix/release-path`, branched from `dev`. Each l
         _Done 2026-12-09: actions pinned to the v4 releases `ci.yml` uses; inputs reach `run` steps only
         through `env`. 12 structure tests; 1136 tests pass in both configurations. `actionlint` was not run
         (not installed here); the first real run is the end-to-end check._
-  - [ ] 13.5 Add `scripts/release-settings-lib.mjs` (`evaluateSettings`) and `scripts/check-release-settings.mjs`,
+  - [x] 13.5 Add `scripts/release-settings-lib.mjs` (`evaluateSettings`) and `scripts/check-release-settings.mjs`,
         with `test/scripts/release-settings-lib.test.ts`: one passing snapshot and one fixture per failing check,
         including a `403` read.
+        _Done 2026-12-09: plus `release-settings-lib.d.mts`, and `--snapshot` / `--write-snapshot` options. 18
+        tests; 1154 tests pass in both configurations. A live read-only run before any settings change: 1 pass
+        (no npm repository secret), 5 fail (tag ruleset, Actions approval, ruleset options, no CODEOWNERS, no
+        environment), as expected before task 14._
   - [ ] 13.6 Add `.github/CODEOWNERS` assigning `/.github/`, `/scripts/`, `/package.json` and
         `/package-lock.json` to `@aniket-zap @sudhanshu-zap`. Run `check-release-settings.mjs` against a local
         snapshot to confirm the CODEOWNERS check passes.

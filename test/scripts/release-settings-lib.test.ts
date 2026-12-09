@@ -1,0 +1,253 @@
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+
+import { evaluateSettings, type SettingsSnapshot } from '../../scripts/release-settings-lib.mjs';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const SCRIPT = path.join(here, '..', '..', 'scripts', 'check-release-settings.mjs');
+const MAINTAINERS = ['octo-maintainer', 'second-maintainer'];
+
+function snapshot(owners: string[] = MAINTAINERS): SettingsSnapshot {
+  const at = owners.map((o) => `@${o}`).join(' ');
+  return {
+    rulesets: {
+      ok: true,
+      data: [
+        {
+          name: 'release-tags',
+          target: 'tag',
+          enforcement: 'active',
+          conditions: { ref_name: { include: ['refs/tags/v*'], exclude: [] } },
+          rules: [{ type: 'creation' }, { type: 'update' }, { type: 'deletion' }],
+        },
+        {
+          name: 'dev-staging-protection',
+          target: 'branch',
+          enforcement: 'active',
+          conditions: { ref_name: { include: ['refs/heads/dev', 'refs/heads/staging'], exclude: [] } },
+          rules: [
+            { type: 'deletion' },
+            {
+              type: 'pull_request',
+              parameters: {
+                require_last_push_approval: true,
+                required_review_thread_resolution: true,
+                require_code_owner_review: true,
+              },
+            },
+          ],
+        },
+      ],
+    },
+    workflowPermissions: { ok: true, data: { can_approve_pull_request_reviews: false } },
+    codeowners: {
+      ok: true,
+      data: `# Release path\n/.github/ ${at}\n/scripts/ ${at}\n/package.json ${at}\n/package-lock.json ${at}\n`,
+    },
+    environment: {
+      ok: true,
+      data: {
+        deployment_branch_policy: { protected_branches: false, custom_branch_policies: true },
+        protection_rules: [
+          {
+            type: 'required_reviewers',
+            prevent_self_review: true,
+            reviewers: owners.map((login) => ({ type: 'User' as const, reviewer: { login } })),
+          },
+        ],
+      },
+    },
+    branchPolicies: { ok: true, data: { branch_policies: [{ name: 'staging', type: 'branch' }] } },
+    secrets: { ok: true, data: { secrets: [{ name: 'ZG_DENYLIST' }] } },
+  };
+}
+
+function failures(s: SettingsSnapshot): string[] {
+  return evaluateSettings(s, { maintainers: MAINTAINERS })
+    .filter((r) => !r.ok)
+    .map((r) => `${r.check} — ${r.detail}`);
+}
+
+/** Deep copy so a case can change one field of the passing snapshot. */
+function variant(change: (s: SettingsSnapshot) => void): SettingsSnapshot {
+  const s = structuredClone(snapshot());
+  change(s);
+  return s;
+}
+
+function data<T>(read: { ok: boolean; data?: T }): T {
+  if (!read.ok || read.data === undefined) throw new Error('fixture read is not ok');
+  return read.data;
+}
+
+describe('evaluateSettings', () => {
+  it('passes every check on the designed settings', () => {
+    const results = evaluateSettings(snapshot(), { maintainers: MAINTAINERS });
+    expect(results).toHaveLength(6);
+    expect(results.filter((r) => !r.ok)).toEqual([]);
+  });
+
+  it.each<[string, (s: SettingsSnapshot) => void, RegExp]>([
+    [
+      'tag ruleset without the creation rule',
+      (s) => {
+        const tag = data(s.rulesets)[0];
+        if (tag) tag.rules = [{ type: 'update' }, { type: 'deletion' }];
+      },
+      /tag ruleset .* no active tag ruleset/,
+    ],
+    [
+      'tag ruleset only evaluated',
+      (s) => {
+        const tag = data(s.rulesets)[0];
+        if (tag) tag.enforcement = 'evaluate';
+      },
+      /no active tag ruleset/,
+    ],
+    [
+      'Actions allowed to approve',
+      (s) => {
+        s.workflowPermissions = { ok: true, data: { can_approve_pull_request_reviews: true } };
+      },
+      /cannot approve pull requests — can_approve_pull_request_reviews is true/,
+    ],
+    [
+      'staging without last-push approval',
+      (s) => {
+        data(s.rulesets)[1]?.rules?.splice(1, 1, {
+          type: 'pull_request',
+          parameters: { required_review_thread_resolution: true, require_code_owner_review: true },
+        });
+      },
+      /not covered: dev, staging/,
+    ],
+    [
+      'ruleset covering only dev',
+      (s) => {
+        const r = data(s.rulesets)[1];
+        if (r) r.conditions = { ref_name: { include: ['refs/heads/dev'] } };
+      },
+      /not covered: staging$/,
+    ],
+    [
+      'CODEOWNERS with a third owner',
+      (s) => {
+        s.codeowners = {
+          ok: true,
+          data: data(s.codeowners).replace('/scripts/ @', '/scripts/ @someone-else @'),
+        };
+      },
+      /wrong or missing owners for: \/scripts\/$/,
+    ],
+    [
+      'CODEOWNERS overridden by a later catch-all line',
+      (s) => {
+        s.codeowners = { ok: true, data: `${data(s.codeowners)}* @someone-else\n` };
+      },
+      /wrong or missing owners for: \/\.github\/ \/scripts\/ \/package\.json \/package-lock\.json/,
+    ],
+    [
+      'missing environment',
+      (s) => {
+        s.environment = { ok: false, status: 404, message: 'Not Found' };
+      },
+      /environment npm-publish does not exist/,
+    ],
+    [
+      'environment open to all branches',
+      (s) => {
+        data(s.environment).deployment_branch_policy = null;
+      },
+      /deployment branches are not limited/,
+    ],
+    [
+      'environment allowing dev too',
+      (s) => {
+        s.branchPolicies = {
+          ok: true,
+          data: {
+            branch_policies: [
+              { name: 'staging', type: 'branch' },
+              { name: 'dev', type: 'branch' },
+            ],
+          },
+        };
+      },
+      /policies are \[branch:staging, branch:dev\]/,
+    ],
+    [
+      'self-review allowed',
+      (s) => {
+        const rule = data(s.environment).protection_rules?.[0];
+        if (rule) rule.prevent_self_review = false;
+      },
+      /self-review is not prevented/,
+    ],
+    [
+      'a repository npm secret',
+      (s) => {
+        s.secrets = { ok: true, data: { secrets: [{ name: 'ZG_DENYLIST' }, { name: 'NPM_TOKEN' }] } };
+      },
+      /repository secrets NPM_TOKEN/,
+    ],
+    [
+      'a 403 reading the Actions settings',
+      (s) => {
+        s.workflowPermissions = { ok: false, status: 403, message: 'Resource not accessible by integration' };
+      },
+      /could not read Actions workflow permissions \(403: Resource not accessible/,
+    ],
+  ])('fails one check for %s', (_name, change, message) => {
+    const found = failures(variant(change));
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatch(message);
+  });
+
+  it('fails both ruleset checks when rulesets cannot be read', () => {
+    const found = failures(
+      variant((s) => {
+        s.rulesets = { ok: false, status: 403, message: 'Must have admin rights' };
+      })
+    );
+    expect(found).toHaveLength(2);
+    for (const f of found) expect(f).toContain('could not read rulesets (403');
+  });
+
+  it('fails the environment check when reviewers differ from the maintainers', () => {
+    const found = evaluateSettings(snapshot(), { maintainers: ['octo-maintainer'] }).filter((r) => !r.ok);
+    expect(found.map((r) => r.detail).join('\n')).toContain('expected [octo-maintainer]');
+  });
+});
+
+describe('scripts/check-release-settings.mjs --snapshot', () => {
+  function runWith(s: SettingsSnapshot): { status: number | null; out: string } {
+    const dir = mkdtempSync(path.join(tmpdir(), 'zg-settings-'));
+    try {
+      const file = path.join(dir, 'snapshot.json');
+      writeFileSync(file, JSON.stringify(s));
+      const r = spawnSync(process.execPath, [SCRIPT, '--snapshot', file], { encoding: 'utf8' });
+      return { status: r.status, out: r.stdout + r.stderr };
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  it('exits 1 and prints PASS and FAIL lines for the configured maintainers', () => {
+    // The script's own maintainer list is not the fixture's, so the owner checks fail.
+    const r = runWith(snapshot());
+    expect(r.status).toBe(1);
+    expect(r.out).toMatch(/^PASS {2}tag ruleset/m);
+    expect(r.out).toMatch(/^FAIL {2}CODEOWNERS assigns/m);
+    expect(r.out).toContain('4 passed, 2 failed');
+  });
+
+  it('exits 2 when an option has no value', () => {
+    const r = spawnSync(process.execPath, [SCRIPT, '--snapshot'], { encoding: 'utf8' });
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain('--snapshot needs a value');
+  });
+});
