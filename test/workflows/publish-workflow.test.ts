@@ -1,12 +1,13 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 
-// Structure of .github/workflows/publish.yml (specs/open-source-readiness, R6.1–R6.7).
+// Structure of .github/workflows/publish.yml (specs/open-source-readiness, R6.1–R6.7, R6.17–R6.19).
 
 interface Step {
   id?: string;
@@ -15,6 +16,7 @@ interface Step {
   uses?: string;
   run?: string;
   env?: Record<string, string>;
+  with?: Record<string, unknown>;
 }
 
 interface Job {
@@ -30,6 +32,7 @@ interface Job {
 interface Workflow {
   on: Record<string, { branches?: string[]; tags?: string[] } | null>;
   permissions?: Record<string, string>;
+  concurrency?: Record<string, unknown>;
   jobs: Record<string, Job>;
 }
 
@@ -49,6 +52,12 @@ function environmentOf(j: Job): string | undefined {
 }
 
 const allSteps = Object.values(workflow.jobs).flatMap((j) => j.steps);
+
+function publishStep(): Step {
+  const st = job('publish').steps.find((x) => x.name === 'Publish the verified tarball');
+  if (!st?.run) throw new Error('publish.yml has no "Publish the verified tarball" step');
+  return st;
+}
 
 describe('publish.yml', () => {
   it('starts only on a push to main, never on a tag or a manual run', () => {
@@ -82,7 +91,17 @@ describe('publish.yml', () => {
     expect(job('verify').outputs).toEqual({
       release: '${{ steps.decide.outputs.release }}',
       version: '${{ steps.decide.outputs.version }}',
+      name: '${{ steps.decide.outputs.name }}',
     });
+  });
+
+  it('queues runs in order and never cancels a waiting one (R6.17)', () => {
+    expect(workflow.concurrency).toEqual({ group: 'publish', 'cancel-in-progress': false, queue: 'max' });
+  });
+
+  it('keeps the verified tarball for 30 days (R6.18)', () => {
+    const upload = job('verify').steps.find((st) => st.uses?.startsWith('actions/upload-artifact'));
+    expect(upload?.with?.['retention-days']).toBe(30);
   });
 
   it('runs every verify step after the decision only when there is something to release', () => {
@@ -118,11 +137,20 @@ describe('publish.yml', () => {
     expect(environmentOf(job('release'))).toBeUndefined();
   });
 
-  it('runs nothing in publish but npm publish of the verified tarball', () => {
+  it('runs no repository code in publish: one step that checks the registry and publishes the tarball', () => {
     const steps = job('publish').steps;
     expect(steps.some((s) => s.uses?.startsWith('actions/checkout'))).toBe(false);
-    const runs = steps.flatMap((s) => (s.run ? [s.run.trim()] : []));
-    expect(runs).toEqual(['npm publish tarball/*.tgz --provenance --access public']);
+    const runs = steps.flatMap((s) => (s.run ? [s.run] : []));
+    expect(runs).toHaveLength(1);
+    const [script = ''] = runs;
+    expect(script).toContain('npm view "$NAME@$VERSION" dist.integrity');
+    expect(script).toContain('npm publish "$tarball" --provenance --access public');
+    expect(script).not.toMatch(/npm (ci|install|run)|scripts\//);
+    expect(publishStep().env).toEqual({
+      NODE_AUTH_TOKEN: '${{ secrets.NPM_TOKEN }}',
+      NAME: '${{ needs.verify.outputs.name }}',
+      VERSION: '${{ needs.verify.outputs.version }}',
+    });
   });
 
   it('uses the npm credential only in the publish job', () => {
@@ -252,5 +280,110 @@ describe('publish.yml release job, tag script run with bash', () => {
     const r = runTag(sh(repo, 'git', 'rev-parse', 'HEAD'));
     expect(r.status).toBe(1);
     expect(r.out).toContain(`::error::Tag v0.1.1 points to ${first}`);
+  });
+});
+
+describe('publish.yml publish step, run with bash against a fake npm (R6.19)', () => {
+  const script = publishStep().run ?? '';
+  const TARBALL = Buffer.from('pretend tarball contents');
+  const INTEGRITY = `sha512-${createHash('sha512').update(TARBALL).digest('base64')}`;
+  let work: string;
+  let log: string;
+
+  // `view` prints FAKE_VIEW_OUT, writes FAKE_VIEW_ERR to stderr and exits FAKE_VIEW_STATUS;
+  // every call is logged.
+  const FAKE_NPM = [
+    '#!/bin/sh',
+    'echo "$*" >> "$NPM_LOG"',
+    'if [ "$1" = view ]; then',
+    '  [ -n "$FAKE_VIEW_OUT" ] && echo "$FAKE_VIEW_OUT"',
+    '  [ -n "$FAKE_VIEW_ERR" ] && echo "$FAKE_VIEW_ERR" >&2',
+    '  exit "${FAKE_VIEW_STATUS:-0}"',
+    'fi',
+    'exit 0',
+  ].join('\n');
+
+  function runPublish(view: { out?: string; err?: string; status?: number }): {
+    status: number | null;
+    out: string;
+    calls: string[];
+  } {
+    const r = spawnSync('bash', ['-e', '-c', script], {
+      cwd: work,
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        PATH: `${path.join(work, 'bin')}${path.delimiter}${process.env.PATH ?? ''}`,
+        NPM_LOG: log,
+        NAME: 'zap-grant',
+        VERSION: '0.1.1',
+        FAKE_VIEW_OUT: view.out ?? '',
+        FAKE_VIEW_ERR: view.err ?? '',
+        FAKE_VIEW_STATUS: String(view.status ?? 0),
+      },
+    });
+    const calls = readFileSync(log, 'utf8').split('\n').filter(Boolean);
+    return { status: r.status, out: r.stdout + r.stderr, calls };
+  }
+
+  beforeEach(() => {
+    work = mkdtempSync(path.join(tmpdir(), 'zg-publish-step-'));
+    mkdirSync(path.join(work, 'bin'));
+    mkdirSync(path.join(work, 'tarball'));
+    writeFileSync(path.join(work, 'bin', 'npm'), `${FAKE_NPM}\n`);
+    chmodSync(path.join(work, 'bin', 'npm'), 0o755);
+    writeFileSync(path.join(work, 'tarball', 'zap-grant-0.1.1.tgz'), TARBALL);
+    log = path.join(work, 'npm.log');
+    writeFileSync(log, '');
+  });
+
+  afterEach(() => {
+    rmSync(work, { recursive: true, force: true });
+  });
+
+  it('publishes when the registry has no such version', () => {
+    const r = runPublish({ out: '' });
+    expect(r.status).toBe(0);
+    expect(r.calls).toEqual([
+      'view zap-grant@0.1.1 dist.integrity',
+      'publish tarball/zap-grant-0.1.1.tgz --provenance --access public',
+    ]);
+  });
+
+  it('publishes when the package is not on the registry at all (E404)', () => {
+    const r = runPublish({ err: 'npm error code E404', status: 1 });
+    expect(r.status).toBe(0);
+    expect(r.calls).toContain('publish tarball/zap-grant-0.1.1.tgz --provenance --access public');
+  });
+
+  it('succeeds without publishing when the registry has the same integrity', () => {
+    const r = runPublish({ out: INTEGRITY });
+    expect(r.status).toBe(0);
+    expect(r.out).toContain("zap-grant@0.1.1 is already published with this tarball's integrity");
+    expect(r.calls).toEqual(['view zap-grant@0.1.1 dist.integrity']);
+  });
+
+  it('fails, naming both integrities, when the registry has a different one', () => {
+    const r = runPublish({ out: 'sha512-somethingElse==' });
+    expect(r.status).toBe(1);
+    expect(r.out).toContain(
+      `::error::zap-grant@0.1.1 is already published with integrity sha512-somethingElse==, but the verified tarball has ${INTEGRITY}.`
+    );
+    expect(r.calls).toEqual(['view zap-grant@0.1.1 dist.integrity']);
+  });
+
+  it('fails closed when the registry cannot be read', () => {
+    const r = runPublish({ err: 'npm error code ECONNREFUSED', status: 1 });
+    expect(r.status).toBe(1);
+    expect(r.out).toContain('::error::Could not read zap-grant@0.1.1 from the registry; not publishing.');
+    expect(r.calls).toEqual(['view zap-grant@0.1.1 dist.integrity']);
+  });
+
+  it('fails when verify left no tarball', () => {
+    rmSync(path.join(work, 'tarball', 'zap-grant-0.1.1.tgz'));
+    const r = runPublish({ out: '' });
+    expect(r.status).toBe(1);
+    expect(r.out).toContain('::error::Expected one tarball from verify, found 0.');
+    expect(r.calls).toEqual([]);
   });
 });

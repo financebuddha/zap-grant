@@ -14,10 +14,18 @@ name: Publish
 # - publish: in the `npm-publish` environment, which allows only `main` and
 #   waits for "Approve and deploy" from a maintainer other than the one whose
 #   merge started the run. It publishes the tarball from `verify` with
-#   provenance, and runs no `npm ci` or repository scripts.
+#   provenance, and runs no `npm ci` or repository scripts. If the registry
+#   already has this version with the same integrity (an earlier attempt
+#   published it), it succeeds without publishing; a different integrity
+#   fails the job.
 # - release: creates the annotated tag vX.Y.Z on this commit and the GitHub
-#   Release. If it fails after a publish, re-run the failed job in this run;
-#   a new run would see the version on npm and stop at "nothing to release".
+#   Release. If it fails after a publish, re-run the failed jobs in this run;
+#   a new run would see the version on npm and stop at "nothing to release"
+#   (with a warning naming the missing tag).
+#
+# Runs queue in order (`queue: max`) and none is cancelled by a later push,
+# so a run waiting for approval is never dropped. The tarball is kept 30
+# days for a late approval.
 #
 # Actions are pinned to commit SHAs (the v4 releases also used by ci.yml).
 # Values reach shell steps only through `env`, never by `${{ }}` inside `run`.
@@ -31,6 +39,7 @@ permissions: {}
 concurrency:
   group: publish
   cancel-in-progress: false
+  queue: max
 
 jobs:
   verify:
@@ -40,6 +49,7 @@ jobs:
     outputs:
       release: ${{ steps.decide.outputs.release }}
       version: ${{ steps.decide.outputs.version }}
+      name: ${{ steps.decide.outputs.name }}
     services:
       postgres:
         image: postgres:16-alpine
@@ -130,7 +140,7 @@ jobs:
           name: npm-tarball
           path: ${{ runner.temp }}/tarball/*.tgz
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 30
 
   publish:
     needs: verify
@@ -153,7 +163,40 @@ jobs:
       - name: Publish the verified tarball
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: npm publish tarball/*.tgz --provenance --access public
+          NAME: ${{ needs.verify.outputs.name }}
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          tarballs=(tarball/*.tgz)
+          if [ "${#tarballs[@]}" -ne 1 ]; then
+            echo "::error::Expected one tarball from verify, found ${#tarballs[@]}."
+            exit 1
+          fi
+          tarball="${tarballs[0]}"
+          local_integrity=$(node -e '
+            const { createHash } = require("node:crypto");
+            const { readFileSync } = require("node:fs");
+            process.stdout.write("sha512-" + createHash("sha512").update(readFileSync(process.argv[1])).digest("base64"));
+          ' "$tarball")
+          err=$(mktemp)
+          if ! published_integrity=$(npm view "$NAME@$VERSION" dist.integrity 2>"$err"); then
+            if grep -q E404 "$err"; then
+              published_integrity=""
+            else
+              cat "$err" >&2
+              echo "::error::Could not read $NAME@$VERSION from the registry; not publishing."
+              exit 1
+            fi
+          fi
+          if [ -z "$published_integrity" ]; then
+            npm publish "$tarball" --provenance --access public
+          elif [ "$published_integrity" = "$local_integrity" ]; then
+            echo "$NAME@$VERSION is already published with this tarball's integrity; going on to tag and release."
+          else
+            echo "::error::$NAME@$VERSION is already published with integrity $published_integrity, but the verified tarball has $local_integrity."
+            exit 1
+          fi
 
   release:
     needs: [verify, publish]

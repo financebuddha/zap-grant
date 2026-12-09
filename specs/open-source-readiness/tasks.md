@@ -272,11 +272,12 @@ Tasks 16.1–16.6 are commits on `fix/release-path`. Each leaves `npm run typech
         `$GITHUB_OUTPUT`. Update `test/scripts/publish-checks.test.ts`: the warning, the `name` output, and a version
         below the highest published.
         _Done 2026-12-09 (written by a parallel session, reviewed and run here): warnings printed, `name` output; 4 new tests._
-  - [~] 16.3 In `.github/workflows/publish.yml`: `queue: max` in `concurrency`; `retention-days: 30`; a `name`
+  - [x] 16.3 In `.github/workflows/publish.yml`: `queue: max` in `concurrency`; `retention-days: 30`; a `name`
         output from `verify`; the publish step compares the tarball's `sha512` integrity with
         `npm view <name>@<V> dist.integrity` before publishing (publish when empty, succeed when equal, fail when
         different). Update `test/workflows/publish-workflow.test.ts`, including runs of the publish step with `bash`
         against a fake `npm` for all three cases.
+        _Done 2026-12-09 (parallel session, reviewed here): the publish step needs exactly one tarball and fails closed on any registry error other than E404. 10 new tests, 6 running the step with `bash` against a fake `npm`. Removing `queue: max` or the integrity comparison fails a test._
   - [~] 16.4 In `.github/workflows/branch-source.yml`, pass the pull request title and body through `env` and fail a
         pull request into `main` whose title or body has a skip marker, ignoring case. Update
         `test/workflows/ci-workflow.test.ts` for each marker, in title and body, upper and lower case, and for a pull
