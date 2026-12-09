@@ -43,12 +43,18 @@ as ESM and CommonJS with type declarations.
 
 ## Branches
 
-- **`dev`** holds the library source. Development happens here; clone this branch to build, test or contribute.
-- **`staging`** receives `dev` through pull requests before a release.
-- **`main`** (the default branch) holds only this README and the license files (`LICENSE`, `NOTICE`, `SECURITY.md`).
+Code flows `dev` → `staging` → `main`, always by pull request:
 
-Releases are tags (`v0.1.0`). The install command above uses the tag, so it does not depend on which branch holds the
-code. Links in this README to `docs/`, `specs/`, `src/` and `examples/` resolve on `dev`.
+- **`dev`** receives work. Clone this branch to build, test or contribute, and open pull requests against it.
+- **`staging`** receives pull requests only from `dev`. It is where changes are reviewed and approved before a
+  release; nothing is published from it.
+- **`main`** (the default branch) receives pull requests only from `staging`. A merge into `main` starts a release
+  (see "Releasing"). Until the first release, `main` holds only this README and the license files (`LICENSE`,
+  `NOTICE`, `SECURITY.md`).
+
+Promotion pull requests (`dev` → `staging`, `staging` → `main`) use merge commits. Releases are tags (`v0.1.0`), so
+the install command above does not depend on which branch holds the code. Links in this README to `docs/`,
+`specs/`, `src/` and `examples/` resolve on `dev`.
 
 ## Wiring up a new project
 
@@ -953,9 +959,10 @@ in `vitest.config.ts`) instead of relative `../../` paths.
 
 ## Releasing
 
-A release goes through review twice and is published only from `staging`, by a
-manual workflow run that a second maintainer approves. A tag push publishes
-nothing. Only `@aniket-zap` and `@sudhanshu-zap` can approve a publish.
+A release starts when `staging` is merged into `main`, and is published only
+from `main`, after the other maintainer approves it. Nobody tags by hand, and a
+tag push publishes nothing. Only `@aniket-zap` and `@sudhanshu-zap` can approve a
+release; the one whose merge started it cannot.
 
 ```sh
 npm run release:dry-run            # every quality gate + `npm pack --dry-run`; changes nothing
@@ -970,23 +977,27 @@ npm run release:prepare -- minor   # patch | minor | major | X.Y.Z
    three files with a sign-off, pushes only that branch, and prints the
    `gh pr create --base dev` command. It never tags, pushes `dev`, `staging` or
    `main`, or publishes.
-2. **Review.** Merge the release PR into `dev`, then merge `dev` into `staging`
-   by pull request.
-3. **Tag.** A maintainer creates an annotated tag on the `staging` commit:
-   `git tag -a vX.Y.Z -m vX.Y.Z <sha> && git push origin vX.Y.Z`.
-4. **Publish.** A maintainer starts the **Publish** workflow
-   (`.github/workflows/publish.yml`) on `staging` with the version. Its `verify`
-   job refuses unless the run is on `staging`, the tag is annotated and its tree
-   matches `staging`, `package.json` and both lockfile versions match, the
-   changelog has a heading for the version, and the version is not on npm yet
-   (`scripts/publish-checks.mjs`). It then runs every quality gate, the license
-   guard and the denylist scan of the tarball. The other maintainer approves the
-   `npm-publish` environment, and the `publish` job publishes that exact tarball
-   to npmjs.org with provenance. The `release` job creates the GitHub Release.
+2. **Review.** Merge the release PR into `dev`, then a pull request from `dev`
+   into `staging`, where it is reviewed and approved.
+3. **Merge into `main`.** Merge a pull request from `staging` into `main`. The
+   push to `main` starts the **Publish** workflow
+   (`.github/workflows/publish.yml`), using `main`'s workflow and code.
+4. **Approve.** Publish's `verify` job checks whether `main` holds an
+   unpublished version (`scripts/publish-checks.mjs`). If `package.json`'s
+   version is already on npm, the run ends with "nothing to release". Otherwise
+   it refuses on a lockfile or changelog mismatch, a prerelease, or a `vX.Y.Z`
+   tag on another commit, then runs every quality gate, the license guard and
+   the denylist scan of the tarball. The `publish` job then waits for **Approve
+   and deploy** in the `npm-publish` environment. Once the other maintainer
+   approves, it publishes that exact tarball to npmjs.org with provenance.
+5. **Tag.** The `release` job creates the annotated tag `vX.Y.Z` on the
+   published commit and the GitHub Release. If it fails after a publish, re-run
+   the failed job in the same run.
 
 `node scripts/check-release-settings.mjs` reports, read-only, whether the
 repository settings this flow relies on are in place: the tag ruleset, the
-branch ruleset options, `CODEOWNERS`, the `npm-publish` environment, and no npm
+ruleset options on `dev`, `staging` and `main`, merge-commit-only promotions,
+required checks, `CODEOWNERS`, the `npm-publish` environment, and no npm
 credential outside it. It needs a token that can read the repository settings.
 
 ## Contributing and security

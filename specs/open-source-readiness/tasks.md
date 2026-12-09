@@ -249,8 +249,9 @@ Tasks 15.1–15.7 are commits on `fix/release-path` (PR #19). Each leaves `npm r
         GitHub enforces them together; allowed merge methods are the repository's narrowed by each ruleset).
         Breaking the `~DEFAULT_BRANCH` or merge-method logic fails 22 and 20 tests. 1184 tests pass in both
         configurations. Live, before task 14.3: 1 pass, 7 fail, each naming what is missing per branch._
-  - [ ] 15.6 Rewrite README "Branches" and "Releasing" and CONTRIBUTING "Releasing" for the merge-into-`main`
+  - [x] 15.6 Rewrite README "Branches" and "Releasing" and CONTRIBUTING "Releasing" for the merge-into-`main`
         flow. README doc tests stay green.
+        _Done 2026-12-09: CONTRIBUTING "Branches" updated too. README doc tests green._
   - [ ] 15.7 From a fresh clone: every gate, both test configurations, coverage, `npm pack --dry-run` (30 files),
         `scan tree`, `scan history`. Record results in `progress.md` and the phase in `docs/PROGRESS.md`.
   - _Requirements: 4.1, 4.3, 6.1, 6.2, 6.3, 6.4, 6.5, 6.6, 6.7, 6.12, 6.13, 6.15_
