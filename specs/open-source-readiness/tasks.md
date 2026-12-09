@@ -124,13 +124,67 @@ merged, with the maintainer confirming each step.
 `main` and `staging` hold only the README and license files; the code lives on `dev` and reaches `staging` by pull
 request. Each step changes GitHub and is confirmed by the maintainer first.
 
-- [ ] 12. README-only `main` and `staging`, code on `dev`
+- [!] 12. README-only `main` and `staging`, code on `dev`
   - [x] 12.1 Update `requirements.md` (R2.4, R4.1, R4.3), `design.md` (branch model, CI summary) and this file.
   - [x] 12.2 Add a "Branches" section to `README.md`; run CI on pushes to `dev` and `staging` instead of `main`.
-  - [ ] 12.3 Build, locally, a signed-off root commit `R` (`README.md`, `LICENSE`, `NOTICE`, `SECURITY.md`) and a
+  - [x] 12.3 Build, locally, a signed-off root commit `R` (`README.md`, `LICENSE`, `NOTICE`, `SECURITY.md`) and a
         signed-off commit `C` on top of it with the reviewed tree plus 12.1–12.2. A fresh clone of `C` passes lint,
         format check, typecheck, build, both test configurations, `scan tree` and `scan history`.
-  - [ ] 12.4 Disable `publish.yml` so moving the tag cannot publish.
-  - [ ] 12.5 Force-push `R` to `main`, push `R` as `staging` and `C` as `dev`, and move `v0.1.0` to `C`.
-  - [ ] 12.6 Open a pull request from `dev` to `staging`; all CI jobs green.
+  - [!] 12.4 Disable `publish.yml` so moving the tag cannot publish.
+        _Status (2026-12-09): the Actions API reports the workflow as `deleted` (absent from `main`), not
+        disabled, and a tag push still runs it. Superseded by task 13, which removes the tag trigger._
+  - [x] 12.5 Force-push `R` to `main`, push `R` as `staging` and `C` as `dev`, and move `v0.1.0` to `C`.
+  - [x] 12.6 Open a pull request from `dev` to `staging`; all CI jobs green.
+        _Done 2026-12-08: PR #18 open with all four jobs green. Review on 2026-12-08 requested changes to the
+        release path (Requirement 6, task 13)._
   - _Requirements: 2.4, 4.1, 4.3_
+
+## Release path (Requirement 6, added 9 Dec 2026)
+
+Tasks 13.1–13.8 are commits on `fix/release-path`, branched from `dev`. Each leaves `npm run typecheck`,
+`npm test` and `npm run test:mapped` green.
+
+- [ ] 13. Release path cannot skip `staging`
+  - [x] 13.1 Add `scripts/release-lib.mjs` with the pure functions `nextVersion`, `rollChangelog`,
+        `changelogHasVersion` and `checkPublishable`, and `test/scripts/release-lib.test.ts` covering each bump
+        kind, malformed input, an empty Unreleased section, both changelog heading forms, and one case per
+        `checkPublishable` failure.
+        _Done 2026-12-09: plus `scripts/release-lib.d.mts`, so the typed test can import the `.mjs` under `strict`.
+        37 new tests; 1100 tests pass in both configurations._
+  - [ ] 13.2 Add `scripts/publish-checks.mjs`, which reads Git, `package.json`, `package-lock.json`,
+        `CHANGELOG.md` and the registry's versions (`ZG_PUBLISHED_VERSIONS` overrides the lookup in tests), and
+        `test/scripts/publish-checks.test.ts` using a temp repo with an annotated tag, a lightweight tag, a tree
+        mismatch and a lockfile mismatch.
+  - [ ] 13.3 Rewrite `scripts/release.mjs`: add `prepare <bump>` as designed, keep the dry-run and `--local` modes,
+        make `--publish` exit 2 with a pointer to the new flow. In `package.json`, replace the `release` script with
+        `release:prepare`. Add `test/scripts/release-prepare.test.ts` (temp repo with a bare `origin`): success,
+        dirty tree, stale `dev`, empty Unreleased, existing branch (local and remote), and `--publish`.
+  - [ ] 13.4 Rewrite `.github/workflows/publish.yml` as the `verify`, `publish` and `release` jobs, with
+        `workflow_dispatch` only and actions pinned to commit SHAs. Add `yaml` as a dev dependency and
+        `test/workflows/publish-workflow.test.ts` for the trigger, the ref check before checkout, the environment
+        on `publish` only, no `npm ci` in `publish`, and SHA pins.
+  - [ ] 13.5 Add `scripts/release-settings-lib.mjs` (`evaluateSettings`) and `scripts/check-release-settings.mjs`,
+        with `test/scripts/release-settings-lib.test.ts`: one passing snapshot and one fixture per failing check,
+        including a `403` read.
+  - [ ] 13.6 Add `.github/CODEOWNERS` assigning `/.github/`, `/scripts/`, `/package.json` and
+        `/package-lock.json` to `@aniket-zap @sudhanshu-zap`. Run `check-release-settings.mjs` against a local
+        snapshot to confirm the CODEOWNERS check passes.
+  - [ ] 13.7 Rewrite the "Releasing" sections of `README.md` and `CONTRIBUTING.md` for the new flow; remove the
+        tag-push wording, `npm run release` and the GitHub Packages note. The README doc-import test stays green.
+  - [ ] 13.8 From a fresh clone of the branch: `npm ci`, lint, format check, typecheck, build, both test
+        configurations, `npm pack --dry-run` (same 30 files; no new script is packed) and `scan tree`. Record the
+        results in `progress.md` and the phase in `docs/PROGRESS.md`.
+  - _Requirements: 6.1, 6.2, 6.3, 6.4, 6.5, 6.6, 6.7, 6.8, 6.9, 6.10, 6.11_
+
+## Release path operations (after task 13, each step confirmed by the maintainer)
+
+- [ ] 14. GitHub changes for Requirement 6
+  - [ ] 14.1 Scan the PR description, then open a PR from `fix/release-path` to `dev` with `@sudhanshu-zap` as
+        reviewer. All CI jobs green.
+  - [ ] 14.2 After it merges, scan and post a reply on each of the two review threads on PR #18, linking the PR.
+  - [ ] 14.3 Settings, one go-ahead each: Actions may not approve pull requests; `dev-staging-protection` turns on
+        last-push approval, thread resolution and code-owner review; the tag ruleset on `refs/tags/v*` (bypass
+        decided then); the `npm-publish` environment with `@aniket-zap` and `@sudhanshu-zap` as required
+        reviewers, self-review prevented and `staging` as the only branch. Confirm no org-level npm secret.
+  - [ ] 14.4 Run `check-release-settings.mjs`; every check passes. Record the output in `progress.md`.
+  - _Requirements: 6.10, 6.12_
