@@ -120,3 +120,22 @@ Each step was confirmed by the maintainer before it ran.
 - 11.7: Support request drafted outside the repository; a mirror clone still shows 16 `refs/pull/*` refs and 90
   commits until GitHub purges them.
 - Then the maintainer changed the branch model (task 12).
+
+## Read-only check before Requirement 6 (2026-12-09)
+
+Fresh clone of `origin/dev` at `4fadb89` and a fresh `--mirror` clone of GitHub, both outside the repository.
+
+| Check | Result |
+| --- | --- |
+| `scan tree` with no denylist | exit 2, message names the missing input |
+| `npm ci`, lint, format check, typecheck, build | pass |
+| `npm test` / `npm run test:mapped` | 74 files, 1063 tests, both pass |
+| `scan dir` on `dist/` | 0 hits |
+| `npm pack` tarball (30 files) + `scan dir` | 0 hits |
+| Mirror: refs | branches `dev`, `main`, `staging`; tag `v0.1.0`; 18 `refs/pull/*`; 92 commits |
+| `scan history`, branches and tag only (2 commits) | 0 hits |
+| `scan history`, whole mirror | 564 hits, all in commits reachable only from `refs/pull/*` (waits for 11.7) |
+| `scan github` | 0 hits |
+
+The Actions API reports `publish.yml` as `deleted` (absent from `main`), not disabled, and the `v0.1.0` push started
+a Publish run that was cancelled. Requirement 6 replaces the tag trigger.

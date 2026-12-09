@@ -13,6 +13,9 @@ before the package is announced or published to npm:
    adapters the library no longer ships.
 4. The bundled Express example imports a removed adapter and fails at startup.
 
+A review of PR #18 (`dev` → `staging`, 8 Dec 2026) found a fifth: the release path can publish a tag that never
+reached `staging`, and the release commit leaves the updated `package-lock.json` behind (Requirement 6).
+
 The consumers are external developers who will find the repo, read the README, install the package and run the
 example. Internal maintainers are secondary consumers: they need a check that stops internal names from leaking
 again.
@@ -119,9 +122,61 @@ library in use.
    error such as `ERR_PACKAGE_PATH_NOT_EXPORTED`.
 3. The example SHALL follow Requirement 1 (synthetic names only).
 
+### Requirement 6: The release path cannot skip `staging`
+
+*(Added 9 Dec 2026 after the review of PR #18. The branch model in Requirement 4 is unchanged.)*
+
+**User story:** As the maintainer, I want every npm publish to ship only code that was reviewed on `staging` and
+approved by a second maintainer, so that no tag, branch or local script can publish unreviewed code.
+
+**Acceptance criteria**
+1. WHEN any tag is pushed THEN no workflow SHALL publish. The publish workflow SHALL start only by a manual run
+   (`workflow_dispatch`) with a `version` input.
+2. WHEN the publish workflow is started from any ref other than `staging` THEN it SHALL fail before it installs
+   dependencies or can read a publish credential.
+3. The publish job SHALL run in a GitHub environment named `npm-publish` that allows deployments only from
+   `staging` and requires approval by a maintainer other than the one who started the run. The npm credential SHALL
+   exist only in that environment.
+4. WHEN the publish workflow runs with input version V THEN it SHALL refuse to publish, with a message naming the
+   failed check, IF any of these holds:
+   - the tag `vV` does not exist or is not an annotated tag;
+   - the tree of `vV` differs from the tree of the checked-out `staging` commit;
+   - `package.json` `version`, `package-lock.json` `version` or `package-lock.json` `packages[""].version` is not V;
+   - `CHANGELOG.md` has no `## V` heading;
+   - V is already published on the configured registry;
+   - V has a prerelease part (for example `-rc.1`).
+5. WHEN the publish workflow runs THEN, before publishing, it SHALL run lint, format check, typecheck, build, both
+   test configurations, `npm pack --dry-run` and the denylist scan over the unpacked tarball, and it SHALL publish
+   with npm provenance.
+6. WHEN `node scripts/release.mjs prepare <patch|minor|major|x.y.z>` runs THEN it SHALL create the branch
+   `release/vX.Y.Z` from `origin/dev`, update `package.json`, both versions in `package-lock.json` and
+   `CHANGELOG.md`, commit exactly those three files with a DCO sign-off, and push only that branch. It SHALL NOT
+   commit to or push `dev`, `staging` or `main`, create a tag, or publish.
+7. IF the working tree is not clean, the local `dev` differs from `origin/dev`, `CHANGELOG.md` has nothing under
+   `## Unreleased`, or `release/vX.Y.Z` already exists locally or on `origin` THEN `prepare` SHALL exit non-zero
+   without changing any file or ref, and the message SHALL name the cause.
+8. WHEN `prepare` finishes THEN `git status --porcelain` SHALL be empty.
+9. The dry-run and `--local` modes of `scripts/release.mjs` SHALL keep their current behaviour and SHALL NOT change
+   any Git ref.
+10. WHEN `node scripts/check-release-settings.mjs` runs with a GitHub token that can read the repository settings
+    THEN it SHALL report pass or fail for each of the following and exit non-zero if any fails:
+    - a tag ruleset on `refs/tags/v*` blocks update and deletion and restricts creation;
+    - GitHub Actions cannot approve pull requests;
+    - the `dev` and `staging` rulesets require approval of the last push and resolution of review threads, and
+      require code-owner review;
+    - `CODEOWNERS` assigns `.github/`, `scripts/`, `package.json` and `package-lock.json` to maintainers;
+    - the `npm-publish` environment exists, allows only `staging`, has required reviewers and prevents self-review;
+    - no repository-level secret holds an npm credential.
+11. `README.md` and `CONTRIBUTING.md` SHALL describe this release flow, and SHALL NOT tell readers that a tag push
+    or `npm run release` publishes the package.
+12. Repository settings changes for this requirement SHALL NOT be made without the maintainer's explicit go-ahead
+    for each change, as in Requirement 2.6.
+
 ## Out of scope
 
 - Getting the owner's sign-off; this spec proposes the license and applies it once approved.
-- Publishing to npm and announcing the release.
+- Running the first npm publish and announcing the release. Requirement 6 makes the publish path safe; it does not
+  publish, and publishing still waits for the purge in Requirement 2.5.
+- Release candidates, release sets, soak periods and promotion to `main`; these belong to `specs/release-sets`.
 - New library features or API changes beyond what the example fix needs.
 - Changes to the consuming application's own repositories.

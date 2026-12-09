@@ -142,6 +142,7 @@ The script lives in `examples/basic-app/scripts/smoke.mjs` so it can also be run
 | `denylist` | push to `dev` or `staging`, and PRs from this repo (secrets aren't available to fork PRs) | `scan tree`, then `npm pack` + `scan dir` on the unpacked tarball |
 | `install-smoke` | every PR and push | R4.3 |
 | `example-smoke` | every PR and push | R5.2 |
+| `verify`, `publish`, `release` (`publish.yml`) | manual run on `staging` only | R6.1–R6.5 |
 
 ## GitHub cleanup runbook (R2), run once after this branch is approved
 
@@ -193,6 +194,175 @@ C  "Initial open-source release of zap-grant"  the reviewed library tree        
   maintainer as better for visitors and license detection, not chosen); making `dev` the default branch (not
   chosen).
 
+## Release path (R6), added 9 Dec 2026
+
+A review of PR #18 found that a `v*.*.*` tag on any commit starts `publish.yml`, and that `release.mjs` tags
+whatever branch is checked out and leaves `package-lock.json` out of the release commit. A tag push runs the
+workflow file stored in the tagged commit, so a guard written into that file can be removed by whoever creates the
+tag. The design therefore moves the gate out of the tagged code: publishing runs only by a manual run on `staging`,
+and the tag becomes a record that the run checks.
+
+Rejected alternatives:
+
+- **Keep the tag trigger and add an "ancestor of `staging`" check.** The tagger can delete the check from the
+  tagged commit, and ancestry depends on the merge method of every promotion PR.
+- **Keep the tag trigger with environment approval on `v*` tags.** The approver would have to inspect each tagged
+  commit's workflow by hand.
+- **Move `v0.1.0` onto `staging`.** It needs a destructive push, and comparing trees (below) makes it unnecessary.
+
+### Flow
+
+1. `npm run release:prepare -- <bump>` opens `release/vX.Y.Z` from `origin/dev`. It is reviewed and merged into
+   `dev`, then `dev` is merged into `staging` by pull request.
+2. A maintainer creates the annotated tag on the `staging` commit:
+   `git tag -a vX.Y.Z -m vX.Y.Z <sha> && git push origin vX.Y.Z`. Nothing runs on the push.
+3. A maintainer starts **Publish** on `staging` with `version = X.Y.Z`. The `verify` job runs every check with no
+   publish credential. A second maintainer then approves the `npm-publish` environment, and the `publish` job
+   publishes the tarball that `verify` built.
+4. The `release` job creates the GitHub Release from the tag, with the version's CHANGELOG section as its notes.
+
+### `publish.yml` (R6.1–R6.5)
+
+```yaml
+on:
+  workflow_dispatch:
+    inputs:
+      version: { description: 'Version to publish, e.g. 0.1.0', required: true, type: string }
+permissions: {}
+concurrency: { group: publish, cancel-in-progress: false }
+jobs:
+  verify:            # no environment, no npm credential; permissions: contents: read
+  publish:           # needs: verify; environment: npm-publish; permissions: id-token: write
+  release:           # needs: publish; permissions: contents: write
+```
+
+**`verify`**, in order:
+
+1. A shell step fails unless `github.ref == 'refs/heads/staging'`. It runs before checkout, so a run from any other
+   ref stops before installing anything (R6.2).
+2. Checkout with `fetch-depth: 0` and tags; `setup-node` from `.nvmrc`. Both actions are pinned to commit SHAs.
+3. `node scripts/publish-checks.mjs --version "$VERSION"`, before `npm ci`: it needs no dependencies (R6.4).
+4. `npm ci`, lint, format check, typecheck, build, `npm test` and `npm run test:mapped` against a Postgres service,
+   the existing SPDX and `private` guard, then `npm pack` and `scan dir` over the unpacked tarball (R6.5). The scan
+   reads the `ZG_DENYLIST` repository secret.
+5. Upload the tarball as an artifact.
+
+**`publish`** downloads that artifact and runs `npm publish <tarball> --provenance --access public`. It runs no
+`npm ci` and no repository scripts, so no third-party code runs while the credential is present. Approval happens
+after `verify` has passed, so the approver sees the results first. The registry is fixed to npmjs.org, because
+provenance needs it; the `NPM_REGISTRY_URL` variable and the GitHub Packages note are removed.
+
+**`release`** runs `gh release create vX.Y.Z --verify-tag --notes-file <section>`, after `publish` succeeds.
+
+**Credential.** The first publish uses a granular npm token stored only in the `npm-publish` environment (R6.3).
+npm needs the package to exist before trusted publishing can be configured; after `0.1.0` is published, the
+maintainer switches to trusted publishing (bound to `publish.yml` and `npm-publish`) and revokes the token. That
+switch is a settings change outside this spec's tasks.
+
+### Checks (functional core)
+
+`scripts/release-lib.mjs` holds pure functions with no I/O. The scripts are thin shells around them.
+
+```ts
+type Bump = 'patch' | 'minor' | 'major' | string;            // or an explicit x.y.z
+nextVersion(current: string, bump: Bump): string              // throws on a malformed version or bump
+rollChangelog(text: string, version: string, date: string): string
+                                                              // throws if "## Unreleased" is empty
+changelogHasVersion(text: string, version: string): boolean   // matches "## V" or "## V — date"
+checkPublishable(input: {
+  version: string;
+  tag: { type: 'tag' | 'commit' | null; tree: string | null };   // from git cat-file / rev-parse
+  headTree: string;
+  pkgVersion: string; lockVersion: string; lockRootVersion: string;
+  changelog: string;
+  publishedVersions: string[];
+}): string[]                                                  // one message per failed check; [] = publishable
+```
+
+`scripts/publish-checks.mjs` reads Git, the three files and `npm view zap-grant versions --json` (an `E404`
+means no versions), calls `checkPublishable`, prints every failure and exits `1`, or `0` when it is empty.
+
+### `release.mjs` (R6.6–R6.9)
+
+Modes: no argument or `--local` (unchanged), and `prepare <bump>`. `--publish` now exits `2` with a message
+pointing to this flow, and the `release` npm script is replaced by `release:prepare`.
+
+`prepare`:
+
+1. Checks, all before any change (R6.7): the working tree is clean; `git fetch origin dev` succeeds and the local
+   `dev` equals `origin/dev`; `CHANGELOG.md` has content under `## Unreleased`; `release/vX.Y.Z` exists neither
+   locally nor on `origin` (`git ls-remote`). `X.Y.Z` comes from `nextVersion`.
+2. `git switch -c release/vX.Y.Z origin/dev`; `npm version X.Y.Z --no-git-tag-version` (updates both lockfile
+   fields); write `rollChangelog(...)`; check that `package.json` and both lockfile versions equal `X.Y.Z`.
+3. `git add package.json package-lock.json CHANGELOG.md`, `git commit -s -m "release: vX.Y.Z"`,
+   `git push -u origin release/vX.Y.Z`, and print the `gh pr create --base dev` command.
+4. If a step in 2 or 3 fails, it restores the three files, switches back and deletes the new local branch, then
+   exits `1` naming the step. A failure after the push leaves the remote branch and says so.
+
+It never runs `git tag`, never pushes `dev`, `staging` or `main`, and never publishes. It does not run the quality
+gates; CI runs them on the release PR.
+
+### `check-release-settings.mjs` (R6.10)
+
+`scripts/release-settings-lib.mjs` exports a pure `evaluateSettings(snapshot)` that returns
+`{ check, ok, detail }[]`. `scripts/check-release-settings.mjs` builds the snapshot with `gh api` and prints one
+line per check:
+
+| Check | Read from |
+| --- | --- |
+| Tag ruleset on `refs/tags/v*` with `update`, `deletion` and `creation` rules, enforcement `active` | `GET /repos/{r}/rulesets`, then each ruleset |
+| Actions cannot approve pull requests | `GET /repos/{r}/actions/permissions/workflow` |
+| `dev`/`staging` ruleset: `require_last_push_approval`, `required_review_thread_resolution`, `require_code_owner_review` | the ruleset covering `refs/heads/dev` and `refs/heads/staging` |
+| `CODEOWNERS` assigns `.github/`, `scripts/`, `package.json`, `package-lock.json` to the two maintainers | `GET /repos/{r}/contents/.github/CODEOWNERS?ref=dev` |
+| `npm-publish`: custom branch policy `staging` only, required reviewers, `prevent_self_review` | `GET /repos/{r}/environments/npm-publish` and its deployment-branch policies |
+| No repository secret whose name contains `NPM` | `GET /repos/{r}/actions/secrets` (names only) |
+
+A `403` or `404` from an endpoint is a failed check whose detail says what could not be read. The script never
+changes a setting (R6.12).
+
+### `CODEOWNERS`
+
+`.github/CODEOWNERS` assigns `/.github/`, `/scripts/`, `/package.json` and `/package-lock.json` to
+`@aniket-zap @sudhanshu-zap` (maintainer decision, 9 Dec 2026). The same two accounts are the required reviewers of
+the `npm-publish` environment. With self-review prevented, every publish needs both: one starts the run and the
+other approves it.
+
+```
+/.github/            @aniket-zap @sudhanshu-zap
+/scripts/            @aniket-zap @sudhanshu-zap
+/package.json        @aniket-zap @sudhanshu-zap
+/package-lock.json   @aniket-zap @sudhanshu-zap
+```
+
+`check-release-settings.mjs` checks that each of the four paths names exactly these two owners, and that the
+environment's required reviewers are exactly these two.
+
+### Settings the maintainer applies (R6.10, R6.12)
+
+Each with its own go-ahead, after the code is merged to `dev`: Actions may not approve pull requests; the
+`dev-staging-protection` ruleset turns on last-push approval, thread resolution and code-owner review; a new tag
+ruleset on `refs/tags/v*` blocks update and deletion and restricts creation, with only the maintainers in its bypass
+list; the `npm-publish` environment as above. A ruleset's bypass list takes roles, teams and apps, not
+individual accounts. The repository has four admins, so a bypass for the "Repository admin" role lets all four create
+`v*` tags. Limiting it to the two maintainers needs either a team holding only them or fewer admins; that is a
+maintainer decision taken when the settings are applied. `check-release-settings.mjs` must then pass.
+
+### Docs (R6.11)
+
+The "Releasing" sections of `README.md` and `CONTRIBUTING.md` describe the flow above and the commands
+`release:dry-run`, `release:local` and `release:prepare`. The tag-push wording, `npm run release` and the GitHub
+Packages note are removed. `CHANGELOG.md` gets no entry: the package's contents and API do not change.
+
+### Effect on `v0.1.0`
+
+`v0.1.0` stays an annotated tag on `4fadb89`. After PR #18 merges by either method, the `staging` tree equals the
+tree of `4fadb89`, so the tree check passes. `package.json` and the lockfile say `0.1.0`, and `CHANGELOG.md` has
+`## 0.1.0 — 2026-10-29`. The first publish still waits for the purge (R2.5).
+
+The Branch model section above says `publish.yml` was disabled with `gh workflow disable`. The Actions API reports
+it as `deleted`, because the file is absent from `main`, and a tag push still ran it. R6 replaces the tag trigger,
+so no tag can start it after this change merges.
+
 ## Testing
 
 | Check | Proves |
@@ -201,6 +371,12 @@ C  "Initial open-source release of zap-grant"  the reviewed library tree        
 | Existing suites, both configurations | The renames changed no behaviour |
 | `install-smoke`, `example-smoke` | R4.3, R5.2 |
 | `scan tree`, `scan dir`, `scan history`, `scan github` (manual, in the runbook) | R1.1, R1.4, R2.1, R2.2 |
+| `test/scripts/release-lib.test.ts` | `nextVersion`, `rollChangelog`, `changelogHasVersion` and each failure of `checkPublishable` (R6.4) |
+| `test/scripts/release-prepare.test.ts`: copies the release scripts into a temp repo with a bare `origin` | success commits exactly three files with a sign-off and leaves a clean tree, `dev` unchanged and no tags; a dirty tree, a stale `dev`, an empty Unreleased section and an existing branch each fail with no change; `--publish` exits 2 (R6.6–R6.9) |
+| `test/scripts/publish-checks.test.ts`: temp repo with annotated and lightweight tags | the CLI's exit codes and messages for a good tag, a lightweight tag, a tree mismatch and a lockfile mismatch, with the registry lookup stubbed by `ZG_PUBLISHED_VERSIONS` (R6.4) |
+| `test/scripts/release-settings-lib.test.ts` | `evaluateSettings` on a passing snapshot and on one fixture per failing check (R6.10) |
+| `test/workflows/publish-workflow.test.ts`: parses `publish.yml` with the `yaml` dev dependency | the only trigger is `workflow_dispatch`; `verify` checks the ref before checkout; only `publish` names `npm-publish` and it has no `npm ci` or `run` of repository scripts; actions are SHA-pinned (R6.1–R6.3) |
+| `check-release-settings.mjs` (manual, after the settings change) | R6.10 |
 
 ## Compatibility
 
