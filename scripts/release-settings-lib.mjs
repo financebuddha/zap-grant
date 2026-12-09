@@ -1,6 +1,6 @@
 /**
  * Pure evaluation of the repository settings the release path relies on
- * (specs/open-source-readiness, Requirement 6.10).
+ * (specs/open-source-readiness, Requirement 6.12).
  *
  * `evaluateSettings(snapshot, options)` takes what `check-release-settings.mjs`
  * read from the GitHub API and returns one `{ check, ok, detail }` per check.
@@ -11,8 +11,16 @@
 
 export const RELEASE_PATHS = ['/.github/', '/scripts/', '/package.json', '/package-lock.json'];
 export const ENVIRONMENT = 'npm-publish';
-export const RELEASE_BRANCH = 'staging';
-const PROTECTED_BRANCHES = ['dev', 'staging'];
+/** The only branch the release runs on (`dev` -> `staging` -> `main`). */
+export const RELEASE_BRANCH = 'main';
+const PROTECTED_BRANCHES = ['dev', 'staging', 'main'];
+/** Branches that receive promotion pull requests, which must be merge commits. */
+const PROMOTION_BRANCHES = ['staging', 'main'];
+/** Status checks each promotion branch must require. */
+export const REQUIRED_CHECKS = {
+  staging: ['branch-source'],
+  main: ['test', 'denylist', 'install-smoke', 'example-smoke', 'branch-source'],
+};
 
 function unreadable(what, read) {
   return `could not read ${what} (${read.status ?? 'error'}: ${read.message ?? 'unknown'})`;
@@ -24,10 +32,26 @@ function sameSet(a, b) {
   return x.length === y.length && x.every((v, i) => v === y[i]);
 }
 
-function includes(ruleset, ref) {
-  const include = ruleset.conditions?.ref_name?.include ?? [];
-  const exclude = ruleset.conditions?.ref_name?.exclude ?? [];
+/** True when a ruleset's ref conditions cover `ref`; `~DEFAULT_BRANCH` is resolved to `defaultBranch`. */
+function includes(ruleset, ref, defaultBranch) {
+  const resolve = (pattern) => (pattern === '~DEFAULT_BRANCH' ? `refs/heads/${defaultBranch}` : pattern);
+  const include = (ruleset.conditions?.ref_name?.include ?? []).map(resolve);
+  const exclude = (ruleset.conditions?.ref_name?.exclude ?? []).map(resolve);
   return (include.includes(ref) || include.includes('~ALL')) && !exclude.includes(ref);
+}
+
+/** Active branch rulesets that apply to `branch`. GitHub enforces all of them together. */
+function covering(rulesets, branch, defaultBranch) {
+  return rulesets.filter(
+    (r) =>
+      r.target === 'branch' &&
+      r.enforcement === 'active' &&
+      includes(r, `refs/heads/${branch}`, defaultBranch)
+  );
+}
+
+function rulesOf(rulesets, type) {
+  return rulesets.flatMap((r) => (r.rules ?? []).filter((rule) => rule.type === type));
 }
 
 function ruleTypes(ruleset) {
@@ -35,21 +59,21 @@ function ruleTypes(ruleset) {
 }
 
 function checkTagRuleset(read) {
-  const check = 'tag ruleset on refs/tags/v* blocks update and deletion and restricts creation';
+  const check = 'tag ruleset on refs/tags/v* blocks update and deletion';
   if (!read.ok) return { check, ok: false, detail: unreadable('rulesets', read) };
   const found = read.data.find(
     (r) =>
       r.target === 'tag' &&
       r.enforcement === 'active' &&
-      includes(r, 'refs/tags/v*') &&
-      ['update', 'deletion', 'creation'].every((t) => ruleTypes(r).includes(t))
+      includes(r, 'refs/tags/v*', null) &&
+      ['update', 'deletion'].every((t) => ruleTypes(r).includes(t))
   );
   return found
     ? { check, ok: true, detail: `ruleset "${found.name}"` }
     : {
         check,
         ok: false,
-        detail: 'no active tag ruleset on refs/tags/v* with creation, update and deletion rules',
+        detail: 'no active tag ruleset on refs/tags/v* with update and deletion rules',
       };
 }
 
@@ -64,24 +88,65 @@ function checkActionsApproval(read) {
   };
 }
 
-function checkBranchRulesets(read) {
-  const check = 'dev and staging require last-push approval, thread resolution and code-owner review';
+function checkBranchRulesets(read, repoRead) {
+  const check = 'dev, staging and main require last-push approval, thread resolution and code-owner review';
   if (!read.ok) return { check, ok: false, detail: unreadable('rulesets', read) };
-  const missing = PROTECTED_BRANCHES.filter((branch) => {
-    const ref = `refs/heads/${branch}`;
-    return !read.data.some((r) => {
-      if (r.target !== 'branch' || r.enforcement !== 'active' || !includes(r, ref)) return false;
-      const p = (r.rules ?? []).find((rule) => rule.type === 'pull_request')?.parameters ?? {};
-      return (
-        p.require_last_push_approval === true &&
-        p.required_review_thread_resolution === true &&
-        p.require_code_owner_review === true
-      );
-    });
+  if (!repoRead.ok) return { check, ok: false, detail: unreadable('the repository', repoRead) };
+  const defaultBranch = repoRead.data.default_branch;
+  const options = [
+    'require_last_push_approval',
+    'required_review_thread_resolution',
+    'require_code_owner_review',
+  ];
+  const missing = PROTECTED_BRANCHES.flatMap((branch) => {
+    const params = rulesOf(covering(read.data, branch, defaultBranch), 'pull_request').map(
+      (r) => r.parameters ?? {}
+    );
+    const off = options.filter((o) => !params.some((p) => p[o] === true));
+    return off.length === 0 ? [] : [`${branch} (${off.join(', ')})`];
   });
   return missing.length === 0
-    ? { check, ok: true, detail: 'both branches covered' }
-    : { check, ok: false, detail: `not covered: ${missing.join(', ')}` };
+    ? { check, ok: true, detail: 'all three branches' }
+    : { check, ok: false, detail: `missing: ${missing.join('; ')}` };
+}
+
+function checkMergeMethods(read, repoRead) {
+  const check = 'promotion pull requests into staging and main can only be merge commits';
+  if (!read.ok) return { check, ok: false, detail: unreadable('rulesets', read) };
+  if (!repoRead.ok) return { check, ok: false, detail: unreadable('the repository', repoRead) };
+  const repo = repoRead.data;
+  const repoAllowed = [
+    ...(repo.allow_merge_commit ? ['merge'] : []),
+    ...(repo.allow_squash_merge ? ['squash'] : []),
+    ...(repo.allow_rebase_merge ? ['rebase'] : []),
+  ];
+  const wrong = PROMOTION_BRANCHES.flatMap((branch) => {
+    // The methods a pull request can use: the repository's, narrowed by every ruleset that applies.
+    const allowed = rulesOf(covering(read.data, branch, repo.default_branch), 'pull_request')
+      .map((r) => r.parameters?.allowed_merge_methods)
+      .filter(Array.isArray)
+      .reduce((acc, methods) => acc.filter((m) => methods.includes(m)), repoAllowed);
+    return sameSet(allowed, ['merge']) ? [] : [`${branch} allows [${allowed.join(', ')}]`];
+  });
+  return wrong.length === 0
+    ? { check, ok: true, detail: 'staging and main allow [merge]' }
+    : { check, ok: false, detail: `${wrong.join('; ')}, expected [merge]` };
+}
+
+function checkRequiredChecks(read, repoRead) {
+  const check = 'staging and main require branch-source, and main requires the four CI checks';
+  if (!read.ok) return { check, ok: false, detail: unreadable('rulesets', read) };
+  if (!repoRead.ok) return { check, ok: false, detail: unreadable('the repository', repoRead) };
+  const missing = Object.entries(REQUIRED_CHECKS).flatMap(([branch, want]) => {
+    const have = rulesOf(covering(read.data, branch, repoRead.data.default_branch), 'required_status_checks')
+      .flatMap((r) => r.parameters?.required_status_checks ?? [])
+      .map((c) => c.context);
+    const absent = want.filter((c) => !have.includes(c));
+    return absent.length === 0 ? [] : [`${branch} (${absent.join(', ')})`];
+  });
+  return missing.length === 0
+    ? { check, ok: true, detail: 'all required' }
+    : { check, ok: false, detail: `not required: ${missing.join('; ')}` };
 }
 
 /** True when a CODEOWNERS pattern covers the given release path. */
@@ -170,7 +235,7 @@ function checkSecrets(read) {
 /**
  * One result per release-path setting.
  *
- * @param snapshot `{ rulesets, workflowPermissions, codeowners, environment, branchPolicies, secrets }`
+ * @param snapshot `{ repository, rulesets, workflowPermissions, codeowners, environment, branchPolicies, secrets }`
  * @param options `{ maintainers: string[] }` GitHub logins that own the release path
  */
 export function evaluateSettings(snapshot, options) {
@@ -178,7 +243,9 @@ export function evaluateSettings(snapshot, options) {
   return [
     checkTagRuleset(snapshot.rulesets),
     checkActionsApproval(snapshot.workflowPermissions),
-    checkBranchRulesets(snapshot.rulesets),
+    checkBranchRulesets(snapshot.rulesets, snapshot.repository),
+    checkMergeMethods(snapshot.rulesets, snapshot.repository),
+    checkRequiredChecks(snapshot.rulesets, snapshot.repository),
     checkCodeowners(snapshot.codeowners, maintainers),
     checkEnvironment(snapshot.environment, snapshot.branchPolicies, maintainers),
     checkSecrets(snapshot.secrets),

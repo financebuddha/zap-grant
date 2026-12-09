@@ -241,10 +241,14 @@ Tasks 15.1–15.7 are commits on `fix/release-path` (PR #19). Each leaves `npm r
         _Done 2026-12-09: `branch-source` became its own workflow, `.github/workflows/branch-source.yml`, which
         also runs on `edited`, so retargeting a pull request re-runs it (design updated). 14 tests in
         `ci-workflow.test.ts`, running the job's script with `bash`._
-  - [ ] 15.5 Update the settings check: read the default branch (`GET /repos/{r}`) to resolve `~DEFAULT_BRANCH`;
+  - [x] 15.5 Update the settings check: read the default branch (`GET /repos/{r}`) to resolve `~DEFAULT_BRANCH`;
         rulesets on `dev`, `staging` and `main` with the three pull-request options; merge commits only and
         `branch-source` required on `staging` and `main`, plus the four CI checks on `main`; environment branch
         `main`; tag ruleset with `update` and `deletion`. Update both settings test files.
+        _Done 2026-12-09: 8 checks (repository read added; rulesets that apply to a branch are combined, as
+        GitHub enforces them together; allowed merge methods are the repository's narrowed by each ruleset).
+        Breaking the `~DEFAULT_BRANCH` or merge-method logic fails 22 and 20 tests. 1184 tests pass in both
+        configurations. Live, before task 14.3: 1 pass, 7 fail, each naming what is missing per branch._
   - [ ] 15.6 Rewrite README "Branches" and "Releasing" and CONTRIBUTING "Releasing" for the merge-into-`main`
         flow. README doc tests stay green.
   - [ ] 15.7 From a fresh clone: every gate, both test configurations, coverage, `npm pack --dry-run` (30 files),
@@ -261,7 +265,8 @@ Tasks 15.1–15.7 are commits on `fix/release-path` (PR #19). Each leaves `npm r
         scan and post a reply on each of the two review threads on PR #18, reworded for the merge-into-`main` flow.
   - [ ] 14.3 Settings, one go-ahead each, in this order: Actions may not approve pull requests;
         `dev-staging-protection` and `default-protection` require last-push approval, thread resolution and
-        code-owner review; `staging` and `main` allow merge commits only and require `branch-source`, and `main`
+        code-owner review; `staging` and `main` allow merge commits only (`dev-staging-protection` covers `dev`
+        too: either split it or accept merge commits on `dev`) and require `branch-source`, and `main`
         also requires `test`, `denylist`, `install-smoke` and `example-smoke`; the `npm-publish` environment with
         `main` as the only branch, `@aniket-zap` and `@sudhanshu-zap` as required reviewers, self-review prevented
         and administrator bypass off; the tag ruleset on `refs/tags/v*` blocking update and deletion; confirm no

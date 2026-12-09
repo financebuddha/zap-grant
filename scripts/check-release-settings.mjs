@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Read-only check of the repository settings the release path relies on
- * (specs/open-source-readiness, Requirement 6.10). It never changes a setting.
+ * (specs/open-source-readiness, Requirement 6.12). It never changes a setting.
  *
  * Usage:
  *   node scripts/check-release-settings.mjs [--repo owner/name] [--ref dev]
@@ -77,6 +77,7 @@ function readSnapshot(repo, ref) {
     : file;
   const secrets = apiList(`repos/${repo}/actions/secrets?per_page=100`, (page) => page.secrets ?? []);
   return {
+    repository: api(`repos/${repo}`),
     rulesets,
     workflowPermissions: api(`repos/${repo}/actions/permissions/workflow`),
     codeowners,

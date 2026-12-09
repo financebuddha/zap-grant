@@ -5,15 +5,50 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-import { evaluateSettings, type SettingsSnapshot } from '../../scripts/release-settings-lib.mjs';
+import {
+  evaluateSettings,
+  type Ruleset,
+  type SettingsSnapshot,
+} from '../../scripts/release-settings-lib.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const SCRIPT = path.join(here, '..', '..', 'scripts', 'check-release-settings.mjs');
 const MAINTAINERS = ['octo-maintainer', 'second-maintainer'];
+const CI_CHECKS = ['test', 'denylist', 'install-smoke', 'example-smoke'];
+
+type Rule = NonNullable<Ruleset['rules']>[number];
+
+function pullRequest(allowed: string[]): Rule {
+  return {
+    type: 'pull_request',
+    parameters: {
+      require_last_push_approval: true,
+      required_review_thread_resolution: true,
+      require_code_owner_review: true,
+      allowed_merge_methods: allowed,
+    },
+  };
+}
+
+function requiredChecks(contexts: string[]): Rule {
+  return {
+    type: 'required_status_checks',
+    parameters: { required_status_checks: contexts.map((context) => ({ context, integration_id: 15368 })) },
+  };
+}
 
 function snapshot(owners: string[] = MAINTAINERS): SettingsSnapshot {
   const at = owners.map((o) => `@${o}`).join(' ');
   return {
+    repository: {
+      ok: true,
+      data: {
+        default_branch: 'main',
+        allow_merge_commit: true,
+        allow_squash_merge: true,
+        allow_rebase_merge: true,
+      },
+    },
     rulesets: {
       ok: true,
       data: [
@@ -22,24 +57,28 @@ function snapshot(owners: string[] = MAINTAINERS): SettingsSnapshot {
           target: 'tag',
           enforcement: 'active',
           conditions: { ref_name: { include: ['refs/tags/v*'], exclude: [] } },
-          rules: [{ type: 'creation' }, { type: 'update' }, { type: 'deletion' }],
+          rules: [{ type: 'update' }, { type: 'deletion' }],
         },
         {
-          name: 'dev-staging-protection',
+          name: 'dev-protection',
           target: 'branch',
           enforcement: 'active',
-          conditions: { ref_name: { include: ['refs/heads/dev', 'refs/heads/staging'], exclude: [] } },
-          rules: [
-            { type: 'deletion' },
-            {
-              type: 'pull_request',
-              parameters: {
-                require_last_push_approval: true,
-                required_review_thread_resolution: true,
-                require_code_owner_review: true,
-              },
-            },
-          ],
+          conditions: { ref_name: { include: ['refs/heads/dev'], exclude: [] } },
+          rules: [pullRequest(['merge', 'squash']), requiredChecks(CI_CHECKS)],
+        },
+        {
+          name: 'staging-protection',
+          target: 'branch',
+          enforcement: 'active',
+          conditions: { ref_name: { include: ['refs/heads/staging'], exclude: [] } },
+          rules: [pullRequest(['merge']), requiredChecks([...CI_CHECKS, 'branch-source'])],
+        },
+        {
+          name: 'default-protection',
+          target: 'branch',
+          enforcement: 'active',
+          conditions: { ref_name: { include: ['~DEFAULT_BRANCH'], exclude: [] } },
+          rules: [pullRequest(['merge']), requiredChecks([...CI_CHECKS, 'branch-source'])],
         },
       ],
     },
@@ -62,7 +101,7 @@ function snapshot(owners: string[] = MAINTAINERS): SettingsSnapshot {
         ],
       },
     },
-    branchPolicies: { ok: true, data: { branch_policies: [{ name: 'staging', type: 'branch' }] } },
+    branchPolicies: { ok: true, data: { branch_policies: [{ name: 'main', type: 'branch' }] } },
     secrets: { ok: true, data: { secrets: [{ name: 'ZG_DENYLIST' }] } },
   };
 }
@@ -85,27 +124,38 @@ function data<T>(read: { ok: boolean; data?: T }): T {
   return read.data;
 }
 
+function ruleset(s: SettingsSnapshot, name: string): Ruleset {
+  const r = data(s.rulesets).find((x) => x.name === name);
+  if (!r) throw new Error(`no ruleset ${name}`);
+  return r;
+}
+
+/** The pull_request rule's parameters of a named ruleset, for editing. */
+function prParams(s: SettingsSnapshot, name: string): Record<string, unknown> {
+  const p = ruleset(s, name).rules?.find((r) => r.type === 'pull_request')?.parameters;
+  if (!p) throw new Error(`no pull_request rule in ${name}`);
+  return p;
+}
+
 describe('evaluateSettings', () => {
   it('passes every check on the designed settings', () => {
     const results = evaluateSettings(snapshot(), { maintainers: MAINTAINERS });
-    expect(results).toHaveLength(6);
+    expect(results).toHaveLength(8);
     expect(results.filter((r) => !r.ok)).toEqual([]);
   });
 
   it.each<[string, (s: SettingsSnapshot) => void, RegExp]>([
     [
-      'tag ruleset without the creation rule',
+      'tag ruleset without the deletion rule',
       (s) => {
-        const tag = data(s.rulesets)[0];
-        if (tag) tag.rules = [{ type: 'update' }, { type: 'deletion' }];
+        ruleset(s, 'release-tags').rules = [{ type: 'update' }];
       },
-      /tag ruleset .* no active tag ruleset/,
+      /tag ruleset .* no active tag ruleset on refs\/tags\/v\* with update and deletion rules/,
     ],
     [
       'tag ruleset only evaluated',
       (s) => {
-        const tag = data(s.rulesets)[0];
-        if (tag) tag.enforcement = 'evaluate';
+        ruleset(s, 'release-tags').enforcement = 'evaluate';
       },
       /no active tag ruleset/,
     ],
@@ -119,20 +169,46 @@ describe('evaluateSettings', () => {
     [
       'staging without last-push approval',
       (s) => {
-        data(s.rulesets)[1]?.rules?.splice(1, 1, {
-          type: 'pull_request',
-          parameters: { required_review_thread_resolution: true, require_code_owner_review: true },
-        });
+        prParams(s, 'staging-protection').require_last_push_approval = false;
       },
-      /not covered: dev, staging/,
+      /missing: staging \(require_last_push_approval\)$/,
     ],
     [
-      'ruleset covering only dev',
+      'main without code-owner review (resolved through ~DEFAULT_BRANCH)',
       (s) => {
-        const r = data(s.rulesets)[1];
-        if (r) r.conditions = { ref_name: { include: ['refs/heads/dev'] } };
+        prParams(s, 'default-protection').require_code_owner_review = false;
       },
-      /not covered: staging$/,
+      /missing: main \(require_code_owner_review\)$/,
+    ],
+    [
+      'main allowing squash merges',
+      (s) => {
+        prParams(s, 'default-protection').allowed_merge_methods = ['merge', 'squash'];
+      },
+      /main allows \[merge, squash\], expected \[merge\]/,
+    ],
+    [
+      'staging with no merge-method limit, inheriting the repository settings',
+      (s) => {
+        delete prParams(s, 'staging-protection').allowed_merge_methods;
+      },
+      /staging allows \[merge, squash, rebase\], expected \[merge\]/,
+    ],
+    [
+      'staging not requiring branch-source',
+      (s) => {
+        const rules = ruleset(s, 'staging-protection').rules ?? [];
+        rules[1] = requiredChecks(CI_CHECKS);
+      },
+      /not required: staging \(branch-source\)$/,
+    ],
+    [
+      'main missing a CI check',
+      (s) => {
+        const rules = ruleset(s, 'default-protection').rules ?? [];
+        rules[1] = requiredChecks(['test', 'denylist', 'install-smoke', 'branch-source']);
+      },
+      /not required: main \(example-smoke\)$/,
     ],
     [
       'CODEOWNERS with a third owner',
@@ -166,19 +242,11 @@ describe('evaluateSettings', () => {
       /deployment branches are not limited/,
     ],
     [
-      'environment allowing dev too',
+      'environment still on staging',
       (s) => {
-        s.branchPolicies = {
-          ok: true,
-          data: {
-            branch_policies: [
-              { name: 'staging', type: 'branch' },
-              { name: 'dev', type: 'branch' },
-            ],
-          },
-        };
+        s.branchPolicies = { ok: true, data: { branch_policies: [{ name: 'staging', type: 'branch' }] } };
       },
-      /policies are \[branch:staging, branch:dev\]/,
+      /policies are \[branch:staging\], expected \[branch:main\]/,
     ],
     [
       'administrators allowed to bypass (GitHub default)',
@@ -215,14 +283,24 @@ describe('evaluateSettings', () => {
     expect(found[0]).toMatch(message);
   });
 
-  it('fails both ruleset checks when rulesets cannot be read', () => {
+  it('fails the four ruleset checks when rulesets cannot be read', () => {
     const found = failures(
       variant((s) => {
         s.rulesets = { ok: false, status: 403, message: 'Must have admin rights' };
       })
     );
-    expect(found).toHaveLength(2);
+    expect(found).toHaveLength(4);
     for (const f of found) expect(f).toContain('could not read rulesets (403');
+  });
+
+  it('fails the three branch-ruleset checks when the repository cannot be read', () => {
+    const found = failures(
+      variant((s) => {
+        s.repository = { ok: false, status: 404, message: 'Not Found' };
+      })
+    );
+    expect(found).toHaveLength(3);
+    for (const f of found) expect(f).toContain('could not read the repository (404');
   });
 
   it('fails the environment check when reviewers differ from the maintainers', () => {
@@ -250,7 +328,7 @@ describe('scripts/check-release-settings.mjs --snapshot', () => {
     expect(r.status).toBe(1);
     expect(r.out).toMatch(/^PASS {2}tag ruleset/m);
     expect(r.out).toMatch(/^FAIL {2}CODEOWNERS assigns/m);
-    expect(r.out).toContain('4 passed, 2 failed');
+    expect(r.out).toContain('6 passed, 2 failed');
   });
 
   it('exits 2 when an option has no value', () => {

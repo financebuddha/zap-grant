@@ -23,6 +23,13 @@ export interface Environment {
 }
 
 export interface SettingsSnapshot {
+  /** `GET /repos/{r}`: the default branch and the repository's allowed merge methods. */
+  repository: Read<{
+    default_branch: string;
+    allow_merge_commit?: boolean;
+    allow_squash_merge?: boolean;
+    allow_rebase_merge?: boolean;
+  }>;
   /** Each ruleset in full, as from `GET /repos/{r}/rulesets/{id}`. */
   rulesets: Read<Ruleset[]>;
   workflowPermissions: Read<{ can_approve_pull_request_reviews: boolean }>;
@@ -42,6 +49,8 @@ export interface CheckResult {
 export const RELEASE_PATHS: readonly string[];
 export const ENVIRONMENT: string;
 export const RELEASE_BRANCH: string;
+/** Status checks each promotion branch must require. */
+export const REQUIRED_CHECKS: Readonly<Record<'staging' | 'main', readonly string[]>>;
 
 /**
  * One result per release-path setting; never throws for a failed read.

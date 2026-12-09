@@ -37,14 +37,33 @@ function replies(overrides: Record<string, Reply> = {}): Record<string, Reply> {
       require_last_push_approval: true,
       required_review_thread_resolution: true,
       require_code_owner_review: true,
+      allowed_merge_methods: ['merge'],
     },
   };
+  const checks = (extra: string[]) => ({
+    type: 'required_status_checks',
+    parameters: {
+      required_status_checks: ['test', 'denylist', 'install-smoke', 'example-smoke', ...extra].map(
+        (context) => ({
+          context,
+        })
+      ),
+    },
+  });
   const codeowners = ['/.github/', '/scripts/', '/package.json', '/package-lock.json']
     .map((p) => `${p} ${OWNERS}`)
     .join('\n');
   return {
     user: { body: { login: 'octo-maintainer' } },
-    // Three rulesets over two pages; id 3 is an organisation ruleset.
+    [`repos/${REPO}`]: {
+      body: {
+        default_branch: 'main',
+        allow_merge_commit: true,
+        allow_squash_merge: true,
+        allow_rebase_merge: true,
+      },
+    },
+    // Three rulesets over two pages; id 3 is an organisation ruleset on the default branch.
     [`repos/${REPO}/rulesets?includes_parents=true&per_page=100`]: {
       pages: [[{ id: 1 }], [{ id: 2 }, { id: 3 }]],
     },
@@ -54,7 +73,7 @@ function replies(overrides: Record<string, Reply> = {}): Record<string, Reply> {
         target: 'tag',
         enforcement: 'active',
         conditions: { ref_name: { include: ['refs/tags/v*'] } },
-        rules: [{ type: 'creation' }, { type: 'update' }, { type: 'deletion' }],
+        rules: [{ type: 'update' }, { type: 'deletion' }],
       },
     },
     [`repos/${REPO}/rulesets/2?includes_parents=true`]: {
@@ -63,11 +82,17 @@ function replies(overrides: Record<string, Reply> = {}): Record<string, Reply> {
         target: 'branch',
         enforcement: 'active',
         conditions: { ref_name: { include: ['refs/heads/dev', 'refs/heads/staging'] } },
-        rules: [pr],
+        rules: [pr, checks(['branch-source'])],
       },
     },
     [`repos/${REPO}/rulesets/3?includes_parents=true`]: {
-      body: { name: 'org-default', target: 'branch', enforcement: 'active', rules: [] },
+      body: {
+        name: 'org-default-branch',
+        target: 'branch',
+        enforcement: 'active',
+        conditions: { ref_name: { include: ['~DEFAULT_BRANCH'] } },
+        rules: [pr, checks(['branch-source'])],
+      },
     },
     [`repos/${REPO}/actions/permissions/workflow`]: { body: { can_approve_pull_request_reviews: false } },
     [`repos/${REPO}/contents/.github/CODEOWNERS?ref=dev`]: {
@@ -90,7 +115,7 @@ function replies(overrides: Record<string, Reply> = {}): Record<string, Reply> {
       },
     },
     [`repos/${REPO}/environments/npm-publish/deployment-branch-policies`]: {
-      body: { branch_policies: [{ name: 'staging', type: 'branch' }] },
+      body: { branch_policies: [{ name: 'main', type: 'branch' }] },
     },
     [`repos/${REPO}/actions/secrets?per_page=100`]: {
       pages: [
@@ -143,7 +168,7 @@ describe('scripts/check-release-settings.mjs against a fake gh', () => {
   it('passes every check, reading every page and parent rulesets, and names what it read', () => {
     const r = run(replies(), '--repo', REPO);
     expect(r.out).toContain(`reading ${REPO}, CODEOWNERS from dev, as gh user octo-maintainer`);
-    expect(r.out).toContain('6 passed, 0 failed');
+    expect(r.out).toContain('8 passed, 0 failed');
     expect(r.status).toBe(0);
     const paginated = calls().filter((c) => c.includes('--paginate'));
     expect(paginated.map((c) => c.at(-1))).toEqual([
@@ -170,7 +195,7 @@ describe('scripts/check-release-settings.mjs against a fake gh', () => {
     expect(r.out).toMatch(
       /^FAIL {2}no repository secret holds an npm credential — repository secrets NPM_TOKEN/m
     );
-    expect(r.out).toContain('5 passed, 1 failed');
+    expect(r.out).toContain('7 passed, 1 failed');
   });
 
   it('says when the repository is the default', () => {
