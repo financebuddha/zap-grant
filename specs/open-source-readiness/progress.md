@@ -139,3 +139,20 @@ Fresh clone of `origin/dev` at `4fadb89` and a fresh `--mirror` clone of GitHub,
 
 The Actions API reports `publish.yml` as `deleted` (absent from `main`), not disabled, and the `v0.1.0` push started
 a Publish run that was cancelled. Requirement 6 replaces the tag trigger.
+
+## Task 13: release path (2026-12-09)
+
+Fresh `--no-local` clone of `fix/release-path` at `bdf0887` (8 commits on top of `dev` at `4fadb89`), outside the
+repository.
+
+| Check | Result |
+| --- | --- |
+| `npm ci`, lint, format check, typecheck, build | pass |
+| `npm test` / `npm run test:mapped` | 79 files, 1154 tests, both pass (91 new tests in 5 files) |
+| `npm pack --dry-run` file list | 30 files, identical to `dev`; no script, test, spec or workflow is packed |
+| `scan tree`, `scan history` (branch only), `scan dir` on the unpacked tarball | 0 hits each |
+| `node scripts/publish-checks.mjs --version 0.1.0` on the branch | refuses on the tree check only (the branch is past `v0.1.0`); npm reports `zap-grant` as not published |
+| `node scripts/check-release-settings.mjs`, live and read-only, before task 14 | 1 pass (no npm repository secret), 5 fail (tag ruleset, Actions approval, ruleset options, CODEOWNERS not yet on GitHub, no `npm-publish` environment) |
+
+Not run: `actionlint` (not installed; the Docker run was not allowed) and the GitHub Actions CI jobs (the branch is
+not pushed until task 14.1).

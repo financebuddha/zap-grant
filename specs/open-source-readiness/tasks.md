@@ -144,7 +144,7 @@ request. Each step changes GitHub and is confirmed by the maintainer first.
 Tasks 13.1–13.8 are commits on `fix/release-path`, branched from `dev`. Each leaves `npm run typecheck`,
 `npm test` and `npm run test:mapped` green.
 
-- [ ] 13. Release path cannot skip `staging`
+- [x] 13. Release path cannot skip `staging`
   - [x] 13.1 Add `scripts/release-lib.mjs` with the pure functions `nextVersion`, `rollChangelog`,
         `changelogHasVersion` and `checkPublishable`, and `test/scripts/release-lib.test.ts` covering each bump
         kind, malformed input, an empty Unreleased section, both changelog heading forms, and one case per
@@ -190,9 +190,10 @@ Tasks 13.1–13.8 are commits on `fix/release-path`, branched from `dev`. Each l
         _Done 2026-12-09: README doc tests green. The README was identical on all three branches; `staging`
         gets this version through PR #18, but `main` keeps the old "Releasing" text until a separate README-only
         pull request to `main` (task 14.5)._
-  - [ ] 13.8 From a fresh clone of the branch: `npm ci`, lint, format check, typecheck, build, both test
+  - [x] 13.8 From a fresh clone of the branch: `npm ci`, lint, format check, typecheck, build, both test
         configurations, `npm pack --dry-run` (same 30 files; no new script is packed) and `scan tree`. Record the
         results in `progress.md` and the phase in `docs/PROGRESS.md`.
+        _Done 2026-12-09: all pass; details in `progress.md`._
   - _Requirements: 6.1, 6.2, 6.3, 6.4, 6.5, 6.6, 6.7, 6.8, 6.9, 6.10, 6.11_
 
 ## Release path operations (after task 13, each step confirmed by the maintainer)
