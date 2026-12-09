@@ -362,9 +362,20 @@ Packages note are removed. `CHANGELOG.md` gets no entry: the package's contents 
 
 ### Effect on `v0.1.0`
 
-`v0.1.0` stays an annotated tag on `4fadb89`. After PR #18 merges by either method, the `staging` tree equals the
-tree of `4fadb89`, so the tree check passes. `package.json` and the lockfile say `0.1.0`, and `CHANGELOG.md` has
-`## 0.1.0 — 2026-10-29`. The first publish still waits for the purge (R2.5).
+`v0.1.0` stays an annotated tag on `4fadb89` and is never moved. It will not be published: this change merges into
+`dev` and then reaches `staging` through PR #18, so the `staging` tree differs from the tree of `4fadb89` (among
+other files, the packed `package.json` changes), and the tree check refuses `0.1.0`. That refusal is the check
+working as intended.
+
+**First published version: `0.1.1` (maintainer decision, 9 Dec 2026).** It goes through this flow end to end:
+`npm run release:prepare -- 0.1.1` rolls the content under `## Unreleased` into `## 0.1.1`, the release PR is merged
+into `dev` and then `staging`, `v0.1.1` is tagged on the `staging` commit, and Publish runs on `staging`. It still
+waits for the purge (R2.5) and for the settings in task 14.3. The README's Git install command
+(`github:financebuddha/zap-grant#v0.1.0`) keeps working until it is changed to the npm install.
+
+**Order of settings.** If a run names an environment that does not exist, GitHub creates it with no protection.
+The `npm-publish` environment, with its branch rule, reviewers and admin bypass turned off, must therefore exist
+before any npm credential is stored. Until then the only brake is that no npm credential exists.
 
 The Branch model section above says `publish.yml` was disabled with `gh workflow disable`. The Actions API reports
 it as `deleted`, because the file is absent from `main`, and a tag push still ran it. R6 replaces the tag trigger,

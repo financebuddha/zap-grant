@@ -214,8 +214,13 @@ Tasks 13.1–13.8 are commits on `fix/release-path`, branched from `dev`. Each l
         last-push approval, thread resolution and code-owner review; the tag ruleset on `refs/tags/v*` (bypass
         decided then); the `npm-publish` environment with `@aniket-zap` and `@sudhanshu-zap` as required
         reviewers, self-review prevented, administrator bypass turned off and `staging` as the only branch.
-        Confirm no org-level npm secret.
+        Confirm no org-level npm secret. Create the environment before any npm token is stored anywhere: GitHub
+        creates a missing environment unprotected on the first run that names it.
   - [ ] 14.4 Run `check-release-settings.mjs`; every check passes. Record the output in `progress.md`.
   - [ ] 14.5 After PR #18 merges, open a pull request to `main` that copies the `staging` README, so the
         README stays identical on all three branches.
+  - [ ] 14.6 After the purge (R2.5) and 14.4: publish `0.1.1` as the first npm release through the new flow
+        (`release:prepare -- 0.1.1`, release PR into `dev`, `dev` into `staging`, annotated `v0.1.1` on the
+        `staging` commit, Publish on `staging`), then move the npm credential to trusted publishing. `v0.1.0` stays
+        an unpublished tag (maintainer decision, 9 Dec 2026).
   - _Requirements: 6.10, 6.12_
