@@ -185,8 +185,11 @@ Tasks 13.1–13.8 are commits on `fix/release-path`, branched from `dev`. Each l
         _Done 2026-12-09: a snapshot of the live settings with this file in place passes the CODEOWNERS check
         (2 pass, 4 fail; the rest are task 14). GitHub's own CODEOWNERS syntax check
         (`GET /repos/{r}/codeowners/errors`) can run only once the file is pushed (task 14.1)._
-  - [ ] 13.7 Rewrite the "Releasing" sections of `README.md` and `CONTRIBUTING.md` for the new flow; remove the
+  - [x] 13.7 Rewrite the "Releasing" sections of `README.md` and `CONTRIBUTING.md` for the new flow; remove the
         tag-push wording, `npm run release` and the GitHub Packages note. The README doc-import test stays green.
+        _Done 2026-12-09: README doc tests green. The README was identical on all three branches; `staging`
+        gets this version through PR #18, but `main` keeps the old "Releasing" text until a separate README-only
+        pull request to `main` (task 14.5)._
   - [ ] 13.8 From a fresh clone of the branch: `npm ci`, lint, format check, typecheck, build, both test
         configurations, `npm pack --dry-run` (same 30 files; no new script is packed) and `scan tree`. Record the
         results in `progress.md` and the phase in `docs/PROGRESS.md`.
@@ -203,4 +206,6 @@ Tasks 13.1–13.8 are commits on `fix/release-path`, branched from `dev`. Each l
         decided then); the `npm-publish` environment with `@aniket-zap` and `@sudhanshu-zap` as required
         reviewers, self-review prevented and `staging` as the only branch. Confirm no org-level npm secret.
   - [ ] 14.4 Run `check-release-settings.mjs`; every check passes. Record the output in `progress.md`.
+  - [ ] 14.5 After PR #18 merges, open a pull request to `main` that copies the `staging` README, so the
+        README stays identical on all three branches.
   - _Requirements: 6.10, 6.12_

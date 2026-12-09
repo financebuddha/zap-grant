@@ -953,32 +953,41 @@ in `vitest.config.ts`) instead of relative `../../` paths.
 
 ## Releasing
 
-`scripts/release.mjs` runs every quality gate (lint, format check, typecheck,
-test, coverage, build) and `npm pack --dry-run`, then stops — no git commit,
-no tag, no push — unless you pass `--publish`:
+A release goes through review twice and is published only from `staging`, by a
+manual workflow run that a second maintainer approves. A tag push publishes
+nothing. Only `@aniket-zap` and `@sudhanshu-zap` can approve a publish.
 
 ```sh
-npm run release:dry-run        # safe to run any time; checks everything, publishes nothing
-npm run release                # node scripts/release.mjs patch --publish — the real thing
-node scripts/release.mjs minor --publish
-node scripts/release.mjs 2.0.0 --publish
+npm run release:dry-run            # every quality gate + `npm pack --dry-run`; changes nothing
+npm run release:local              # every gate + a real tarball in .local-releases/
+npm run release:prepare -- minor   # patch | minor | major | X.Y.Z
 ```
 
-A real release additionally requires a clean working tree and non-empty
-content under the CHANGELOG's `## Unreleased` heading, then bumps the
-version, rolls `## Unreleased` into a dated version heading, commits, tags
-(`vX.Y.Z`), and pushes.
+1. **Prepare.** `npm run release:prepare -- <bump>` needs a clean tree, a local
+   `dev` equal to `origin/dev`, and entries under `## Unreleased` in
+   `CHANGELOG.md`. It creates `release/vX.Y.Z` from `origin/dev`, bumps
+   `package.json` and `package-lock.json`, rolls the changelog, commits those
+   three files with a sign-off, pushes only that branch, and prints the
+   `gh pr create --base dev` command. It never tags, pushes `dev`, `staging` or
+   `main`, or publishes.
+2. **Review.** Merge the release PR into `dev`, then merge `dev` into `staging`
+   by pull request.
+3. **Tag.** A maintainer creates an annotated tag on the `staging` commit:
+   `git tag -a vX.Y.Z -m vX.Y.Z <sha> && git push origin vX.Y.Z`.
+4. **Publish.** A maintainer starts the **Publish** workflow
+   (`.github/workflows/publish.yml`) on `staging` with the version. Its `verify`
+   job refuses unless the run is on `staging`, the tag is annotated and its tree
+   matches `staging`, `package.json` and both lockfile versions match, the
+   changelog has a heading for the version, and the version is not on npm yet
+   (`scripts/publish-checks.mjs`). It then runs every quality gate, the license
+   guard and the denylist scan of the tarball. The other maintainer approves the
+   `npm-publish` environment, and the `publish` job publishes that exact tarball
+   to npmjs.org with provenance. The `release` job creates the GitHub Release.
 
-**This script does not run `npm publish` itself.** Pushing the tag triggers
-`.github/workflows/publish.yml`, which re-runs the full quality gate and
-publishes from CI using an `NPM_TOKEN` secret — no publish credential ever
-needs to live on a contributor's machine. That workflow refuses to publish
-if `package.json` has `"private": true` or a `license` that is not a valid
-SPDX expression (a deliberate safety brake), and verifies the pushed tag matches `package.json`'s version
-before attempting anything. The target registry defaults to the public npm
-registry and is configurable via the `NPM_REGISTRY_URL` repository variable
-(e.g. point it at GitHub Packages instead — note that requires a scoped
-package name, which `zap-grant` doesn't currently have).
+`node scripts/check-release-settings.mjs` reports, read-only, whether the
+repository settings this flow relies on are in place: the tag ruleset, the
+branch ruleset options, `CODEOWNERS`, the `npm-publish` environment, and no npm
+credential outside it. It needs a token that can read the repository settings.
 
 ## Contributing and security
 

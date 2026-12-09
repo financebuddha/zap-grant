@@ -68,10 +68,13 @@ is, install it from Git as the README describes.
 
 ## Releasing
 
-See the "Releasing" section in `README.md` — `npm run release:dry-run` is
-always safe to run; `npm run release` is gated behind `--publish`, and the
-publish workflow (`.github/workflows/publish.yml`) refuses to publish a
-package marked `"private": true` or without a valid SPDX license.
+See the "Releasing" section in `README.md`. In short: `npm run release:dry-run`
+is always safe to run, and `npm run release:prepare -- <bump>` opens a
+`release/vX.Y.Z` pull request into `dev`. Nothing publishes on a tag push or
+from a contributor's machine: a maintainer runs the **Publish** workflow on
+`staging`, and the other maintainer approves it. Changes to `.github/`,
+`scripts/`, `package.json` and `package-lock.json` need a review from the
+maintainers listed in `.github/CODEOWNERS`.
 
 ## Sample app
 
