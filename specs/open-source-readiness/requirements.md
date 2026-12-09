@@ -190,6 +190,22 @@ script can publish unreviewed code.
 16. The first merge of `staging` into `main` SHALL wait until the GitHub Support purge in Requirement 2.5 is
     confirmed, like the first publish.
 
+*Criteria 17–21 were added on 9 Dec 2026 after the second review of PR #19 and a review of the whole release path.*
+
+17. WHEN a push to `main` arrives while an earlier publish run is still running or waiting for approval THEN the new
+    run SHALL wait its turn, in order, and no waiting run SHALL be cancelled by a later push.
+18. The tarball that `verify` built SHALL stay available to the publish job for at least 30 days, so that a late
+    approval still publishes it.
+19. WHEN the publish job runs and version V is already on the registry with the same integrity as the verified
+    tarball THEN it SHALL treat V as published and go on to tag and release it, so that a re-run after a partial
+    failure completes. IF V is on the registry with a different integrity THEN it SHALL fail, naming both. WHEN a run
+    finds V already published but no tag `vV` THEN it SHALL report a warning that names the missing tag.
+20. IF V is not greater than the highest stable version already published THEN the workflow SHALL refuse to publish
+    it, naming that version, so that npm's `latest` and the GitHub Release marked Latest never move backwards.
+21. WHEN a pull request into `main` has a title or body containing a skip instruction (`[skip ci]`, `[ci skip]`,
+    `[no ci]`, `[skip actions]`, `[actions skip]` or `skip-checks: true`, in any letter case) THEN the
+    `branch-source` check SHALL fail, because the merge commit's message would stop the publish run from starting.
+
 ## Out of scope
 
 - Getting the owner's sign-off; this spec proposes the license and applies it once approved.

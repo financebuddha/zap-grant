@@ -255,7 +255,7 @@ on:
   push:
     branches: [main]
 permissions: {}
-concurrency: { group: publish, cancel-in-progress: false }
+concurrency: { group: publish, cancel-in-progress: false, queue: max }   # R6.17
 jobs:
   verify:   # contents: read; no credential; outputs release (true/false) and version
   publish:  # needs verify; if release == 'true'; environment npm-publish; id-token: write
@@ -366,6 +366,32 @@ Each with its own go-ahead, in this order, after PR #19 merges:
 
 `check-release-settings.mjs` must then pass.
 
+### Hardening after the second review (R6.17–6.21)
+
+| Criterion | Change |
+| --- | --- |
+| R6.17: no waiting run is cancelled | `concurrency.queue: max`. By default a group holds one running and one pending run, and a new run cancels the pending one ("At most one job or workflow run can be `pending`", GitHub docs). With `max`, up to 100 runs wait in first-in, first-out order. `queue: max` cannot be combined with `cancel-in-progress: true`; ours stays `false`. Each run still decides from its own commit's `package.json`, so a run for an older merge that is now behind a published version ends with "nothing to release". |
+| R6.18: the tarball outlives a late approval | `upload-artifact` `retention-days: 30` (default 90, maximum 90). |
+| R6.19: a re-run completes a partial release | `publish-checks` also writes `name`. The publish step, still without a checkout or repository code, computes the tarball's `sha512` integrity with Node's `crypto` and reads `npm view <name>@<V> dist.integrity`. Empty: publish. Equal: already published by an earlier attempt, so the step succeeds and `release` runs. Different: fail, naming both. `decideRelease` returns a `warnings` list; "V is published but has no tag `vV`" is one, printed as a `::warning::` and telling the maintainer to re-run the failed jobs of the run that published V. |
+| R6.20: versions never move backwards | `decideRelease` compares V with the highest stable published version (prereleases ignored) and fails unless V is greater. "Already published" is checked first, so a re-run of the same version is still "nothing to release". |
+| R6.21: no skip markers into `main` | `branch-source.yml` gets `TITLE` and `BODY` from the pull request through `env`. For a base of `main` it fails when either matches `[skip ci]`, `[ci skip]`, `[no ci]`, `[skip actions]`, `[actions skip]` or `skip-checks: true`, ignoring case. GitHub skips `push` workflows for those markers in the commit message, and the merge commit's message carries the pull request title (and, with some repository settings, its body). The check already re-runs on `edited`, so a title change re-runs it. |
+
+**Operating notes**, for README "Releasing":
+
+- Approve or reject a waiting release promptly. Later pushes to `main` wait behind it (R6.17), and its tarball is kept
+  for 30 days (R6.18).
+- Rejecting the approval fails the run. The next push to `main` asks again for the same version; to abandon a
+  version, bump to a new one.
+- A `vX.Y.Z` tag that someone creates by hand on another commit blocks that release with a named refusal. Delete
+  needs an admin, because the tag ruleset blocks deletion.
+
+**Known unknowns**, each failing safe and confirmed by the first real run:
+
+- npm's documentation does not say explicitly that `--provenance` works when publishing a `.tgz` file. If it does not,
+  the publish step fails and nothing is published.
+- GitHub's documentation, in the pages read, does not state how long a job can wait for approval.
+- `actionlint` has not been run, and the `queue` key is only validated when the workflow runs on `main`.
+
 ### Docs (R6.13)
 
 README "Branches" and "Releasing", and CONTRIBUTING "Releasing", describe the flow above: no manual tagging, no
@@ -390,11 +416,11 @@ as `deleted` (absent from `main`), and a tag push still ran it. R6 removes the t
 | Existing suites, both configurations | The renames changed no behaviour |
 | `install-smoke`, `example-smoke` | R4.3, R5.2 |
 | `scan tree`, `scan dir`, `scan history`, `scan github` (manual, in the runbook) | R1.1, R1.4, R2.1, R2.2 |
-| `test/scripts/release-lib.test.ts` | `nextVersion`, `rollChangelog`, `changelogHasVersion`, and `decideRelease`: already published → no release; each failed check; a tag on `HEAD` accepted, on another commit refused (R6.4, R6.5) |
+| `test/scripts/release-lib.test.ts` | `nextVersion`, `rollChangelog`, `changelogHasVersion`, and `decideRelease`: already published → no release; each failed check; a tag on `HEAD` accepted, on another commit refused; a version not above the highest published refused; a warning for a published version without a tag (R6.4, R6.5, R6.19, R6.20) |
 | `test/scripts/release-prepare.test.ts`: copies the release scripts into a temp repo with a bare `origin` | success commits exactly three files with a sign-off and leaves a clean tree, `dev` unchanged and no tags; a dirty tree, a stale `dev`, an empty Unreleased section and an existing branch each fail with no change; `--publish` exits 2 (R6.8–R6.11) |
 | `test/scripts/publish-checks.test.ts`: temp repo, registry stubbed by `ZG_PUBLISHED_VERSIONS` or a fake `npm` | "nothing to release" with `release=false` in `$GITHUB_OUTPUT`; `release=true` and `version`; refusals for a lockfile mismatch and a tag on another commit; exit 2 for registry errors and non-JSON output (R6.4, R6.5) |
 | `test/scripts/release-settings-lib.test.ts`, `test/scripts/check-release-settings.test.ts` (fake `gh`) | each check passing and failing, including `~DEFAULT_BRANCH`, merge methods, required checks, the `main`-only environment and failed reads (R6.12) |
-| `test/workflows/publish-workflow.test.ts`, `test/workflows/ci-workflow.test.ts` | `publish.yml`: the only trigger is a push to `main`; the ref check comes first; `publish` and `release` depend on `release == 'true'`; only `publish` names `npm-publish` and runs nothing but `npm publish`; `release` creates an annotated tag; SHA pins; no expressions inside `run`. `ci.yml`: runs on `main`; `branch-source` rules for each base and head, including a fork (R6.1–R6.7, R6.15) |
+| `test/workflows/publish-workflow.test.ts`, `test/workflows/ci-workflow.test.ts` (also R6.17–6.19, R6.21: `queue: max`, retention, the publish step's integrity script run with `bash` against a fake `npm`, skip markers) | `publish.yml`: the only trigger is a push to `main`; the ref check comes first; `publish` and `release` depend on `release == 'true'`; only `publish` names `npm-publish` and runs nothing but `npm publish`; `release` creates an annotated tag; SHA pins; no expressions inside `run`. `ci.yml`: runs on `main`; `branch-source` rules for each base and head, including a fork (R6.1–R6.7, R6.15) |
 | `check-release-settings.mjs` (manual, after the settings change) | R6.10 |
 
 ## Compatibility

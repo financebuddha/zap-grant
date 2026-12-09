@@ -257,13 +257,41 @@ Tasks 15.1–15.7 are commits on `fix/release-path` (PR #19). Each leaves `npm r
         _Done 2026-12-09: all pass; details in `progress.md`. Pushed to PR #19; CI green._
   - _Requirements: 4.1, 4.3, 6.1, 6.2, 6.3, 6.4, 6.5, 6.6, 6.7, 6.12, 6.13, 6.15_
 
+## Hardening after the second review of PR #19 (R6.17–6.21)
+
+Tasks 16.1–16.6 are commits on `fix/release-path`. Each leaves `npm run typecheck`, `npm test` and
+`npm run test:mapped` green.
+
+- [~] 16. No dropped, stuck or backwards releases
+  - [~] 16.1 In `scripts/release-lib.mjs` (and its types), make `decideRelease` refuse a version not greater than the
+        highest stable published version (prereleases ignored; "already published" still checked first), and return
+        `warnings`, with one for a published version that has no `vV` tag. Unit tests for both.
+  - [~] 16.2 In `scripts/publish-checks.mjs`, print each warning (`::warning::` in Actions) and also write `name` to
+        `$GITHUB_OUTPUT`. Update `test/scripts/publish-checks.test.ts`: the warning, the `name` output, and a version
+        below the highest published.
+  - [~] 16.3 In `.github/workflows/publish.yml`: `queue: max` in `concurrency`; `retention-days: 30`; a `name`
+        output from `verify`; the publish step compares the tarball's `sha512` integrity with
+        `npm view <name>@<V> dist.integrity` before publishing (publish when empty, succeed when equal, fail when
+        different). Update `test/workflows/publish-workflow.test.ts`, including runs of the publish step with `bash`
+        against a fake `npm` for all three cases.
+  - [~] 16.4 In `.github/workflows/branch-source.yml`, pass the pull request title and body through `env` and fail a
+        pull request into `main` whose title or body has a skip marker, ignoring case. Update
+        `test/workflows/ci-workflow.test.ts` for each marker, in title and body, upper and lower case, and for a pull
+        request into `staging`, which has no such rule.
+  - [~] 16.5 Add the operating notes (prompt approval, rejected approvals, hand-made tags) to README "Releasing".
+        README doc tests stay green.
+  - [~] 16.6 From a fresh clone: every gate, both test configurations, coverage, `npm pack --dry-run` (30 files),
+        `scan tree`, `scan history`. Record results in `progress.md` and the phase in `docs/PROGRESS.md`.
+  - _Requirements: 6.17, 6.18, 6.19, 6.20, 6.21_
+
 ## Release path operations (each step confirmed by the maintainer)
 
 - [ ] 14. GitHub changes for Requirement 6
   - [x] 14.1 Scan the PR description, then open a PR from `fix/release-path` to `dev` with `@sudhanshu-zap` as
         reviewer. All CI jobs green.
         _Done 2026-12-09: PR #19. Review on 2026-12-09 requested the change that became task 15._
-  - [ ] 14.2 After task 15, push it to PR #19, update its description, and ask for review again. After it merges,
+  - [ ] 14.2 After tasks 15 and 16, push them to PR #19, update its description, reply on the P2 thread, and ask for
+        review again. After it merges,
         scan and post a reply on each of the two review threads on PR #18, reworded for the merge-into-`main` flow.
   - [ ] 14.3 Settings, one go-ahead each, in this order: Actions may not approve pull requests;
         `dev-staging-protection` and `default-protection` require last-push approval, thread resolution and
