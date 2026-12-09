@@ -143,7 +143,7 @@ The script lives in `examples/basic-app/scripts/smoke.mjs` so it can also be run
 | `install-smoke` | every PR and push | R4.3 |
 | `example-smoke` | every PR and push | R5.2 |
 | `verify`, `publish`, `release` (`publish.yml`) | push to `main` only | R6.1–R6.7 |
-| `branch-source` | every PR and push | R6.15 |
+| `branch-source` (`branch-source.yml`) | every PR, including base changes | R6.15 |
 
 ## GitHub cleanup runbook (R2), run once after this branch is approved
 
@@ -319,12 +319,14 @@ Unchanged from the first design: `prepare <bump>` checks everything first, creat
 and undoes itself on failure (including from a detached HEAD). `--publish` exits 2. npm runs through a shell on
 Windows.
 
-### `ci.yml` (R4.3, R6.15)
+### `ci.yml` and `branch-source.yml` (R4.3, R6.15)
 
 - Runs on pushes to `dev`, `staging` and `main`, and on every pull request. The `denylist` job also runs on `main`.
-- New job **`branch-source`**, on every event so it can be a required check. On a pull request it fails when the
-  base is `staging` and the head is not `dev` of this repository, or the base is `main` and the head is not
-  `staging` of this repository (a fork's branch named `dev` does not count). It passes otherwise.
+- **`branch-source`** is its own workflow, `.github/workflows/branch-source.yml`, on pull requests including the
+  `edited` event: retargeting a pull request to another base must re-run it, or an earlier green result would
+  stand. (`ci.yml` stays on the default events so an edit to a title does not re-run the test suite.) It fails when
+  the base is `staging` and the head is not `dev` of this repository, or the base is `main` and the head is not
+  `staging` of this repository; a fork's branch named `dev` or `staging` does not count. It passes otherwise.
 
 ### `check-release-settings.mjs` (R6.12)
 

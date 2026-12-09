@@ -1,0 +1,43 @@
+name: Branch source
+
+# Enforces the branch flow dev -> staging -> main (specs/open-source-readiness,
+# Requirement 6.15). Rulesets cannot limit where a pull request comes from, so
+# this job fails a pull request into `staging` whose head is not `dev` of this
+# repository, and one into `main` whose head is not `staging` of this
+# repository. A fork's branch named `dev` or `staging` does not count.
+#
+# It runs on `edited` too: retargeting a pull request to another base must
+# re-run the check, or an earlier green result would stand. `branch-source` is
+# a required status check on `staging` and `main`. Values reach the script
+# only through `env`.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions: {}
+
+jobs:
+  branch-source:
+    runs-on: ubuntu-latest
+    env:
+      BASE: ${{ github.base_ref }}
+      HEAD: ${{ github.head_ref }}
+      HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Check where the pull request comes from
+        run: |
+          case "$BASE" in
+            staging) want=dev ;;
+            main) want=staging ;;
+            *)
+              echo "Pull request into $BASE: no source rule."
+              exit 0
+              ;;
+          esac
+          if [ "$HEAD" != "$want" ] || [ "$HEAD_REPO" != "$REPO" ]; then
+            echo "::error::Pull requests into $BASE must come from $want of $REPO (this one is from $HEAD of $HEAD_REPO)."
+            exit 1
+          fi
+          echo "Pull request into $BASE from $want of $REPO: allowed."

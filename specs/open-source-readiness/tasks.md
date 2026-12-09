@@ -234,10 +234,13 @@ Tasks 15.1–15.7 are commits on `fix/release-path` (PR #19). Each leaves `npm r
         _Done 2026-12-09: 19 workflow tests, three of which run the release job's tag script with `bash` against a
         temp repo and a bare `origin`. A re-run keeps an existing tag and an existing GitHub Release. 1165 tests
         pass in both configurations. `actionlint` not run._
-  - [ ] 15.4 In `.github/workflows/ci.yml`, run on pushes to `main` too (including `denylist`) and add the
+  - [x] 15.4 In `.github/workflows/ci.yml`, run on pushes to `main` too (including `denylist`) and add the
         `branch-source` job. Add `test/workflows/ci-workflow.test.ts`, which runs the job's script with `bash` for
         each base and head: `dev` → `staging` and `staging` → `main` pass, any other head into them fails, a fork's
         `dev` or `staging` fails, other bases and pushes pass.
+        _Done 2026-12-09: `branch-source` became its own workflow, `.github/workflows/branch-source.yml`, which
+        also runs on `edited`, so retargeting a pull request re-runs it (design updated). 14 tests in
+        `ci-workflow.test.ts`, running the job's script with `bash`._
   - [ ] 15.5 Update the settings check: read the default branch (`GET /repos/{r}`) to resolve `~DEFAULT_BRANCH`;
         rulesets on `dev`, `staging` and `main` with the three pull-request options; merge commits only and
         `branch-source` required on `staging` and `main`, plus the four CI checks on `main`; environment branch
