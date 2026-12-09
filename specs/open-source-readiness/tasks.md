@@ -145,6 +145,9 @@ Tasks 13.1–13.8 are commits on `fix/release-path`, branched from `dev`. Each l
 `npm test` and `npm run test:mapped` green.
 
 - [x] 13. Release path cannot skip `staging`
+  - _Note (9 Dec 2026): the manual run on `staging` built in 13.2 and 13.4 could not start (review of PR #19:
+    `workflow_dispatch` needs the workflow on the default branch). Task 15 replaces it with the merge-into-`main`
+    flow; the rest of task 13 stands._
   - [x] 13.1 Add `scripts/release-lib.mjs` with the pure functions `nextVersion`, `rollChangelog`,
         `changelogHasVersion` and `checkPublishable`, and `test/scripts/release-lib.test.ts` covering each bump
         kind, malformed input, an empty Unreleased section, both changelog heading forms, and one case per
@@ -204,23 +207,59 @@ Tasks 13.1–13.8 are commits on `fix/release-path`, branched from `dev`. Each l
         configurations and under coverage. The Windows npm path has no test (no Windows runner)._
   - _Requirements: 6.1, 6.2, 6.3, 6.4, 6.5, 6.6, 6.7, 6.8, 6.9, 6.10, 6.11_
 
-## Release path operations (after task 13, each step confirmed by the maintainer)
+## Merge-into-`main` release flow (Requirement 6 as changed on 9 Dec 2026)
+
+Tasks 15.1–15.7 are commits on `fix/release-path` (PR #19). Each leaves `npm run typecheck`, `npm test` and
+`npm run test:mapped` green.
+
+- [ ] 15. A merge into `main` starts the release; a second maintainer approves it
+  - [ ] 15.1 Add `decideRelease` to `scripts/release-lib.mjs` (and its types): already published → no release;
+        failures for a malformed or prerelease version, either lockfile version, a missing changelog heading and a
+        `vV` tag on another commit; a tag on `HEAD` accepted. Unit tests for each case. `checkPublishable` stays
+        until 15.2.
+  - [ ] 15.2 Rewrite `scripts/publish-checks.mjs` around `decideRelease`: version from `package.json`, no
+        `--version` option, tag and `HEAD` commits from Git, `release` and `version` written to `$GITHUB_OUTPUT`
+        when set, exit 0 / 1 / 2. Remove `checkPublishable` and its tests. Update
+        `test/scripts/publish-checks.test.ts`: nothing to release, release, lockfile mismatch, tag on another
+        commit, tag on `HEAD`, the output file, and the fake-`npm` cases.
+  - [ ] 15.3 Rewrite `.github/workflows/publish.yml`: `push` to `main` only; the `main` ref check first;
+        `publish-checks` before `npm ci`; the remaining `verify` steps, `publish` and `release` only when
+        `release == 'true'`; `release` creates the annotated tag on `github.sha` (or keeps one already there) and
+        the GitHub Release. Update `test/workflows/publish-workflow.test.ts`.
+  - [ ] 15.4 In `.github/workflows/ci.yml`, run on pushes to `main` too (including `denylist`) and add the
+        `branch-source` job. Add `test/workflows/ci-workflow.test.ts`, which runs the job's script with `bash` for
+        each base and head: `dev` → `staging` and `staging` → `main` pass, any other head into them fails, a fork's
+        `dev` or `staging` fails, other bases and pushes pass.
+  - [ ] 15.5 Update the settings check: read the default branch (`GET /repos/{r}`) to resolve `~DEFAULT_BRANCH`;
+        rulesets on `dev`, `staging` and `main` with the three pull-request options; merge commits only and
+        `branch-source` required on `staging` and `main`, plus the four CI checks on `main`; environment branch
+        `main`; tag ruleset with `update` and `deletion`. Update both settings test files.
+  - [ ] 15.6 Rewrite README "Branches" and "Releasing" and CONTRIBUTING "Releasing" for the merge-into-`main`
+        flow. README doc tests stay green.
+  - [ ] 15.7 From a fresh clone: every gate, both test configurations, coverage, `npm pack --dry-run` (30 files),
+        `scan tree`, `scan history`. Record results in `progress.md` and the phase in `docs/PROGRESS.md`.
+  - _Requirements: 4.1, 4.3, 6.1, 6.2, 6.3, 6.4, 6.5, 6.6, 6.7, 6.12, 6.13, 6.15_
+
+## Release path operations (each step confirmed by the maintainer)
 
 - [ ] 14. GitHub changes for Requirement 6
-  - [ ] 14.1 Scan the PR description, then open a PR from `fix/release-path` to `dev` with `@sudhanshu-zap` as
+  - [x] 14.1 Scan the PR description, then open a PR from `fix/release-path` to `dev` with `@sudhanshu-zap` as
         reviewer. All CI jobs green.
-  - [ ] 14.2 After it merges, scan and post a reply on each of the two review threads on PR #18, linking the PR.
-  - [ ] 14.3 Settings, one go-ahead each: Actions may not approve pull requests; `dev-staging-protection` turns on
-        last-push approval, thread resolution and code-owner review; the tag ruleset on `refs/tags/v*` (bypass
-        decided then); the `npm-publish` environment with `@aniket-zap` and `@sudhanshu-zap` as required
-        reviewers, self-review prevented, administrator bypass turned off and `staging` as the only branch.
-        Confirm no org-level npm secret. Create the environment before any npm token is stored anywhere: GitHub
-        creates a missing environment unprotected on the first run that names it.
+        _Done 2026-12-09: PR #19. Review on 2026-12-09 requested the change that became task 15._
+  - [ ] 14.2 After task 15, push it to PR #19, update its description, and ask for review again. After it merges,
+        scan and post a reply on each of the two review threads on PR #18, reworded for the merge-into-`main` flow.
+  - [ ] 14.3 Settings, one go-ahead each, in this order: Actions may not approve pull requests;
+        `dev-staging-protection` and `default-protection` require last-push approval, thread resolution and
+        code-owner review; `staging` and `main` allow merge commits only and require `branch-source`, and `main`
+        also requires `test`, `denylist`, `install-smoke` and `example-smoke`; the `npm-publish` environment with
+        `main` as the only branch, `@aniket-zap` and `@sudhanshu-zap` as required reviewers, self-review prevented
+        and administrator bypass off; the tag ruleset on `refs/tags/v*` blocking update and deletion; confirm no
+        org-level npm secret; then, last, the npm token in the environment only.
   - [ ] 14.4 Run `check-release-settings.mjs`; every check passes. Record the output in `progress.md`.
-  - [ ] 14.5 After PR #18 merges, open a pull request to `main` that copies the `staging` README, so the
-        README stays identical on all three branches.
-  - [ ] 14.6 After the purge (R2.5) and 14.4: publish `0.1.1` as the first npm release through the new flow
-        (`release:prepare -- 0.1.1`, release PR into `dev`, `dev` into `staging`, annotated `v0.1.1` on the
-        `staging` commit, Publish on `staging`), then move the npm credential to trusted publishing. `v0.1.0` stays
+  - [ ] 14.5 After PR #18 merges and the purge (R2.5, R6.16) is confirmed: run `release:prepare -- 0.1.1`, merge
+        its PR into `dev`, then `dev` into `staging`, then open the first `staging` → `main` PR. `0.1.1` must be in
+        that first merge, or the run fails on the existing `v0.1.0` tag.
+  - [ ] 14.6 The merge into `main` starts Publish. The other maintainer approves; the run publishes `0.1.1`, tags
+        `v0.1.1` and creates the GitHub Release. Then move the npm credential to trusted publishing. `v0.1.0` stays
         an unpublished tag (maintainer decision, 9 Dec 2026).
-  - _Requirements: 6.10, 6.12_
+  - _Requirements: 6.12, 6.14, 6.16_
