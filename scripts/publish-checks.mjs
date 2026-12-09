@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Release decision for the checked-out `main` commit (specs/open-source-readiness,
- * Requirement 6.4 and 6.5).
+ * Requirement 6.4, 6.5, 6.19 and 6.20).
  *
  * Run by the `verify` job of `.github/workflows/publish.yml` on every push to
  * `main`, from the repository root, before `npm ci`: it needs no dependencies.
@@ -12,8 +12,11 @@
  * Usage:
  *   node scripts/publish-checks.mjs
  *
- * When GITHUB_OUTPUT is set it appends `release=true|false` and
- * `version=<X.Y.Z>` to that file for the later workflow steps.
+ * When GITHUB_OUTPUT is set it appends `release=true|false`,
+ * `version=<X.Y.Z>` and `name=<package name>` to that file for the later
+ * workflow steps. Warnings (such as a published version without its tag,
+ * Requirement 6.19) are printed, as `::warning::` annotations inside Actions,
+ * and do not change the exit code.
  *
  * The registry lookup is `npm view <name> versions --json`; an E404 means the
  * package is not published yet. Tests set ZG_PUBLISHED_VERSIONS to a JSON
@@ -125,8 +128,14 @@ const decision = decideRelease({
 });
 
 if (process.env.GITHUB_OUTPUT) {
-  appendFileSync(process.env.GITHUB_OUTPUT, `release=${decision.release}\nversion=${decision.version}\n`);
+  appendFileSync(
+    process.env.GITHUB_OUTPUT,
+    `release=${decision.release}\nversion=${decision.version}\nname=${pkg.name}\n`
+  );
 }
+
+for (const w of decision.warnings)
+  console.log(inActions ? `::warning::${w}` : `publish-checks: WARNING ${w}`);
 
 if (decision.failures.length > 0) {
   for (const f of decision.failures) console.log(inActions ? `::error::${f}` : `publish-checks: FAIL ${f}`);

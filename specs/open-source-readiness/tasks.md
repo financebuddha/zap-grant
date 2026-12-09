@@ -268,9 +268,10 @@ Tasks 16.1–16.6 are commits on `fix/release-path`. Each leaves `npm run typech
         `warnings`, with one for a published version that has no `vV` tag. Unit tests for both.
         _Done 2026-12-09: 9 new tests (45 in `release-lib.test.ts`), including numeric rather than text comparison
         and a highest version that is not the last one listed._
-  - [~] 16.2 In `scripts/publish-checks.mjs`, print each warning (`::warning::` in Actions) and also write `name` to
+  - [x] 16.2 In `scripts/publish-checks.mjs`, print each warning (`::warning::` in Actions) and also write `name` to
         `$GITHUB_OUTPUT`. Update `test/scripts/publish-checks.test.ts`: the warning, the `name` output, and a version
         below the highest published.
+        _Done 2026-12-09 (written by a parallel session, reviewed and run here): warnings printed, `name` output; 4 new tests._
   - [~] 16.3 In `.github/workflows/publish.yml`: `queue: max` in `concurrency`; `retention-days: 30`; a `name`
         output from `verify`; the publish step compares the tarball's `sha512` integrity with
         `npm view <name>@<V> dist.integrity` before publishing (publish when empty, succeed when equal, fail when

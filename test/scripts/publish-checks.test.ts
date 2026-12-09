@@ -89,14 +89,41 @@ describe('scripts/publish-checks.mjs', () => {
     const r = run();
     expect(r.status).toBe(0);
     expect(r.out).toContain(`release ${NAME}@0.1.1 (0.1.1 is not published yet)`);
-    expect(outputs()).toBe('release=true\nversion=0.1.1\n');
+    expect(outputs()).toBe(`release=true\nversion=0.1.1\nname=${NAME}\n`);
   });
 
   it('reports nothing to release when the version is already published', () => {
     const r = run('["0.1.0","0.1.1"]');
     expect(r.status).toBe(0);
     expect(r.out).toContain(`${NAME}@0.1.1 is already published; nothing to release`);
-    expect(outputs()).toBe('release=false\nversion=0.1.1\n');
+    expect(outputs()).toBe(`release=false\nversion=0.1.1\nname=${NAME}\n`);
+  });
+
+  it('warns, naming the missing tag, when the version is published but not tagged', () => {
+    const r = run('["0.1.0","0.1.1"]');
+    expect(r.status).toBe(0);
+    expect(r.out).toMatch(/WARNING 0\.1\.1 is published but has no tag v0\.1\.1; re-run the failed jobs/);
+    expect(outputs()).toBe(`release=false\nversion=0.1.1\nname=${NAME}\n`);
+  });
+
+  it('prints the warning as a GitHub warning annotation inside Actions', () => {
+    const r = run('["0.1.1"]', [], { GITHUB_ACTIONS: 'true' });
+    expect(r.status).toBe(0);
+    expect(r.out).toContain('::warning::0.1.1 is published but has no tag v0.1.1');
+  });
+
+  it('gives no warning when the published version is tagged', () => {
+    git(repo, 'tag', '-a', 'v0.1.1', '-m', 'v0.1.1');
+    const r = run('["0.1.1"]');
+    expect(r.status).toBe(0);
+    expect(r.out).not.toContain('WARNING');
+  });
+
+  it('refuses a version below the highest published, naming it', () => {
+    const r = run('["0.1.0","0.2.0","0.3.0-rc.1"]');
+    expect(r.status).toBe(1);
+    expect(r.out).toContain('FAIL version 0.1.1 is not greater than the highest published version 0.2.0');
+    expect(outputs()).toBe(`release=false\nversion=0.1.1\nname=${NAME}\n`);
   });
 
   it('accepts a tag that already points to HEAD', () => {
@@ -111,7 +138,7 @@ describe('scripts/publish-checks.mjs', () => {
     const r = run();
     expect(r.status).toBe(1);
     expect(r.out).toMatch(/FAIL tag v0\.1\.1 already points to [0-9a-f]{7}, not to this commit/);
-    expect(outputs()).toBe('release=false\nversion=0.1.1\n');
+    expect(outputs()).toBe(`release=false\nversion=0.1.1\nname=${NAME}\n`);
   });
 
   it('refuses a lockfile that kept the old version, naming both fields', () => {
