@@ -179,9 +179,12 @@ Tasks 13.1–13.8 are commits on `fix/release-path`, branched from `dev`. Each l
         tests; 1154 tests pass in both configurations. A live read-only run before any settings change: 1 pass
         (no npm repository secret), 5 fail (tag ruleset, Actions approval, ruleset options, no CODEOWNERS, no
         environment), as expected before task 14._
-  - [ ] 13.6 Add `.github/CODEOWNERS` assigning `/.github/`, `/scripts/`, `/package.json` and
+  - [x] 13.6 Add `.github/CODEOWNERS` assigning `/.github/`, `/scripts/`, `/package.json` and
         `/package-lock.json` to `@aniket-zap @sudhanshu-zap`. Run `check-release-settings.mjs` against a local
         snapshot to confirm the CODEOWNERS check passes.
+        _Done 2026-12-09: a snapshot of the live settings with this file in place passes the CODEOWNERS check
+        (2 pass, 4 fail; the rest are task 14). GitHub's own CODEOWNERS syntax check
+        (`GET /repos/{r}/codeowners/errors`) can run only once the file is pushed (task 14.1)._
   - [ ] 13.7 Rewrite the "Releasing" sections of `README.md` and `CONTRIBUTING.md` for the new flow; remove the
         tag-push wording, `npm run release` and the GitHub Packages note. The README doc-import test stays green.
   - [ ] 13.8 From a fresh clone of the branch: `npm ci`, lint, format check, typecheck, build, both test

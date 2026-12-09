@@ -1,0 +1,8 @@
+# Release path owners (specs/open-source-readiness, Requirement 6).
+# Changes to CI, release scripts and the package manifest need a review from
+# one of these maintainers once the dev/staging ruleset requires code-owner
+# review. scripts/check-release-settings.mjs checks these four lines.
+/.github/            @aniket-zap @sudhanshu-zap
+/scripts/            @aniket-zap @sudhanshu-zap
+/package.json        @aniket-zap @sudhanshu-zap
+/package-lock.json   @aniket-zap @sudhanshu-zap
