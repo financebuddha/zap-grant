@@ -212,7 +212,7 @@ Tasks 13.1–13.8 are commits on `fix/release-path`, branched from `dev`. Each l
 Tasks 15.1–15.7 are commits on `fix/release-path` (PR #19). Each leaves `npm run typecheck`, `npm test` and
 `npm run test:mapped` green.
 
-- [ ] 15. A merge into `main` starts the release; a second maintainer approves it
+- [x] 15. A merge into `main` starts the release; a second maintainer approves it
   - [x] 15.1 Add `decideRelease` to `scripts/release-lib.mjs` (and its types): already published → no release;
         failures for a malformed or prerelease version, either lockfile version, a missing changelog heading and a
         `vV` tag on another commit; a tag on `HEAD` accepted. Unit tests for each case. `checkPublishable` stays
@@ -252,8 +252,9 @@ Tasks 15.1–15.7 are commits on `fix/release-path` (PR #19). Each leaves `npm r
   - [x] 15.6 Rewrite README "Branches" and "Releasing" and CONTRIBUTING "Releasing" for the merge-into-`main`
         flow. README doc tests stay green.
         _Done 2026-12-09: CONTRIBUTING "Branches" updated too. README doc tests green._
-  - [ ] 15.7 From a fresh clone: every gate, both test configurations, coverage, `npm pack --dry-run` (30 files),
+  - [x] 15.7 From a fresh clone: every gate, both test configurations, coverage, `npm pack --dry-run` (30 files),
         `scan tree`, `scan history`. Record results in `progress.md` and the phase in `docs/PROGRESS.md`.
+        _Done 2026-12-09: all pass; details in `progress.md`. Pushed to PR #19; CI green._
   - _Requirements: 4.1, 4.3, 6.1, 6.2, 6.3, 6.4, 6.5, 6.6, 6.7, 6.12, 6.13, 6.15_
 
 ## Release path operations (each step confirmed by the maintainer)

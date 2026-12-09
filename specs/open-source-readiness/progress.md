@@ -156,3 +156,19 @@ repository.
 
 Not run: `actionlint` (not installed; the Docker run was not allowed) and the GitHub Actions CI jobs (the branch is
 not pushed until task 14.1).
+
+## Task 15: merge-into-`main` release flow (2026-12-09)
+
+Fresh `--no-local` clone of `fix/release-path` at `b89eb76`, outside the repository.
+
+| Check | Result |
+| --- | --- |
+| `npm ci`, lint, format check, typecheck, build | pass |
+| `npm run test:coverage` (thresholds) / `npm run test:mapped` | 81 files, 1184 tests, both pass |
+| `npm pack --dry-run` file list | 30 files |
+| `scan tree`, `scan history` (branch only), `scan dir` on the unpacked tarball | 0 hits each |
+| CI on PR #19 at `b89eb76` | `test`, `denylist`, `install-smoke`, `example-smoke` and the new `branch-source` pass |
+| `node scripts/publish-checks.mjs` on this repository | refuses `0.1.0`: `v0.1.0` points to `4fadb89` (why `0.1.1` goes first) |
+| `node scripts/check-release-settings.mjs`, live and read-only, before task 14.3 | 1 pass (no npm repository secret), 7 fail |
+
+Not run: `actionlint`, and a real Publish run (it starts only on a push to `main`).
