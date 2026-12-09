@@ -107,11 +107,14 @@ describe('decideRelease', () => {
     changelog: `## ${version}\n`,
   });
 
+  const consistentReady = (version: string): ReleaseInput => ({ ...ready, ...consistent(version) });
+
   it('releases an unpublished, consistent version with no tag yet', () => {
     expect(decideRelease(ready)).toEqual({
       release: true,
       version: '0.1.1',
       failures: [],
+      warnings: [],
       reason: '0.1.1 is not published yet',
     });
   });
@@ -123,7 +126,7 @@ describe('decideRelease', () => {
   it('reports nothing to release for a published version, whatever else is wrong', () => {
     const d = decideRelease({
       ...ready,
-      publishedVersions: ['0.1.1'],
+      publishedVersions: ['0.1.1', '0.2.0'],
       lockVersion: '0.0.1',
       tagCommit: OTHER,
     });
@@ -131,8 +134,49 @@ describe('decideRelease', () => {
       release: false,
       version: '0.1.1',
       failures: [],
+      warnings: [],
       reason: '0.1.1 is already published; nothing to release',
     });
+  });
+
+  it('warns, naming the missing tag, when a published version has no tag', () => {
+    const d = decideRelease({ ...ready, publishedVersions: ['0.1.1'], tagCommit: null });
+    expect(d.release).toBe(false);
+    expect(d.failures).toEqual([]);
+    expect(d.warnings).toHaveLength(1);
+    expect(d.warnings[0]).toMatch(/^0\.1\.1 is published but has no tag v0\.1\.1; re-run the failed jobs/);
+  });
+
+  it('gives no warning for a published version whose tag is on this commit', () => {
+    expect(decideRelease({ ...ready, publishedVersions: ['0.1.1'], tagCommit: HEAD }).warnings).toEqual([]);
+  });
+
+  it.each<[string, string[], string]>([
+    ['a lower patch than published', ['0.1.0', '0.1.2'], '0.1.2'],
+    ['a lower minor than published', ['0.2.0'], '0.2.0'],
+    ['a lower major than published', ['1.0.0', '0.1.0'], '1.0.0'],
+    ['below the highest, not the latest-listed', ['0.3.0', '0.1.0'], '0.3.0'],
+  ])('refuses %s, naming the highest published version', (_name, published, highest) => {
+    const d = decideRelease({ ...ready, publishedVersions: published });
+    expect(d.release).toBe(false);
+    expect(d.failures).toEqual([
+      `version 0.1.1 is not greater than the highest published version ${highest}; ` +
+        'npm "latest" and the GitHub Release marked Latest must not move backwards',
+    ]);
+  });
+
+  it('compares numerically, not as text', () => {
+    expect(decideRelease({ ...consistentReady('0.10.0'), publishedVersions: ['0.9.0'] }).release).toBe(true);
+    expect(decideRelease({ ...consistentReady('0.9.1'), publishedVersions: ['0.10.0'] }).release).toBe(false);
+  });
+
+  it('ignores prereleases and malformed entries when finding the highest published version', () => {
+    const d = decideRelease({ ...ready, publishedVersions: ['0.1.0', '0.2.0-rc.1', '9.9.9-beta', 'junk'] });
+    expect(d.release).toBe(true);
+  });
+
+  it('releases the first version when nothing is published', () => {
+    expect(decideRelease({ ...ready, publishedVersions: [] }).release).toBe(true);
   });
 
   it.each<[string, Partial<ReleaseInput>, RegExp]>([

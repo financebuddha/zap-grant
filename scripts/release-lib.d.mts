@@ -48,12 +48,21 @@ export interface ReleaseDecision {
   version: string;
   /** One message per failed check; empty when released or already published. */
   failures: string[];
+  /**
+   * Problems that do not block the decision. Today only one: the version is
+   * already published but has no `vV` tag (a release job that failed after the
+   * publish).
+   */
+  warnings: string[];
   reason: string;
 }
 
 /**
  * Whether the checked-out `main` commit should be released. An already-published
- * version is "nothing to release" (`release: false`, no failures).
+ * version is "nothing to release" (`release: false`, no failures), checked
+ * before anything else. Otherwise a version that is not greater than the
+ * highest stable published version is refused (prereleases on the registry are
+ * ignored), as is any file that disagrees with `package.json`.
  *
  * @example decideRelease({ pkgVersion: '0.1.1', ..., publishedVersions: ['0.1.0'] }).release // true
  */

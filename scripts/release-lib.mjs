@@ -87,22 +87,42 @@ function short(sha) {
   return sha ? String(sha).slice(0, 7) : 'none';
 }
 
+/** The highest stable `X.Y.Z` in `versions`, or null; prereleases and malformed entries are ignored. */
+function highestStable(versions) {
+  let best = null;
+  for (const v of versions) {
+    if (!STABLE.test(String(v))) continue;
+    const parsed = parseStable(v, 'published version');
+    if (best === null || compare(parsed, best.parsed) > 0) best = { version: String(v), parsed };
+  }
+  return best;
+}
+
 /**
- * Whether the checked-out `main` commit should be released (Requirement 6.4, 6.5).
+ * Whether the checked-out `main` commit should be released (Requirement 6.4,
+ * 6.5, 6.19, 6.20).
  *
  * An already-published version means nothing to release: `release` is false
- * with no failures. Otherwise every failed check adds a message, and
- * `release` is true only when there are none.
+ * with no failures, and a warning when it has no `vV` tag. Otherwise every
+ * failed check adds a message, and `release` is true only when there are none.
  */
 export function decideRelease(input) {
   const { pkgVersion, lockVersion, lockRootVersion, changelog, publishedVersions, tagCommit, headCommit } =
     input;
   const version = String(pkgVersion ?? '');
   if (publishedVersions.includes(version)) {
+    const warnings =
+      tagCommit === null
+        ? [
+            `${version} is published but has no tag v${version}; re-run the failed jobs of the publish run ` +
+              `that published ${version} to create the tag and the GitHub Release`,
+          ]
+        : [];
     return {
       release: false,
       version,
       failures: [],
+      warnings,
       reason: `${version} is already published; nothing to release`,
     };
   }
@@ -111,6 +131,14 @@ export function decideRelease(input) {
     failures.push(`version ${version} has a prerelease part; prereleases are not published yet`);
   } else if (!STABLE.test(version)) {
     failures.push(`package.json version "${version}" is not a stable X.Y.Z version`);
+  } else {
+    const highest = highestStable(publishedVersions);
+    if (highest !== null && compare(parseStable(version, 'version'), highest.parsed) <= 0) {
+      failures.push(
+        `version ${version} is not greater than the highest published version ${highest.version}; ` +
+          `npm "latest" and the GitHub Release marked Latest must not move backwards`
+      );
+    }
   }
   for (const [label, value] of [
     ['package-lock.json version', lockVersion],
@@ -127,6 +155,6 @@ export function decideRelease(input) {
     );
   }
   return failures.length === 0
-    ? { release: true, version, failures, reason: `${version} is not published yet` }
-    : { release: false, version, failures, reason: `${failures.length} check(s) failed` };
+    ? { release: true, version, failures, warnings: [], reason: `${version} is not published yet` }
+    : { release: false, version, failures, warnings: [], reason: `${failures.length} check(s) failed` };
 }

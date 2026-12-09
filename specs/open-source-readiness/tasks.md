@@ -263,9 +263,11 @@ Tasks 16.1–16.6 are commits on `fix/release-path`. Each leaves `npm run typech
 `npm run test:mapped` green.
 
 - [~] 16. No dropped, stuck or backwards releases
-  - [~] 16.1 In `scripts/release-lib.mjs` (and its types), make `decideRelease` refuse a version not greater than the
+  - [x] 16.1 In `scripts/release-lib.mjs` (and its types), make `decideRelease` refuse a version not greater than the
         highest stable published version (prereleases ignored; "already published" still checked first), and return
         `warnings`, with one for a published version that has no `vV` tag. Unit tests for both.
+        _Done 2026-12-09: 9 new tests (45 in `release-lib.test.ts`), including numeric rather than text comparison
+        and a highest version that is not the last one listed._
   - [~] 16.2 In `scripts/publish-checks.mjs`, print each warning (`::warning::` in Actions) and also write `name` to
         `$GITHUB_OUTPUT`. Update `test/scripts/publish-checks.test.ts`: the warning, the `name` output, and a version
         below the highest published.
