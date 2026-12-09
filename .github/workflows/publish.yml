@@ -1,35 +1,43 @@
 name: Publish
 
-# Triggered by pushing a tag matching vX.Y.Z — see `npm run release` /
-# `scripts/release.mjs`, which bumps the version, tags, and pushes. This
-# workflow does the actual `npm publish`, using a token from GitHub Secrets
-# — no npm token ever needs to live on a contributor's machine.
+# Publishes zap-grant to npm (specs/open-source-readiness, Requirement 6).
 #
-# Registry is configurable via the NPM_REGISTRY_URL repository variable
-# (Settings → Secrets and variables → Actions → Variables), defaulting to
-# the public npm registry. Point it at https://npm.pkg.github.com to publish
-# to GitHub Packages instead (note: GitHub Packages requires a scoped
-# package name, e.g. @your-org/zap-grant — this package is currently
-# unscoped). Either way, set NPM_TOKEN (Secrets) to a token valid for
-# whichever registry is configured — for npmjs.org, use an "Automation"
-# token type so CI publishing isn't blocked on 2FA.
+# Started only by hand, on `staging`, with the version to publish. A tag push
+# starts nothing. Before the run, merge the release PR into `dev`, merge `dev`
+# into `staging`, and create the annotated tag `vX.Y.Z` on the `staging`
+# commit (see README.md, "Releasing").
 #
-# Safety brake: the guard step below refuses to publish if package.json is
-# marked "private": true or its "license" is not a valid SPDX expression
-# (UNLICENSED and "SEE LICENSE IN ..." both fail). The package is Apache-2.0;
-# the guard stays so an accidental regression of either field cannot ship.
+# - verify: runs every check with no publish credential, then uploads the
+#   tarball it built. It refuses unless the run is on `staging` and the tag,
+#   versions and CHANGELOG agree (scripts/publish-checks.mjs).
+# - publish: in the `npm-publish` environment, which allows only `staging` and
+#   needs a second maintainer's approval. It publishes the tarball from
+#   `verify` with provenance, and runs no `npm ci` or repository scripts, so no
+#   third-party code runs while the credential is present.
+# - release: creates the GitHub Release from the tag.
+#
+# Actions are pinned to commit SHAs (the v4 releases also used by ci.yml).
+# Inputs reach shell steps only through `env`, never by `${{ }}` inside `run`.
 
 on:
-  push:
-    tags:
-      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to publish, without the v prefix (e.g. 0.1.0)'
+        required: true
+        type: string
 
-permissions:
-  contents: read
+permissions: {}
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
 
 jobs:
-  publish:
+  verify:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     services:
       postgres:
         image: postgres:16-alpine
@@ -44,40 +52,39 @@ jobs:
           --health-timeout 3s
           --health-retries 10
     env:
+      VERSION: ${{ inputs.version }}
       TEST_DATABASE_URL: postgres://postgres:postgres@localhost:55432/access_control_test
     steps:
-      - uses: actions/checkout@v4
+      - name: Refuse runs that are not on staging
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/staging" ]; then
+            echo "::error::Publish runs only on staging (this run is on $GITHUB_REF)."
+            exit 1
+          fi
 
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: '.nvmrc'
           cache: 'npm'
-          registry-url: ${{ vars.NPM_REGISTRY_URL || 'https://registry.npmjs.org' }}
+
+      - name: Tag, versions, CHANGELOG and registry
+        run: node scripts/publish-checks.mjs --version "$VERSION"
 
       - run: npm ci
-
-      # Full quality gate, not a subset — a pushed tag isn't guaranteed to be
-      # a commit that already passed ci.yml (branches can diverge from main,
-      # a tag can be re-pointed), so this re-validates everything rather than
-      # trusting the tag.
       - run: npm run lint
       - run: npm run format:check
       - run: npm run typecheck
       - run: npm run build
-      - run: npm run test:coverage
+      - run: npm test
+      - run: npm run test:mapped
       - run: npm pack --dry-run
 
-      - name: Verify tag matches package.json version
-        run: |
-          TAG_VERSION="${GITHUB_REF_NAME#v}"
-          PKG_VERSION=$(node -p "require('./package.json').version")
-          if [ "$TAG_VERSION" != "$PKG_VERSION" ]; then
-            echo "::error::Tag is v$TAG_VERSION but package.json says $PKG_VERSION — refusing to publish a mismatch."
-            exit 1
-          fi
-          echo "Tag v$TAG_VERSION matches package.json version $PKG_VERSION."
-
-      - name: Refuse to publish a private package or one without a valid SPDX license
+      - name: Refuse a private package or one without a valid SPDX license
         run: |
           npm install --no-save --no-audit --no-fund spdx-expression-parse@4.0.0
           node -e '
@@ -96,6 +103,58 @@ jobs:
             console.log(`Publishable: license ${pkg.license}, not private.`);
           '
 
-      - run: npm publish
+      - name: Pack, unpack and scan the tarball
+        env:
+          ZG_DENYLIST: ${{ secrets.ZG_DENYLIST }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/tarball" "$RUNNER_TEMP/unpacked"
+          npm pack --pack-destination "$RUNNER_TEMP/tarball"
+          tar -xzf "$RUNNER_TEMP"/tarball/*.tgz -C "$RUNNER_TEMP/unpacked"
+          node scripts/scan-denylist.mjs dir "$RUNNER_TEMP/unpacked"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: npm-tarball
+          path: ${{ runner.temp }}/tarball/*.tgz
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    environment: npm-publish
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '20'
+          registry-url: 'https://registry.npmjs.org'
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: npm-tarball
+          path: tarball
+
+      - name: Publish the verified tarball
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm publish tarball/*.tgz --provenance --access public
+
+  release:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Create the GitHub Release from the tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          awk -v h="## $VERSION" 'f && /^## /{exit} f{print} ($0==h || index($0, h" ")==1){f=1}' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          gh release create "v$VERSION" --verify-tag --latest --title "v$VERSION" \
+            --notes-file "$RUNNER_TEMP/notes.md" --repo "$GITHUB_REPOSITORY"

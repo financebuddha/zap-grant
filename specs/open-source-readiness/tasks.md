@@ -165,10 +165,13 @@ Tasks 13.1–13.8 are commits on `fix/release-path`, branched from `dev`. Each l
         tests pass in both configurations. The dry-run and `--local` paths keep the same gates; they are not
         re-run in tests because they run the whole suite. `README.md` and `CONTRIBUTING.md` still name
         `npm run release` until 13.7._
-  - [ ] 13.4 Rewrite `.github/workflows/publish.yml` as the `verify`, `publish` and `release` jobs, with
+  - [x] 13.4 Rewrite `.github/workflows/publish.yml` as the `verify`, `publish` and `release` jobs, with
         `workflow_dispatch` only and actions pinned to commit SHAs. Add `yaml` as a dev dependency and
         `test/workflows/publish-workflow.test.ts` for the trigger, the ref check before checkout, the environment
         on `publish` only, no `npm ci` in `publish`, and SHA pins.
+        _Done 2026-12-09: actions pinned to the v4 releases `ci.yml` uses; inputs reach `run` steps only
+        through `env`. 12 structure tests; 1136 tests pass in both configurations. `actionlint` was not run
+        (not installed here); the first real run is the end-to-end check._
   - [ ] 13.5 Add `scripts/release-settings-lib.mjs` (`evaluateSettings`) and `scripts/check-release-settings.mjs`,
         with `test/scripts/release-settings-lib.test.ts`: one passing snapshot and one fixture per failing check,
         including a `403` read.
