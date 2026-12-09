@@ -2,11 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import {
   changelogHasVersion,
-  checkPublishable,
   decideRelease,
   nextVersion,
   rollChangelog,
-  type PublishableInput,
   type ReleaseInput,
 } from '../../scripts/release-lib.mjs';
 
@@ -85,64 +83,6 @@ describe('rollChangelog', () => {
   it('rejects a malformed date or version', () => {
     expect(() => rollChangelog(base, '0.1.1', '9 Dec 2026')).toThrow(/not YYYY-MM-DD/);
     expect(() => rollChangelog(base, '0.1.1-rc.1', '2026-12-09')).toThrow(/not a stable X\.Y\.Z/);
-  });
-});
-
-describe('checkPublishable', () => {
-  const TREE = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678';
-  const good: PublishableInput = {
-    version: '0.1.0',
-    tag: { type: 'tag', tree: TREE },
-    headTree: TREE,
-    pkgVersion: '0.1.0',
-    lockVersion: '0.1.0',
-    lockRootVersion: '0.1.0',
-    changelog: '## Unreleased\n\n## 0.1.0 — 2026-10-29\n\n- First\n',
-    publishedVersions: [],
-  };
-
-  it('passes a consistent, unpublished, annotated release', () => {
-    expect(checkPublishable(good)).toEqual([]);
-  });
-
-  // Files that agree with `version`, so only the version check itself fails.
-  const consistent = (version: string): Partial<PublishableInput> => ({
-    version,
-    pkgVersion: version,
-    lockVersion: version,
-    lockRootVersion: version,
-    changelog: `## ${version}\n`,
-  });
-
-  it.each<[string, Partial<PublishableInput>, RegExp]>([
-    ['prerelease', consistent('0.1.0-rc.1'), /prerelease part/],
-    ['malformed version', consistent('latest'), /"latest" is not a stable X\.Y\.Z/],
-    ['missing tag', { tag: { type: null, tree: null } }, /tag v0\.1\.0 does not exist/],
-    ['lightweight tag', { tag: { type: 'commit', tree: TREE } }, /not an annotated tag .* commit/],
-    [
-      'tree mismatch',
-      { headTree: 'ffffffffffffffffffffffffffffffffffffffff' },
-      /tree of v0\.1\.0 \(a1b2c3d\) differs .*\(fffffff\)/,
-    ],
-    ['package.json', { pkgVersion: '0.0.9' }, /package\.json version is 0\.0\.9, expected 0\.1\.0/],
-    ['lockfile', { lockVersion: '0.0.9' }, /package-lock\.json version is 0\.0\.9/],
-    ['lockfile root', { lockRootVersion: undefined }, /packages\[""\]\.version is missing/],
-    ['changelog', { changelog: '## Unreleased\n' }, /CHANGELOG\.md has no "## 0\.1\.0" heading/],
-    ['already published', { publishedVersions: ['0.0.1', '0.1.0'] }, /already published/],
-  ])('reports %s', (_name, override, message) => {
-    const failures = checkPublishable({ ...good, ...override });
-    expect(failures).toHaveLength(1);
-    expect(failures[0]).toMatch(message);
-  });
-
-  it('reports every failure at once', () => {
-    const failures = checkPublishable({
-      ...good,
-      tag: { type: 'commit', tree: 'b'.repeat(40) },
-      lockVersion: '0.0.9',
-      publishedVersions: ['0.1.0'],
-    });
-    expect(failures).toHaveLength(4);
   });
 });
 

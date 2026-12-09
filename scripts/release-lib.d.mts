@@ -28,28 +28,6 @@ export function changelogHasVersion(text: string, version: string): boolean;
  */
 export function rollChangelog(text: string, version: string, date: string): string;
 
-export interface PublishableInput {
-  /** The version requested for publishing, without the `v` prefix. */
-  version: string;
-  /** `type` is `git cat-file -t` of the tag ref (`tag` when annotated), or null when the tag is missing. */
-  tag: { type: string | null; tree: string | null };
-  /** Tree id of the checked-out commit. */
-  headTree: string;
-  pkgVersion: string | undefined;
-  lockVersion: string | undefined;
-  lockRootVersion: string | undefined;
-  changelog: string;
-  /** Versions already on the registry; empty when the package is not published. */
-  publishedVersions: readonly string[];
-}
-
-/**
- * One message per failed publish check; an empty array means publishable.
- *
- * @example checkPublishable({ version: '0.1.0', ... }) // []
- */
-export function checkPublishable(input: PublishableInput): string[];
-
 export interface ReleaseInput {
   /** `package.json` version, the version to release. */
   pkgVersion: string | undefined;

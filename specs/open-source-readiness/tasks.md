@@ -218,11 +218,15 @@ Tasks 15.1–15.7 are commits on `fix/release-path` (PR #19). Each leaves `npm r
         `vV` tag on another commit; a tag on `HEAD` accepted. Unit tests for each case. `checkPublishable` stays
         until 15.2.
         _Done 2026-12-09: 11 new tests; 1174 tests pass in both configurations._
-  - [ ] 15.2 Rewrite `scripts/publish-checks.mjs` around `decideRelease`: version from `package.json`, no
+  - [x] 15.2 Rewrite `scripts/publish-checks.mjs` around `decideRelease`: version from `package.json`, no
         `--version` option, tag and `HEAD` commits from Git, `release` and `version` written to `$GITHUB_OUTPUT`
         when set, exit 0 / 1 / 2. Remove `checkPublishable` and its tests. Update
         `test/scripts/publish-checks.test.ts`: nothing to release, release, lockfile mismatch, tag on another
         commit, tag on `HEAD`, the output file, and the fake-`npm` cases.
+        _Done 2026-12-09: 12 tests in the rewritten file; 1158 tests pass in both configurations (the removed
+        `checkPublishable` and tag-based tests account for the drop). Run on this repository it refuses `0.1.0`
+        because `v0.1.0` points to `4fadb89`, as the design expects. `publish.yml` still passes `--version` until
+        15.3; it runs on no event before then._
   - [ ] 15.3 Rewrite `.github/workflows/publish.yml`: `push` to `main` only; the `main` ref check first;
         `publish-checks` before `npm ci`; the remaining `verify` steps, `publish` and `release` only when
         `release == 'true'`; `release` creates the annotated tag on `github.sha` (or keeps one already there) and

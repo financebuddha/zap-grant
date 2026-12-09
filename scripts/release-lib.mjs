@@ -88,54 +88,6 @@ function short(sha) {
 }
 
 /**
- * Every reason the given state must not be published, one message per failed
- * check. An empty array means it is publishable.
- */
-export function checkPublishable(input) {
-  const { version, tag, headTree, pkgVersion, lockVersion, lockRootVersion, changelog, publishedVersions } =
-    input;
-  const failures = [];
-  const tagName = `v${version}`;
-
-  if (PRERELEASE.test(String(version))) {
-    failures.push(`version ${version} has a prerelease part; prereleases are not published yet`);
-  } else if (!STABLE.test(String(version))) {
-    failures.push(`version "${version}" is not a stable X.Y.Z version`);
-  }
-
-  if (tag.type === null) {
-    failures.push(`tag ${tagName} does not exist`);
-  } else if (tag.type !== 'tag') {
-    failures.push(
-      `tag ${tagName} is not an annotated tag (it points straight at a ${tag.type}); use git tag -a`
-    );
-  }
-  if (tag.type !== null && tag.tree !== headTree) {
-    failures.push(
-      `tree of ${tagName} (${short(tag.tree)}) differs from the checked-out staging commit's tree (${short(headTree)})`
-    );
-  }
-
-  for (const [label, value] of [
-    ['package.json version', pkgVersion],
-    ['package-lock.json version', lockVersion],
-    ['package-lock.json packages[""].version', lockRootVersion],
-  ]) {
-    if (value !== version) failures.push(`${label} is ${value ?? 'missing'}, expected ${version}`);
-  }
-
-  if (!changelogHasVersion(changelog, version)) {
-    failures.push(`CHANGELOG.md has no "## ${version}" heading`);
-  }
-
-  if (publishedVersions.includes(version)) {
-    failures.push(`version ${version} is already published on the registry`);
-  }
-
-  return failures;
-}
-
-/**
  * Whether the checked-out `main` commit should be released (Requirement 6.4, 6.5).
  *
  * An already-published version means nothing to release: `release` is false

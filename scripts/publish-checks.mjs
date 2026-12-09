@@ -1,43 +1,41 @@
 #!/usr/bin/env node
 /**
- * Publish checks (specs/open-source-readiness, Requirement 6.4).
+ * Release decision for the checked-out `main` commit (specs/open-source-readiness,
+ * Requirement 6.4 and 6.5).
  *
- * Run by the `verify` job of `.github/workflows/publish.yml`, from the
- * repository root, before `npm ci`: it needs no dependencies. It reads Git,
- * package.json, package-lock.json, CHANGELOG.md and the registry, then hands
- * them to the pure `checkPublishable` in `release-lib.mjs`.
+ * Run by the `verify` job of `.github/workflows/publish.yml` on every push to
+ * `main`, from the repository root, before `npm ci`: it needs no dependencies.
+ * It reads package.json, package-lock.json, CHANGELOG.md, the tag for the
+ * package.json version, HEAD and the registry, then hands them to the pure
+ * `decideRelease` in `release-lib.mjs`.
  *
  * Usage:
- *   node scripts/publish-checks.mjs --version <X.Y.Z>
+ *   node scripts/publish-checks.mjs
+ *
+ * When GITHUB_OUTPUT is set it appends `release=true|false` and
+ * `version=<X.Y.Z>` to that file for the later workflow steps.
  *
  * The registry lookup is `npm view <name> versions --json`; an E404 means the
  * package is not published yet. Tests set ZG_PUBLISHED_VERSIONS to a JSON
  * array of versions instead.
  *
- * Exit codes: 0 publishable, 1 at least one check failed, 2 usage error or a
- * lookup that could not be completed (it fails closed).
+ * Exit codes: 0 release or nothing to release (see `release`), 1 at least one
+ * check failed, 2 usage error or a lookup that could not be completed (it
+ * fails closed).
  */
 import { execFileSync, execSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { checkPublishable } from './release-lib.mjs';
+import { decideRelease } from './release-lib.mjs';
 
-const USAGE = 'usage: publish-checks.mjs --version <X.Y.Z>';
+const USAGE = 'usage: publish-checks.mjs (no arguments; the version comes from package.json)';
 const cwd = process.cwd();
 const inActions = process.env.GITHUB_ACTIONS === 'true';
 
 function stop(message) {
   console.error(inActions ? `::error::${message}` : `publish-checks: ${message}`);
   process.exit(2);
-}
-
-function parseVersion(argv) {
-  const i = argv.indexOf('--version');
-  const value = i === -1 ? undefined : argv[i + 1];
-  if (!value || value.startsWith('-')) stop(`missing --version\n${USAGE}`);
-  if (value.startsWith('v')) stop(`give the version without the "v" prefix (got ${value})`);
-  return value;
 }
 
 function git(...args) {
@@ -108,34 +106,35 @@ function publishedVersions(name) {
   return Array.isArray(parsed) ? parsed.map(String) : [String(parsed)];
 }
 
-const version = parseVersion(process.argv.slice(2));
-const tagRef = `refs/tags/v${version}`;
+if (process.argv.length > 2) stop(`unexpected arguments: ${process.argv.slice(2).join(' ')}\n${USAGE}`);
+
 const pkg = readJson('package.json');
 if (!pkg?.name) stop('package.json is missing or has no name');
 const lock = readJson('package-lock.json');
+const headCommit = gitOrNull('rev-parse', 'HEAD');
+if (!headCommit) stop('not inside a Git checkout with a commit');
 
-const headTree = gitOrNull('rev-parse', 'HEAD^{tree}');
-if (!headTree) stop('not inside a Git checkout with a commit');
-
-const failures = checkPublishable({
-  version,
-  tag: {
-    type: gitOrNull('cat-file', '-t', tagRef),
-    tree: gitOrNull('rev-parse', `${tagRef}^{tree}`),
-  },
-  headTree,
+const decision = decideRelease({
   pkgVersion: pkg.version,
   lockVersion: lock?.version,
   lockRootVersion: lock?.packages?.['']?.version,
   changelog: readText('CHANGELOG.md'),
   publishedVersions: publishedVersions(pkg.name),
+  tagCommit: gitOrNull('rev-parse', '-q', '--verify', `refs/tags/v${pkg.version}^{commit}`),
+  headCommit,
 });
 
-if (failures.length > 0) {
-  for (const f of failures) console.log(inActions ? `::error::${f}` : `publish-checks: FAIL ${f}`);
-  console.log(
-    `publish-checks: ${failures.length} check(s) failed; refusing to publish ${pkg.name}@${version}`
-  );
+if (process.env.GITHUB_OUTPUT) {
+  appendFileSync(process.env.GITHUB_OUTPUT, `release=${decision.release}\nversion=${decision.version}\n`);
+}
+
+if (decision.failures.length > 0) {
+  for (const f of decision.failures) console.log(inActions ? `::error::${f}` : `publish-checks: FAIL ${f}`);
+  console.log(`publish-checks: ${decision.reason}; refusing to publish ${pkg.name}@${decision.version}`);
   process.exit(1);
 }
-console.log(`publish-checks: ${pkg.name}@${version} is publishable (tag v${version} matches HEAD)`);
+console.log(
+  decision.release
+    ? `publish-checks: release ${pkg.name}@${decision.version} (${decision.reason})`
+    : `publish-checks: ${pkg.name}@${decision.version} is already published; nothing to release`
+);
