@@ -278,10 +278,11 @@ Tasks 16.1–16.6 are commits on `fix/release-path`. Each leaves `npm run typech
         different). Update `test/workflows/publish-workflow.test.ts`, including runs of the publish step with `bash`
         against a fake `npm` for all three cases.
         _Done 2026-12-09 (parallel session, reviewed here): the publish step needs exactly one tarball and fails closed on any registry error other than E404. 10 new tests, 6 running the step with `bash` against a fake `npm`. Removing `queue: max` or the integrity comparison fails a test._
-  - [~] 16.4 In `.github/workflows/branch-source.yml`, pass the pull request title and body through `env` and fail a
+  - [x] 16.4 In `.github/workflows/branch-source.yml`, pass the pull request title and body through `env` and fail a
         pull request into `main` whose title or body has a skip marker, ignoring case. Update
         `test/workflows/ci-workflow.test.ts` for each marker, in title and body, upper and lower case, and for a pull
         request into `staging`, which has no such rule.
+        _Done 2026-12-09 (parallel session, reviewed here): also catches `skip-checks:true` without a space and reports a wrong source and a marker together; 28 new tests. Making the match case-sensitive fails 12 of them._
   - [~] 16.5 Add the operating notes (prompt approval, rejected approvals, hand-made tags) to README "Releasing".
         README doc tests stay green.
   - [~] 16.6 From a fresh clone: every gate, both test configurations, coverage, `npm pack --dry-run` (30 files),

@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 
-// ci.yml runs on main too (R4.3); branch-source.yml enforces dev -> staging -> main (R6.15).
+// ci.yml runs on main too (R4.3); branch-source.yml enforces dev -> staging -> main (R6.15) and keeps skip
+// markers out of pull requests into main (R6.21).
 
 interface Step {
   name?: string;
@@ -32,10 +33,23 @@ const sourceJob = source.jobs['branch-source'];
 const script = sourceJob?.steps[0]?.run ?? '';
 const REPO = 'example-org/example-repo';
 
-function check(base: string, head: string, headRepo = REPO): { status: number | null; out: string } {
+function check(
+  base: string,
+  head: string,
+  headRepo = REPO,
+  text: { title?: string; body?: string } = {}
+): { status: number | null; out: string } {
   const r = spawnSync('bash', ['-e', '-c', script], {
     encoding: 'utf8',
-    env: { ...process.env, BASE: base, HEAD: head, HEAD_REPO: headRepo, REPO },
+    env: {
+      ...process.env,
+      BASE: base,
+      HEAD: head,
+      HEAD_REPO: headRepo,
+      REPO,
+      TITLE: text.title ?? 'Promote staging to main',
+      BODY: text.body ?? '',
+    },
   });
   return { status: r.status, out: r.stdout + r.stderr };
 }
@@ -65,6 +79,8 @@ describe('branch-source.yml', () => {
       HEAD: '${{ github.head_ref }}',
       HEAD_REPO: '${{ github.event.pull_request.head.repo.full_name }}',
       REPO: '${{ github.repository }}',
+      TITLE: '${{ github.event.pull_request.title }}',
+      BODY: '${{ github.event.pull_request.body }}',
     });
     expect(script).not.toContain('${{');
   });
@@ -102,5 +118,52 @@ describe('branch-source.yml', () => {
     const r = check(base, 'anything', 'someone/fork');
     expect(r.status).toBe(0);
     expect(r.out).toContain(`Pull request into ${base}: no source rule.`);
+  });
+
+  const MARKERS = [
+    '[skip ci]',
+    '[ci skip]',
+    '[no ci]',
+    '[skip actions]',
+    '[actions skip]',
+    'skip-checks: true',
+  ];
+  const cases = MARKERS.flatMap((marker) =>
+    (['title', 'body'] as const).flatMap((field) =>
+      [marker.toLowerCase(), marker.toUpperCase()].map((m) => [m, field] as const)
+    )
+  );
+
+  it.each(cases)('refuses a pull request into main with "%s" in its %s', (marker, field) => {
+    const text = field === 'title' ? { title: `Release 0.1.1 ${marker}` } : { body: `Notes\n\n${marker}\n` };
+    const r = check('main', 'staging', REPO, text);
+    expect(r.status).toBe(1);
+    expect(r.out).toContain(`::error::The pull request ${field} contains "${marker}".`);
+    expect(r.out).not.toContain('allowed');
+  });
+
+  it('refuses skip-checks:true without a space too', () => {
+    expect(check('main', 'staging', REPO, { body: 'skip-checks:true' }).status).toBe(1);
+  });
+
+  it('names both problems for a pull request into main from the wrong branch with a marker', () => {
+    const r = check('main', 'dev', REPO, { title: 'Ship it [skip ci]' });
+    expect(r.status).toBe(1);
+    expect(r.out).toContain('::error::Pull requests into main must come from staging');
+    expect(r.out).toContain('::error::The pull request title contains "[skip ci]".');
+  });
+
+  it('allows text that only mentions skipping, without a marker', () => {
+    const r = check('main', 'staging', REPO, {
+      title: 'Skip CI for docs',
+      body: 'skip ci; skip-checks false',
+    });
+    expect(r.status).toBe(0);
+  });
+
+  it('has no marker rule for pull requests into staging', () => {
+    const r = check('staging', 'dev', REPO, { title: 'Promote [skip ci]', body: 'skip-checks: true' });
+    expect(r.status).toBe(0);
+    expect(r.out).toContain(`Pull request into staging from dev of ${REPO}: allowed.`);
   });
 });

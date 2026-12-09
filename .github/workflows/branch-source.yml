@@ -6,6 +6,12 @@ name: Branch source
 # repository, and one into `main` whose head is not `staging` of this
 # repository. A fork's branch named `dev` or `staging` does not count.
 #
+# A pull request into `main` also fails when its title or body holds a skip
+# marker ([skip ci], [ci skip], [no ci], [skip actions], [actions skip] or
+# skip-checks: true, in any letter case; Requirement 6.21). The merge commit's
+# message carries the title (and, with some settings, the body), and GitHub
+# does not start push workflows for such a commit, so Publish would never run.
+#
 # It runs on `edited` too: retargeting a pull request to another base must
 # re-run the check, or an earlier green result would stand. `branch-source` is
 # a required status check on `staging` and `main`. Values reach the script
@@ -25,6 +31,8 @@ jobs:
       HEAD: ${{ github.head_ref }}
       HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
       REPO: ${{ github.repository }}
+      TITLE: ${{ github.event.pull_request.title }}
+      BODY: ${{ github.event.pull_request.body }}
     steps:
       - name: Check where the pull request comes from
         run: |
@@ -36,8 +44,23 @@ jobs:
               exit 0
               ;;
           esac
+          failed=0
           if [ "$HEAD" != "$want" ] || [ "$HEAD_REPO" != "$REPO" ]; then
             echo "::error::Pull requests into $BASE must come from $want of $REPO (this one is from $HEAD of $HEAD_REPO)."
+            failed=1
+          fi
+          if [ "$BASE" = main ]; then
+            markers='\[(skip ci|ci skip|no ci|skip actions|actions skip)\]|skip-checks: ?true'
+            for field in title body; do
+              if [ "$field" = title ]; then text=$TITLE; else text=$BODY; fi
+              hit=$(printf '%s\n' "$text" | grep -oiE "$markers" | head -n 1 || true)
+              if [ -n "$hit" ]; then
+                echo "::error::The pull request $field contains \"$hit\". Its merge commit would not start Publish on main; remove it."
+                failed=1
+              fi
+            done
+          fi
+          if [ "$failed" -ne 0 ]; then
             exit 1
           fi
           echo "Pull request into $BASE from $want of $REPO: allowed."
