@@ -1,63 +1,51 @@
 #!/usr/bin/env node
 /**
- * Release script for zap-grant.
+ * Release script for zap-grant (specs/open-source-readiness, Requirement 6).
  *
- * Default mode is a DRY RUN: it runs every quality gate and `npm pack
- * --dry-run`, then stops — no git commit, no tag, no push. Pass `--publish`
- * to actually cut a release (version bump, CHANGELOG rollover, commit, git
- * tag, `git push --follow-tags`). Nothing in this script runs automatically;
- * it only runs when invoked.
- *
- * This script does NOT run `npm publish` itself — pushing the tag it
- * creates (`vX.Y.Z`) is what triggers `.github/workflows/publish.yml`,
- * which does the actual publish in CI using a token from GitHub Secrets.
- * That split means no npm token ever needs to live on a contributor's
- * machine: this script only needs git push access, CI holds the publish
- * credential. See CONTRIBUTING.md's "Releasing" section for the full flow.
+ * This script never tags, never pushes `dev`, `staging` or `main`, and never
+ * publishes. Publishing is a manual run of `.github/workflows/publish.yml` on
+ * `staging`, approved by a second maintainer; see the "Releasing" section of
+ * README.md.
  *
  * Usage:
- *   node scripts/release.mjs [patch|minor|major|<version>] [--publish|--local]
+ *   node scripts/release.mjs                  # dry run: every gate + `npm pack --dry-run`
+ *   node scripts/release.mjs --local          # gates + a real tarball in .local-releases/
+ *   node scripts/release.mjs prepare <bump>   # open release/vX.Y.Z from origin/dev
  *
- * Examples:
- *   node scripts/release.mjs                 # dry run, implicit "patch"
- *   node scripts/release.mjs minor            # dry run, minor bump
- *   node scripts/release.mjs patch --publish  # bumps, tags, pushes — CI publishes
- *   node scripts/release.mjs --local          # builds a real tarball for local testing
+ * <bump> is patch, minor, major or an explicit X.Y.Z.
  *
- * --local runs every quality gate, then a REAL `npm pack` (not --dry-run)
- * into .local-releases/, so the tarball only contains what the "files" field
- * allows — the same thing a real `npm install zap-grant` would fetch from
- * the registry. Install it in another project with:
- *   npm install /absolute/path/to/.local-releases/zap-grant-<version>.tgz
- * Do NOT use `npm install <path-to-this-repo>` (a `file:` dependency) to
- * test installs — npm symlinks the whole directory for `file:` specifiers,
- * ignoring "files" and running lifecycle scripts differently than a real
- * install does, so it doesn't represent what a consumer actually gets.
+ * prepare checks everything before it changes anything: a clean working tree,
+ * a local `dev` (if any) equal to `origin/dev`, content under the CHANGELOG's
+ * "## Unreleased", and no existing `release/vX.Y.Z` locally or on origin. It
+ * then creates `release/vX.Y.Z` from `origin/dev`, bumps package.json and both
+ * versions in package-lock.json, rolls the CHANGELOG, commits those three
+ * files with a DCO sign-off, pushes that branch only, and prints the command
+ * to open the pull request into `dev`. If a step fails before the push, it
+ * restores the files, switches back and deletes the new local branch.
+ * RELEASE_DATE (YYYY-MM-DD) overrides today's date in the CHANGELOG heading.
+ *
+ * --local runs every quality gate, then a REAL `npm pack` into
+ * .local-releases/, so the tarball holds only what "files" allows. Install it
+ * elsewhere with `npm install /absolute/path/to/zap-grant-<version>.tgz`; a
+ * `file:` dependency on this repo symlinks it and ignores "files".
+ *
+ * Exit codes: 0 done, 1 a check or step failed, 2 usage error.
  */
-import { execSync } from 'node:child_process';
+import { execFileSync, execSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { nextVersion, rollChangelog } from './release-lib.mjs';
+
 const packageDir = dirname(dirname(fileURLToPath(import.meta.url)));
 const args = process.argv.slice(2);
+const RELEASE_FILES = ['package.json', 'package-lock.json', 'CHANGELOG.md'];
 
-const publish = args.includes('--publish');
-const local = args.includes('--local');
-const bump = args.find((a) => !a.startsWith('--')) ?? 'patch';
-
-if (publish && local) {
-  console.error('release: --publish and --local are mutually exclusive.');
-  process.exit(1);
-}
-
-function run(cmd, opts = {}) {
-  console.log(`\n$ ${cmd}`);
-  execSync(cmd, { cwd: packageDir, stdio: 'inherit', ...opts });
-}
-
-function runCapture(cmd) {
-  return execSync(cmd, { cwd: packageDir, encoding: 'utf8' }).trim();
+function usage(message) {
+  console.error(`release: ${message}`);
+  console.error('usage: release.mjs [--local] | release.mjs prepare <patch|minor|major|X.Y.Z>');
+  process.exit(2);
 }
 
 function fail(message) {
@@ -65,93 +53,148 @@ function fail(message) {
   process.exit(1);
 }
 
-console.log(`release: mode=${publish ? 'PUBLISH' : local ? 'LOCAL' : 'dry-run'}, bump=${bump}`);
+function run(cmd) {
+  console.log(`\n$ ${cmd}`);
+  execSync(cmd, { cwd: packageDir, stdio: 'inherit' });
+}
 
-// 1. Working tree must be clean before anything version/publish-related touches
-// it — only enforced for a real release, so the dry run stays usable mid-work
-// (checking lint/test/build/pack without needing a clean tree first).
-if (publish) {
-  const status = runCapture('git status --porcelain -- .');
-  if (status) {
-    fail(
-      'working tree has uncommitted changes under this package.\n' +
-        status
-          .split('\n')
-          .map((l) => `  ${l}`)
-          .join('\n') +
-        '\nCommit or stash first.'
-    );
+function git(...gitArgs) {
+  return execFileSync('git', gitArgs, {
+    cwd: packageDir,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  }).trim();
+}
+
+function gitOk(...gitArgs) {
+  try {
+    git(...gitArgs);
+    return true;
+  } catch {
+    return false;
   }
 }
 
-// 2. Quality gates — every one must pass. No skipping any of these for a release.
-for (const cmd of [
-  'npm run lint',
-  'npm run format:check',
-  'npm run typecheck',
-  'npm test',
-  'npm run test:coverage',
-  'npm run build',
-]) {
-  run(cmd);
+function readJson(file) {
+  return JSON.parse(readFileSync(join(packageDir, file), 'utf8'));
 }
 
-// 3. --local: pack a real tarball for testing in another project, no
-// version bump, no git commit/tag/push. This is the actual "files"-filtered
-// package a real `npm install zap-grant` would produce — unlike a `file:`
-// dependency, which symlinks the whole repo and ignores "files" entirely.
-if (local) {
-  const outDir = join(packageDir, '.local-releases');
-  mkdirSync(outDir, { recursive: true });
-  run(`npm pack --pack-destination "${outDir}"`);
-  const version = JSON.parse(readFileSync(join(packageDir, 'package.json'), 'utf8')).version;
-  const tarball = join(outDir, `zap-grant-${version}.tgz`);
-  console.log(
-    `\nrelease: local tarball ready at ${tarball}\n` +
-      `Install it in another project with:\n  npm install ${tarball}`
+if (args.includes('--publish')) {
+  usage(
+    '--publish was removed: this script no longer tags or publishes.\n' +
+      'Run "release.mjs prepare <bump>", merge the release PR into dev and then staging, tag the staging\n' +
+      'commit, and start the Publish workflow on staging (see README.md, "Releasing").'
   );
-  process.exit(0);
 }
 
-// 4. Always show what would actually be published, dry run or not.
-run('npm pack --dry-run');
+if (args[0] === 'prepare') {
+  prepare(args[1]);
+} else {
+  checkAndPack(args.includes('--local'));
+}
 
-if (!publish) {
+// --- dry run and --local: unchanged from before Requirement 6 ---------------
+
+function checkAndPack(local) {
+  console.log(`release: mode=${local ? 'LOCAL' : 'dry-run'}`);
+  for (const cmd of [
+    'npm run lint',
+    'npm run format:check',
+    'npm run typecheck',
+    'npm test',
+    'npm run test:coverage',
+    'npm run build',
+  ]) {
+    run(cmd);
+  }
+  if (local) {
+    const outDir = join(packageDir, '.local-releases');
+    mkdirSync(outDir, { recursive: true });
+    run(`npm pack --pack-destination "${outDir}"`);
+    const tarball = join(outDir, `zap-grant-${readJson('package.json').version}.tgz`);
+    console.log(`\nrelease: local tarball ready at ${tarball}\nInstall it with:\n  npm install ${tarball}`);
+    return;
+  }
+  run('npm pack --dry-run');
+  console.log('\nrelease: dry run complete. All gates passed. Nothing was committed, tagged or pushed.');
+}
+
+// --- prepare ----------------------------------------------------------------
+
+function prepare(bump) {
+  if (!bump) usage('prepare needs a bump: patch, minor, major or X.Y.Z');
+
+  // 1. Every check before any change (R6.7).
+  const status = git('status', '--porcelain');
+  if (status) fail(`working tree is not clean; commit or stash first:\n${status}`);
+
+  if (!gitOk('fetch', '-q', 'origin', 'dev')) fail('could not fetch dev from origin');
+  const originDev = git('rev-parse', 'refs/remotes/origin/dev');
+  if (
+    gitOk('rev-parse', '--verify', '-q', 'refs/heads/dev') &&
+    git('rev-parse', 'refs/heads/dev') !== originDev
+  ) {
+    fail('local dev differs from origin/dev; pull or reset it first');
+  }
+
+  const current = JSON.parse(git('show', `${originDev}:package.json`)).version;
+  let version;
+  try {
+    version = nextVersion(current, bump);
+  } catch (err) {
+    usage(err.message);
+  }
+  const date = process.env.RELEASE_DATE ?? new Date().toISOString().slice(0, 10);
+  let changelog;
+  try {
+    changelog = rollChangelog(git('show', `${originDev}:CHANGELOG.md`), version, date);
+  } catch (err) {
+    fail(err.message);
+  }
+
+  const branch = `release/v${version}`;
+  if (gitOk('rev-parse', '--verify', '-q', `refs/heads/${branch}`))
+    fail(`branch ${branch} already exists locally`);
+  if (git('ls-remote', '--heads', 'origin', branch)) fail(`branch ${branch} already exists on origin`);
+
+  // 2–3. Branch, bump, roll, commit, push. Undo locally if any step fails.
+  const original = gitOk('symbolic-ref', '-q', 'HEAD')
+    ? git('symbolic-ref', '--short', 'HEAD')
+    : git('rev-parse', 'HEAD');
+  let step = `create ${branch}`;
+  try {
+    git('switch', '-q', '--no-track', '-c', branch, originDev);
+    step = 'npm version';
+    execFileSync('npm', ['version', version, '--no-git-tag-version', '--ignore-scripts'], {
+      cwd: packageDir,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    step = 'roll CHANGELOG.md';
+    writeFileSync(join(packageDir, 'CHANGELOG.md'), changelog);
+    step = 'verify versions';
+    const lock = readJson('package-lock.json');
+    const found = [readJson('package.json').version, lock.version, lock.packages?.['']?.version];
+    if (found.some((v) => v !== version)) {
+      throw new Error(
+        `package.json / package-lock.json versions are ${found.join(' / ')}, expected ${version}`
+      );
+    }
+    step = 'commit';
+    git('add', '--', ...RELEASE_FILES);
+    git('commit', '-q', '-s', '-m', `release: v${version}`);
+    step = 'push';
+    git('push', '-q', '-u', 'origin', branch);
+  } catch (err) {
+    gitOk('reset', '-q', '--hard');
+    gitOk('switch', '-q', original);
+    gitOk('branch', '-D', branch);
+    fail(`${step} failed; restored ${original} and removed ${branch}.\n${err.stderr ?? err.message}`);
+  }
+
   console.log(
-    '\nrelease: dry run complete. All gates passed. Re-run with --publish to perform a real release.'
+    `release: pushed ${branch} with package.json, package-lock.json and CHANGELOG.md at ${version}.\n` +
+      `Open the pull request into dev:\n` +
+      `  gh pr create --base dev --head ${branch} --title "release: v${version}"\n` +
+      'After it merges, merge dev into staging, tag the staging commit and run Publish on staging.'
   );
-  process.exit(0);
 }
-
-// --- Everything below only runs with --publish. This session never passes it. ---
-
-// 5. CHANGELOG must have real content under Unreleased before cutting a release.
-const changelogPath = join(packageDir, 'CHANGELOG.md');
-const changelog = readFileSync(changelogPath, 'utf8');
-const unreleasedMatch = /## Unreleased\n([\s\S]*?)\n## /.exec(changelog);
-if (!unreleasedMatch || !unreleasedMatch[1].replace(/\s/g, '').length) {
-  fail('CHANGELOG.md has no content under "## Unreleased" — nothing to release?');
-}
-
-// 6. Bump the version (creates a commit + git tag via npm's built-in git integration).
-run(`npm version ${bump} --no-git-tag-version`);
-const newVersion = JSON.parse(readFileSync(join(packageDir, 'package.json'), 'utf8')).version;
-
-// 7. Roll the Unreleased section into a dated version heading.
-const today = process.env.RELEASE_DATE ?? new Date().toISOString().slice(0, 10);
-const updatedChangelog = changelog.replace('## Unreleased', `## Unreleased\n\n## ${newVersion} — ${today}`);
-writeFileSync(changelogPath, updatedChangelog);
-
-// 8. Commit, tag, push. Pushing the tag is what triggers
-// .github/workflows/publish.yml — that workflow runs `npm publish` in CI,
-// not this script. If that workflow isn't set up yet, or its guard fails
-// (`"private": true` or a license that isn't a valid SPDX expression), the
-// tag push succeeds but nothing publishes — safe by design, not a bug.
-run('git add package.json CHANGELOG.md');
-run(`git commit -m "release: v${newVersion}"`);
-run(`git tag v${newVersion}`);
-run('git push --follow-tags');
-
-console.log(
-  `\nrelease: tagged and pushed v${newVersion}. CI will publish it — check the "Publish" workflow run.`
-);

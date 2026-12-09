@@ -157,10 +157,14 @@ Tasks 13.1–13.8 are commits on `fix/release-path`, branched from `dev`. Each l
         mismatch and a lockfile mismatch.
         _Done 2026-12-09: 12 tests; 1112 tests pass in both configurations. Run against this repository, it
         refuses `0.1.0` on the tree check only, and reads npm's 404 for `zap-grant` as "not published"._
-  - [ ] 13.3 Rewrite `scripts/release.mjs`: add `prepare <bump>` as designed, keep the dry-run and `--local` modes,
+  - [x] 13.3 Rewrite `scripts/release.mjs`: add `prepare <bump>` as designed, keep the dry-run and `--local` modes,
         make `--publish` exit 2 with a pointer to the new flow. In `package.json`, replace the `release` script with
         `release:prepare`. Add `test/scripts/release-prepare.test.ts` (temp repo with a bare `origin`): success,
         dirty tree, stale `dev`, empty Unreleased, existing branch (local and remote), and `--publish`.
+        _Done 2026-12-09: 12 tests, including the undo when the push fails and the exit-2 usage cases; 1124
+        tests pass in both configurations. The dry-run and `--local` paths keep the same gates; they are not
+        re-run in tests because they run the whole suite. `README.md` and `CONTRIBUTING.md` still name
+        `npm run release` until 13.7._
   - [ ] 13.4 Rewrite `.github/workflows/publish.yml` as the `verify`, `publish` and `release` jobs, with
         `workflow_dispatch` only and actions pinned to commit SHAs. Add `yaml` as a dev dependency and
         `test/workflows/publish-workflow.test.ts` for the trigger, the ref check before checkout, the environment

@@ -71,7 +71,7 @@
     "docs": "typedoc --out api-docs --entryPoints src/index.ts --entryPoints src/adapters/backends/pg.ts --entryPoints src/testing/index.ts",
     "release:dry-run": "node scripts/release.mjs",
     "release:local": "node scripts/release.mjs --local",
-    "release": "node scripts/release.mjs patch --publish",
+    "release:prepare": "node scripts/release.mjs prepare",
     "setup:hooks": "node scripts/install-git-hooks.mjs"
   },
   "peerDependencies": {
