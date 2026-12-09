@@ -49,3 +49,34 @@ export interface PublishableInput {
  * @example checkPublishable({ version: '0.1.0', ... }) // []
  */
 export function checkPublishable(input: PublishableInput): string[];
+
+export interface ReleaseInput {
+  /** `package.json` version, the version to release. */
+  pkgVersion: string | undefined;
+  lockVersion: string | undefined;
+  lockRootVersion: string | undefined;
+  changelog: string;
+  /** Versions already on the registry; empty when the package is not published. */
+  publishedVersions: readonly string[];
+  /** Commit the tag `v<pkgVersion>` points to, or null when there is no such tag. */
+  tagCommit: string | null;
+  /** The checked-out commit. */
+  headCommit: string;
+}
+
+export interface ReleaseDecision {
+  /** True only when the version is unpublished and every check passed. */
+  release: boolean;
+  version: string;
+  /** One message per failed check; empty when released or already published. */
+  failures: string[];
+  reason: string;
+}
+
+/**
+ * Whether the checked-out `main` commit should be released. An already-published
+ * version is "nothing to release" (`release: false`, no failures).
+ *
+ * @example decideRelease({ pkgVersion: '0.1.1', ..., publishedVersions: ['0.1.0'] }).release // true
+ */
+export function decideRelease(input: ReleaseInput): ReleaseDecision;

@@ -213,10 +213,11 @@ Tasks 15.1–15.7 are commits on `fix/release-path` (PR #19). Each leaves `npm r
 `npm run test:mapped` green.
 
 - [ ] 15. A merge into `main` starts the release; a second maintainer approves it
-  - [ ] 15.1 Add `decideRelease` to `scripts/release-lib.mjs` (and its types): already published → no release;
+  - [x] 15.1 Add `decideRelease` to `scripts/release-lib.mjs` (and its types): already published → no release;
         failures for a malformed or prerelease version, either lockfile version, a missing changelog heading and a
         `vV` tag on another commit; a tag on `HEAD` accepted. Unit tests for each case. `checkPublishable` stays
         until 15.2.
+        _Done 2026-12-09: 11 new tests; 1174 tests pass in both configurations._
   - [ ] 15.2 Rewrite `scripts/publish-checks.mjs` around `decideRelease`: version from `package.json`, no
         `--version` option, tag and `HEAD` commits from Git, `release` and `version` written to `$GITHUB_OUTPUT`
         when set, exit 0 / 1 / 2. Remove `checkPublishable` and its tests. Update

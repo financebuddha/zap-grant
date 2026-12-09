@@ -134,3 +134,47 @@ export function checkPublishable(input) {
 
   return failures;
 }
+
+/**
+ * Whether the checked-out `main` commit should be released (Requirement 6.4, 6.5).
+ *
+ * An already-published version means nothing to release: `release` is false
+ * with no failures. Otherwise every failed check adds a message, and
+ * `release` is true only when there are none.
+ */
+export function decideRelease(input) {
+  const { pkgVersion, lockVersion, lockRootVersion, changelog, publishedVersions, tagCommit, headCommit } =
+    input;
+  const version = String(pkgVersion ?? '');
+  if (publishedVersions.includes(version)) {
+    return {
+      release: false,
+      version,
+      failures: [],
+      reason: `${version} is already published; nothing to release`,
+    };
+  }
+  const failures = [];
+  if (PRERELEASE.test(version)) {
+    failures.push(`version ${version} has a prerelease part; prereleases are not published yet`);
+  } else if (!STABLE.test(version)) {
+    failures.push(`package.json version "${version}" is not a stable X.Y.Z version`);
+  }
+  for (const [label, value] of [
+    ['package-lock.json version', lockVersion],
+    ['package-lock.json packages[""].version', lockRootVersion],
+  ]) {
+    if (value !== version) failures.push(`${label} is ${value ?? 'missing'}, expected ${version}`);
+  }
+  if (!changelogHasVersion(changelog, version)) {
+    failures.push(`CHANGELOG.md has no "## ${version}" heading`);
+  }
+  if (tagCommit !== null && tagCommit !== headCommit) {
+    failures.push(
+      `tag v${version} already points to ${short(tagCommit)}, not to this commit (${short(headCommit)})`
+    );
+  }
+  return failures.length === 0
+    ? { release: true, version, failures, reason: `${version} is not published yet` }
+    : { release: false, version, failures, reason: `${failures.length} check(s) failed` };
+}
