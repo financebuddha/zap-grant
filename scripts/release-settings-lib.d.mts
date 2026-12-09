@@ -12,6 +12,8 @@ export interface Ruleset {
 }
 
 export interface Environment {
+  /** GitHub's "Allow administrators to bypass"; true unless turned off. */
+  can_admins_bypass?: boolean;
   deployment_branch_policy: { protected_branches: boolean; custom_branch_policies: boolean } | null;
   protection_rules?: {
     type: string;

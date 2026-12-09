@@ -37,12 +37,16 @@ function option(name, fallback) {
   return value;
 }
 
-function api(path) {
+function api(path, { paginate = false } = {}) {
+  const args = [
+    'api',
+    '-H',
+    'Accept: application/vnd.github+json',
+    ...(paginate ? ['--paginate', '--slurp'] : []),
+    path,
+  ];
   try {
-    const out = execFileSync('gh', ['api', '-H', 'Accept: application/vnd.github+json', path], {
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
+    const out = execFileSync('gh', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
     return { ok: true, data: JSON.parse(out) };
   } catch (err) {
     const text = `${err.stdout ?? ''}${err.stderr ?? ''}`;
@@ -52,11 +56,18 @@ function api(path) {
   }
 }
 
+/** Every page of a list endpoint; `pick` takes the items out of one page. */
+function apiList(path, pick) {
+  const read = api(path, { paginate: true });
+  return read.ok ? { ok: true, data: read.data.flatMap(pick) } : read;
+}
+
 function readSnapshot(repo, ref) {
-  const list = api(`repos/${repo}/rulesets?includes_parents=true`);
+  // includes_parents also returns organisation rulesets, which 404 on the per-id read without it.
+  const list = apiList(`repos/${repo}/rulesets?includes_parents=true&per_page=100`, (page) => page);
   let rulesets = list;
   if (list.ok) {
-    const full = list.data.map((r) => api(`repos/${repo}/rulesets/${r.id}`));
+    const full = list.data.map((r) => api(`repos/${repo}/rulesets/${r.id}?includes_parents=true`));
     const failed = full.find((r) => !r.ok);
     rulesets = failed ?? { ok: true, data: full.map((r) => r.data) };
   }
@@ -64,20 +75,36 @@ function readSnapshot(repo, ref) {
   const codeowners = file.ok
     ? { ok: true, data: Buffer.from(file.data.content ?? '', 'base64').toString('utf8') }
     : file;
+  const secrets = apiList(`repos/${repo}/actions/secrets?per_page=100`, (page) => page.secrets ?? []);
   return {
     rulesets,
     workflowPermissions: api(`repos/${repo}/actions/permissions/workflow`),
     codeowners,
     environment: api(`repos/${repo}/environments/${ENVIRONMENT}`),
     branchPolicies: api(`repos/${repo}/environments/${ENVIRONMENT}/deployment-branch-policies`),
-    secrets: api(`repos/${repo}/actions/secrets`),
+    secrets: secrets.ok ? { ok: true, data: { secrets: secrets.data } } : secrets,
   };
 }
 
 const snapshotFile = option('--snapshot');
-const snapshot = snapshotFile
-  ? JSON.parse(readFileSync(snapshotFile, 'utf8'))
-  : readSnapshot(option('--repo', 'financebuddha/zap-grant'), option('--ref', 'dev'));
+let snapshot;
+if (snapshotFile) {
+  console.log(`check-release-settings: evaluating the saved snapshot ${snapshotFile}`);
+  snapshot = JSON.parse(readFileSync(snapshotFile, 'utf8'));
+} else {
+  // Name what is being read (CLAUDE.md: never fall back silently to a default target).
+  const repo = option('--repo', 'financebuddha/zap-grant');
+  const ref = option('--ref', 'dev');
+  const user = api('user');
+  const login = user.ok
+    ? user.data.login
+    : `unknown (${user.status ?? 'error'}: ${user.message ?? 'gh api user failed'})`;
+  const defaulted = process.argv.includes('--repo') ? '' : ' (default; pass --repo to change)';
+  console.log(
+    `check-release-settings: reading ${repo}${defaulted}, CODEOWNERS from ${ref}, as gh user ${login}`
+  );
+  snapshot = readSnapshot(repo, ref);
+}
 
 const writeTo = option('--write-snapshot');
 if (writeTo) writeFileSync(writeTo, `${JSON.stringify(snapshot, null, 2)}\n`);

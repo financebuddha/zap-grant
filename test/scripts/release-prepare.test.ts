@@ -177,6 +177,19 @@ describe('scripts/release.mjs prepare', () => {
     expect(snapshot()).toBe(before);
   });
 
+  it('undoes back to a detached HEAD when the push fails', () => {
+    const sha = git(repo, 'rev-parse', 'HEAD');
+    git(repo, 'switch', '-q', '--detach', sha);
+    git(repo, 'remote', 'set-url', '--push', 'origin', path.join(work, 'missing.git'));
+    const before = snapshot();
+    const r = run('prepare', 'patch');
+    expect(r.status).toBe(1);
+    expect(r.out).toContain(`push failed; restored ${sha} and removed release/v0.1.1`);
+    expect(snapshot()).toBe(before);
+    expect(git(repo, 'rev-parse', '--abbrev-ref', 'HEAD')).toBe('HEAD');
+    expect(git(repo, 'rev-parse', 'HEAD')).toBe(sha);
+  });
+
   it('undoes the local branch and files when the push fails', () => {
     git(repo, 'remote', 'set-url', '--push', 'origin', path.join(work, 'missing.git'));
     const before = snapshot();

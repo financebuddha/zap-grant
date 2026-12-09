@@ -74,11 +74,16 @@ describe('publish.yml', () => {
     expect(ci).toBeGreaterThan(checks);
   });
 
-  it('runs both test configurations and the tarball scan in verify', () => {
+  it('runs coverage (with its thresholds), the mapped configuration and the tarball scan in verify', () => {
     const runs = job('verify')
       .steps.map((s) => s.run ?? '')
       .join('\n');
-    for (const cmd of ['npm test', 'npm run test:mapped', 'npm pack --dry-run', 'scan-denylist.mjs dir']) {
+    for (const cmd of [
+      'npm run test:coverage',
+      'npm run test:mapped',
+      'npm pack --dry-run',
+      'scan-denylist.mjs dir',
+    ]) {
       expect(runs).toContain(cmd);
     }
   });

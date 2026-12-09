@@ -80,7 +80,7 @@ jobs:
       - run: npm run format:check
       - run: npm run typecheck
       - run: npm run build
-      - run: npm test
+      - run: npm run test:coverage
       - run: npm run test:mapped
       - run: npm pack --dry-run
 

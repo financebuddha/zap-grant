@@ -194,6 +194,14 @@ Tasks 13.1–13.8 are commits on `fix/release-path`, branched from `dev`. Each l
         configurations, `npm pack --dry-run` (same 30 files; no new script is packed) and `scan tree`. Record the
         results in `progress.md` and the phase in `docs/PROGRESS.md`.
         _Done 2026-12-09: all pass; details in `progress.md`._
+  - [x] 13.9 Fix the eight findings of the code review of PR #19: check `can_admins_bypass` in the environment
+        check; undo correctly from a detached HEAD; read parent rulesets with `includes_parents=true`; paginate
+        list reads; call npm through a shell on Windows; run `test:coverage` in `verify`; exit 2 on non-JSON
+        `npm view` output; print the repository, ref and account that `check-release-settings.mjs` read. Each
+        with a test where it can be tested.
+        _Done 2026-12-09: 9 new tests, including a fake `gh` and a fake `npm` on `PATH`; reverting the
+        detached-HEAD, parent-ruleset or admin-bypass fix makes its test fail. 1163 tests pass in both
+        configurations and under coverage. The Windows npm path has no test (no Windows runner)._
   - _Requirements: 6.1, 6.2, 6.3, 6.4, 6.5, 6.6, 6.7, 6.8, 6.9, 6.10, 6.11_
 
 ## Release path operations (after task 13, each step confirmed by the maintainer)
@@ -205,7 +213,8 @@ Tasks 13.1–13.8 are commits on `fix/release-path`, branched from `dev`. Each l
   - [ ] 14.3 Settings, one go-ahead each: Actions may not approve pull requests; `dev-staging-protection` turns on
         last-push approval, thread resolution and code-owner review; the tag ruleset on `refs/tags/v*` (bypass
         decided then); the `npm-publish` environment with `@aniket-zap` and `@sudhanshu-zap` as required
-        reviewers, self-review prevented and `staging` as the only branch. Confirm no org-level npm secret.
+        reviewers, self-review prevented, administrator bypass turned off and `staging` as the only branch.
+        Confirm no org-level npm secret.
   - [ ] 14.4 Run `check-release-settings.mjs`; every check passes. Record the output in `progress.md`.
   - [ ] 14.5 After PR #18 merges, open a pull request to `main` that copies the `staging` README, so the
         README stays identical on all three branches.

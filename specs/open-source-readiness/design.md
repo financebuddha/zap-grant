@@ -242,7 +242,8 @@ jobs:
    ref stops before installing anything (R6.2).
 2. Checkout with `fetch-depth: 0` and tags; `setup-node` from `.nvmrc`. Both actions are pinned to commit SHAs.
 3. `node scripts/publish-checks.mjs --version "$VERSION"`, before `npm ci`: it needs no dependencies (R6.4).
-4. `npm ci`, lint, format check, typecheck, build, `npm test` and `npm run test:mapped` against a Postgres service,
+4. `npm ci`, lint, format check, typecheck, build, `npm run test:coverage` (which enforces the coverage thresholds)
+   and `npm run test:mapped` against a Postgres service,
    the existing SPDX and `private` guard, then `npm pack` and `scan dir` over the unpacked tarball (R6.5). The scan
    reads the `ZG_DENYLIST` repository secret.
 5. Upload the tarball as an artifact.
@@ -296,8 +297,12 @@ pointing to this flow, and the `release` npm script is replaced by `release:prep
    fields); write `rollChangelog(...)`; check that `package.json` and both lockfile versions equal `X.Y.Z`.
 3. `git add package.json package-lock.json CHANGELOG.md`, `git commit -s -m "release: vX.Y.Z"`,
    `git push -u origin release/vX.Y.Z`, and print the `gh pr create --base dev` command.
-4. If a step in 2 or 3 fails, it restores the three files, switches back and deletes the new local branch, then
-   exits `1` naming the step. A failure after the push leaves the remote branch and says so.
+4. If a step in 2 or 3 fails, it restores the three files, switches back (with `--detach` when it started on a
+   detached HEAD) and deletes the new local branch, then exits `1` naming the step. If the switch or the delete
+   also fails, it says which, instead of reporting a full restore. A failure after the push leaves the remote branch
+   and says so.
+
+`prepare` and `publish-checks.mjs` call npm through a shell on Windows, where npm is a `.cmd` file.
 
 It never runs `git tag`, never pushes `dev`, `staging` or `main`, and never publishes. It does not run the quality
 gates; CI runs them on the release PR.
@@ -310,15 +315,16 @@ line per check:
 
 | Check | Read from |
 | --- | --- |
-| Tag ruleset on `refs/tags/v*` with `update`, `deletion` and `creation` rules, enforcement `active` | `GET /repos/{r}/rulesets`, then each ruleset |
+| Tag ruleset on `refs/tags/v*` with `update`, `deletion` and `creation` rules, enforcement `active` | `GET /repos/{r}/rulesets?includes_parents=true`, then each ruleset with `includes_parents=true` |
 | Actions cannot approve pull requests | `GET /repos/{r}/actions/permissions/workflow` |
 | `dev`/`staging` ruleset: `require_last_push_approval`, `required_review_thread_resolution`, `require_code_owner_review` | the ruleset covering `refs/heads/dev` and `refs/heads/staging` |
 | `CODEOWNERS` assigns `.github/`, `scripts/`, `package.json`, `package-lock.json` to the two maintainers | `GET /repos/{r}/contents/.github/CODEOWNERS?ref=dev` |
-| `npm-publish`: custom branch policy `staging` only, required reviewers, `prevent_self_review` | `GET /repos/{r}/environments/npm-publish` and its deployment-branch policies |
+| `npm-publish`: custom branch policy `staging` only, required reviewers, `prevent_self_review`, `can_admins_bypass` false | `GET /repos/{r}/environments/npm-publish` and its deployment-branch policies |
 | No repository secret whose name contains `NPM` | `GET /repos/{r}/actions/secrets` (names only) |
 
-A `403` or `404` from an endpoint is a failed check whose detail says what could not be read. The script never
-changes a setting (R6.12).
+A `403` or `404` from an endpoint is a failed check whose detail says what could not be read. List endpoints are
+read with `--paginate`, so no ruleset or secret past the first page is missed. The script prints the repository,
+the CODEOWNERS ref and the `gh` account it read with before the results, and never changes a setting (R6.12).
 
 ### `CODEOWNERS`
 
@@ -342,7 +348,8 @@ environment's required reviewers are exactly these two.
 Each with its own go-ahead, after the code is merged to `dev`: Actions may not approve pull requests; the
 `dev-staging-protection` ruleset turns on last-push approval, thread resolution and code-owner review; a new tag
 ruleset on `refs/tags/v*` blocks update and deletion and restricts creation, with only the maintainers in its bypass
-list; the `npm-publish` environment as above. A ruleset's bypass list takes roles, teams and apps, not
+list; the `npm-publish` environment as above, with "Allow administrators to bypass" turned off
+(`can_admins_bypass: false`; GitHub turns it on by default, which would let any admin approve their own publish). A ruleset's bypass list takes roles, teams and apps, not
 individual accounts. The repository has four admins, so a bypass for the "Repository admin" role lets all four create
 `v*` tags. Limiting it to the two maintainers needs either a team holding only them or fewer admins; that is a
 maintainer decision taken when the settings are applied. `check-release-settings.mjs` must then pass.

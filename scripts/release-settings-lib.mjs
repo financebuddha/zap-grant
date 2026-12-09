@@ -113,7 +113,7 @@ function checkCodeowners(read, maintainers) {
 }
 
 function checkEnvironment(envRead, policiesRead, maintainers) {
-  const check = `${ENVIRONMENT} environment allows only ${RELEASE_BRANCH}, needs a maintainer's approval and prevents self-review`;
+  const check = `${ENVIRONMENT} environment allows only ${RELEASE_BRANCH}, needs a maintainer's approval, prevents self-review and admin bypass`;
   if (!envRead.ok) {
     const detail =
       envRead.status === 404
@@ -132,6 +132,11 @@ function checkEnvironment(envRead, policiesRead, maintainers) {
     if (!sameSet(names, [`branch:${RELEASE_BRANCH}`])) {
       problems.push(`deployment policies are [${names.join(', ')}], expected [branch:${RELEASE_BRANCH}]`);
     }
+  }
+  if (envRead.data.can_admins_bypass !== false) {
+    problems.push(
+      `administrators can bypass the approval (can_admins_bypass is ${envRead.data.can_admins_bypass})`
+    );
   }
   const reviewers = (envRead.data.protection_rules ?? []).find((r) => r.type === 'required_reviewers');
   if (!reviewers) {

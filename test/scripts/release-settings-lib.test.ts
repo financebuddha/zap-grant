@@ -51,6 +51,7 @@ function snapshot(owners: string[] = MAINTAINERS): SettingsSnapshot {
     environment: {
       ok: true,
       data: {
+        can_admins_bypass: false,
         deployment_branch_policy: { protected_branches: false, custom_branch_policies: true },
         protection_rules: [
           {
@@ -178,6 +179,13 @@ describe('evaluateSettings', () => {
         };
       },
       /policies are \[branch:staging, branch:dev\]/,
+    ],
+    [
+      'administrators allowed to bypass (GitHub default)',
+      (s) => {
+        delete data(s.environment).can_admins_bypass;
+      },
+      /administrators can bypass the approval \(can_admins_bypass is undefined\)/,
     ],
     [
       'self-review allowed',

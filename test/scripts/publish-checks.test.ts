@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -146,5 +146,61 @@ describe('scripts/publish-checks.mjs', () => {
     const r = run(['--version', '0.1.0'], repo, '{"0.1.0":true}');
     expect(r.status).toBe(2);
     expect(r.out).toContain('ZG_PUBLISHED_VERSIONS is not a JSON array');
+  });
+
+  describe('with a fake npm on PATH (no ZG_PUBLISHED_VERSIONS)', () => {
+    let bin: string;
+
+    // `body` is the fake npm's shell body; it receives `view <name> versions --json`.
+    function runWithNpm(body: string): RunResult {
+      writeFileSync(path.join(bin, 'npm'), `#!/bin/sh\n${body}\n`);
+      chmodSync(path.join(bin, 'npm'), 0o755);
+      const env: NodeJS.ProcessEnv = {
+        ...process.env,
+        GITHUB_ACTIONS: 'false',
+        PATH: `${bin}${path.delimiter}${process.env.PATH ?? ''}`,
+      };
+      delete env.ZG_PUBLISHED_VERSIONS;
+      const r = spawnSync(process.execPath, [SCRIPT, '--version', '0.1.0'], {
+        cwd: repo,
+        encoding: 'utf8',
+        env,
+      });
+      return { status: r.status, out: r.stdout + r.stderr };
+    }
+
+    beforeEach(() => {
+      bin = mkdtempSync(path.join(tmpdir(), 'zg-fake-npm-'));
+      git(repo, 'tag', '-a', 'v0.1.0', '-m', 'v0.1.0');
+    });
+
+    afterEach(() => {
+      rmSync(bin, { recursive: true, force: true });
+    });
+
+    it('reads E404 as not published', () => {
+      const r = runWithNpm('echo "npm error code E404" >&2; exit 1');
+      expect(r.out).toContain('is publishable');
+      expect(r.status).toBe(0);
+    });
+
+    it('reads a single version string as one published version', () => {
+      const r = runWithNpm('echo \'"0.1.0"\'');
+      expect(r.status).toBe(1);
+      expect(r.out).toContain('FAIL version 0.1.0 is already published');
+    });
+
+    it('exits 2 when npm prints output that is not JSON', () => {
+      const r = runWithNpm('echo "npm notice: registry proxy says hello"');
+      expect(r.status).toBe(2);
+      expect(r.out).toContain('npm view printed output that is not JSON');
+      expect(r.out).not.toContain('SyntaxError');
+    });
+
+    it('exits 2 when the registry cannot be reached', () => {
+      const r = runWithNpm('echo "npm error code ECONNREFUSED" >&2; exit 1');
+      expect(r.status).toBe(2);
+      expect(r.out).toContain('could not read published versions of example-accounts-lib');
+    });
   });
 });

@@ -58,6 +58,17 @@ function run(cmd) {
   execSync(cmd, { cwd: packageDir, stdio: 'inherit' });
 }
 
+/**
+ * Runs npm with validated arguments. On Windows npm is `npm.cmd`, which
+ * execFileSync cannot start without a shell, so the command goes through one
+ * there; every argument passed here is a version or a fixed flag.
+ */
+function npm(npmArgs) {
+  const options = { cwd: packageDir, stdio: ['ignore', 'pipe', 'pipe'] };
+  if (process.platform === 'win32') return execSync(['npm', ...npmArgs].join(' '), options);
+  return execFileSync('npm', npmArgs, options);
+}
+
 function git(...gitArgs) {
   return execFileSync('git', gitArgs, {
     cwd: packageDir,
@@ -158,17 +169,13 @@ function prepare(bump) {
   if (git('ls-remote', '--heads', 'origin', branch)) fail(`branch ${branch} already exists on origin`);
 
   // 2–3. Branch, bump, roll, commit, push. Undo locally if any step fails.
-  const original = gitOk('symbolic-ref', '-q', 'HEAD')
-    ? git('symbolic-ref', '--short', 'HEAD')
-    : git('rev-parse', 'HEAD');
+  const detached = !gitOk('symbolic-ref', '-q', 'HEAD');
+  const original = detached ? git('rev-parse', 'HEAD') : git('symbolic-ref', '--short', 'HEAD');
   let step = `create ${branch}`;
   try {
     git('switch', '-q', '--no-track', '-c', branch, originDev);
     step = 'npm version';
-    execFileSync('npm', ['version', version, '--no-git-tag-version', '--ignore-scripts'], {
-      cwd: packageDir,
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
+    npm(['version', version, '--no-git-tag-version', '--ignore-scripts']);
     step = 'roll CHANGELOG.md';
     writeFileSync(join(packageDir, 'CHANGELOG.md'), changelog);
     step = 'verify versions';
@@ -185,10 +192,18 @@ function prepare(bump) {
     step = 'push';
     git('push', '-q', '-u', 'origin', branch);
   } catch (err) {
+    const cause = err.stderr ?? err.message;
     gitOk('reset', '-q', '--hard');
-    gitOk('switch', '-q', original);
-    gitOk('branch', '-D', branch);
-    fail(`${step} failed; restored ${original} and removed ${branch}.\n${err.stderr ?? err.message}`);
+    const back = detached ? gitOk('switch', '-q', '--detach', original) : gitOk('switch', '-q', original);
+    const removed = back && gitOk('branch', '-D', branch);
+    if (back && removed) fail(`${step} failed; restored ${original} and removed ${branch}.\n${cause}`);
+    fail(
+      `${step} failed, and the undo did not finish: ` +
+        (back
+          ? `switched back to ${original} but could not delete ${branch}`
+          : `could not switch back to ${original}`) +
+        `; HEAD is ${git('rev-parse', '--abbrev-ref', 'HEAD')}. Fix it by hand.\n${cause}`
+    );
   }
 
   console.log(

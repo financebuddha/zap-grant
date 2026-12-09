@@ -17,7 +17,7 @@
  * Exit codes: 0 publishable, 1 at least one check failed, 2 usage error or a
  * lookup that could not be completed (it fails closed).
  */
-import { execFileSync } from 'node:child_process';
+import { execFileSync, execSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
@@ -79,19 +79,32 @@ function publishedVersions(name) {
     if (!Array.isArray(parsed)) stop('ZG_PUBLISHED_VERSIONS is not a JSON array');
     return parsed.map(String);
   }
+  // npm package names never contain shell metacharacters; refuse anything else
+  // before it reaches the Windows shell below.
+  if (!/^(@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/.test(name)) {
+    stop(`package.json name "${name}" is not a valid npm package name`);
+  }
+  const options = { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] };
   let out;
   try {
-    out = execFileSync('npm', ['view', name, 'versions', '--json'], {
-      cwd,
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
+    // On Windows npm is npm.cmd, which execFileSync cannot start without a shell.
+    out =
+      process.platform === 'win32'
+        ? execSync(`npm view ${name} versions --json`, options)
+        : execFileSync('npm', ['view', name, 'versions', '--json'], options);
   } catch (err) {
     const text = `${err.stdout ?? ''}${err.stderr ?? ''}`;
     if (/E404/.test(text)) return [];
     stop(`could not read published versions of ${name} from the registry: ${text.trim() || err.message}`);
   }
-  const parsed = out.trim() ? JSON.parse(out) : [];
+  let parsed;
+  try {
+    parsed = out.trim() ? JSON.parse(out) : [];
+  } catch {
+    stop(
+      `npm view printed output that is not JSON, so the published versions are unknown: ${out.trim().slice(0, 200)}`
+    );
+  }
   return Array.isArray(parsed) ? parsed.map(String) : [String(parsed)];
 }
 
