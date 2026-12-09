@@ -985,14 +985,31 @@ npm run release:prepare -- minor   # patch | minor | major | X.Y.Z
 4. **Approve.** Publish's `verify` job checks whether `main` holds an
    unpublished version (`scripts/publish-checks.mjs`). If `package.json`'s
    version is already on npm, the run ends with "nothing to release". Otherwise
-   it refuses on a lockfile or changelog mismatch, a prerelease, or a `vX.Y.Z`
-   tag on another commit, then runs every quality gate, the license guard and
+   it refuses on a lockfile or changelog mismatch, a prerelease, a version not
+   greater than the highest one already published, or a `vX.Y.Z` tag on another
+   commit, then runs every quality gate, the license guard and
    the denylist scan of the tarball. The `publish` job then waits for **Approve
    and deploy** in the `npm-publish` environment. Once the other maintainer
    approves, it publishes that exact tarball to npmjs.org with provenance.
 5. **Tag.** The `release` job creates the annotated tag `vX.Y.Z` on the
    published commit and the GitHub Release. If it fails after a publish, re-run
-   the failed job in the same run.
+   the failed jobs in the same run: a re-run of `publish` finds the version on
+   npm with the same tarball integrity and goes on, while a new run would stop
+   at "nothing to release" with a warning naming the missing tag.
+
+Operating notes:
+
+- **Approve or reject a waiting release promptly.** Later pushes to `main` wait
+  behind it, in order, and none is cancelled; its tarball is kept for 30 days.
+- **Rejecting the approval fails the run.** The next push to `main` asks again
+  for the same version. To abandon a version, release a new one with
+  `release:prepare`.
+- **Do not create `vX.Y.Z` tags by hand.** A tag on another commit blocks that
+  release with a refusal that names it, and deleting it needs an admin, because
+  the tag ruleset blocks deletion.
+- **Keep skip markers out of pull requests into `main`.** `[skip ci]` and the
+  like in the title or body would stop the merge commit from starting Publish,
+  so the `branch-source` check fails such a pull request.
 
 `node scripts/check-release-settings.mjs` reports, read-only, whether the
 repository settings this flow relies on are in place: the tag ruleset, the

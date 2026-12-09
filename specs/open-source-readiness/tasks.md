@@ -283,8 +283,9 @@ Tasks 16.1–16.6 are commits on `fix/release-path`. Each leaves `npm run typech
         `test/workflows/ci-workflow.test.ts` for each marker, in title and body, upper and lower case, and for a pull
         request into `staging`, which has no such rule.
         _Done 2026-12-09 (parallel session, reviewed here): also catches `skip-checks:true` without a space and reports a wrong source and a marker together; 28 new tests. Making the match case-sensitive fails 12 of them._
-  - [~] 16.5 Add the operating notes (prompt approval, rejected approvals, hand-made tags) to README "Releasing".
+  - [x] 16.5 Add the operating notes (prompt approval, rejected approvals, hand-made tags) to README "Releasing".
         README doc tests stay green.
+        _Done 2026-12-09 (parallel session, reviewed here): four notes, including keeping skip markers out of PRs into `main`. README doc tests green._
   - [~] 16.6 From a fresh clone: every gate, both test configurations, coverage, `npm pack --dry-run` (30 files),
         `scan tree`, `scan history`. Record results in `progress.md` and the phase in `docs/PROGRESS.md`.
   - _Requirements: 6.17, 6.18, 6.19, 6.20, 6.21_
