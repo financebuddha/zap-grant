@@ -227,10 +227,13 @@ Tasks 15.1–15.7 are commits on `fix/release-path` (PR #19). Each leaves `npm r
         `checkPublishable` and tag-based tests account for the drop). Run on this repository it refuses `0.1.0`
         because `v0.1.0` points to `4fadb89`, as the design expects. `publish.yml` still passes `--version` until
         15.3; it runs on no event before then._
-  - [ ] 15.3 Rewrite `.github/workflows/publish.yml`: `push` to `main` only; the `main` ref check first;
+  - [x] 15.3 Rewrite `.github/workflows/publish.yml`: `push` to `main` only; the `main` ref check first;
         `publish-checks` before `npm ci`; the remaining `verify` steps, `publish` and `release` only when
         `release == 'true'`; `release` creates the annotated tag on `github.sha` (or keeps one already there) and
         the GitHub Release. Update `test/workflows/publish-workflow.test.ts`.
+        _Done 2026-12-09: 19 workflow tests, three of which run the release job's tag script with `bash` against a
+        temp repo and a bare `origin`. A re-run keeps an existing tag and an existing GitHub Release. 1165 tests
+        pass in both configurations. `actionlint` not run._
   - [ ] 15.4 In `.github/workflows/ci.yml`, run on pushes to `main` too (including `denylist`) and add the
         `branch-source` job. Add `test/workflows/ci-workflow.test.ts`, which runs the job's script with `bash` for
         each base and head: `dev` → `staging` and `staging` → `main` pass, any other head into them fails, a fork's
