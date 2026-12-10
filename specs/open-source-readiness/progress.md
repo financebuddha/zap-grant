@@ -203,3 +203,9 @@ Both replies passed `scan dir` with the private denylist (0 hits) before posting
 [`r4866906069`](https://github.com/financebuddha/zap-grant/pull/18#discussion_r4866906069),
 [`r4866906063`](https://github.com/financebuddha/zap-grant/pull/18#discussion_r4866906063). Neither thread is
 resolved; that is the reviewer's call.
+
+**Correction (2026-12-10):** the `release.mjs` reply (`r4866906063`) was visible from 03:05 UTC, but the
+`publish.yml` reply (`r4866906069`) was left in an unsubmitted draft review, so only its author could see it. The
+reviewer approved PR #18 at 03:31 UTC without it. The draft was submitted as a comment at 05:36 UTC, which made
+the reply visible. The reviewer's later P3 comment on `scripts/release.mjs` is answered in PR #20 (task 16.7):
+[`r4867949398`](https://github.com/financebuddha/zap-grant/pull/18#discussion_r4867949398).

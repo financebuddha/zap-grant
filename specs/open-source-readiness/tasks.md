@@ -306,7 +306,8 @@ Tasks 16.1–16.6 are commits on `fix/release-path`. Each leaves `npm run typech
         scan and post a reply on each of the two review threads on PR #18, reworded for the merge-into-`main` flow.
         _Done 2026-12-10: tasks 15 and 16 were pushed to PR #19, its description updated, the P2 thread answered and
         review requested again; it merged at `a5c7ddb`. Each of the two PR #18 threads now has a reply reworded for
-        the merge-into-`main` flow, scanned clean before posting._
+        the merge-into-`main` flow, scanned clean before posting. Correction: the `publish.yml` reply sat in an
+        unsubmitted draft review until 05:36 UTC on 2026-12-10; see `progress.md`._
   - [ ] 14.3 Settings, one go-ahead each, in this order: Actions may not approve pull requests;
         `dev-staging-protection` and `default-protection` require last-push approval, thread resolution and
         code-owner review; `staging` and `main` allow merge commits only (`dev-staging-protection` covers `dev`
