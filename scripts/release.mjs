@@ -3,8 +3,9 @@
  * Release script for zap-grant (specs/open-source-readiness, Requirement 6).
  *
  * This script never tags, never pushes `dev`, `staging` or `main`, and never
- * publishes. Publishing is a manual run of `.github/workflows/publish.yml` on
- * `staging`, approved by a second maintainer; see the "Releasing" section of
+ * publishes. A release starts when `staging` is merged into `main`: that push
+ * runs `.github/workflows/publish.yml`, which waits for a second maintainer's
+ * approval, publishes `main`'s code and tags it; see the "Releasing" section of
  * README.md.
  *
  * Usage:
@@ -93,8 +94,9 @@ function readJson(file) {
 if (args.includes('--publish')) {
   usage(
     '--publish was removed: this script no longer tags or publishes.\n' +
-      'Run "release.mjs prepare <bump>", merge the release PR into dev and then staging, tag the staging\n' +
-      'commit, and start the Publish workflow on staging (see README.md, "Releasing").'
+      'Run "release.mjs prepare <bump>", then merge the release PR into dev, dev into staging, and staging\n' +
+      "into main. The merge into main starts Publish, which waits for the other maintainer's approval and\n" +
+      'tags the release itself (see README.md, "Releasing").'
   );
 }
 
@@ -210,6 +212,7 @@ function prepare(bump) {
     `release: pushed ${branch} with package.json, package-lock.json and CHANGELOG.md at ${version}.\n` +
       `Open the pull request into dev:\n` +
       `  gh pr create --base dev --head ${branch} --title "release: v${version}"\n` +
-      'After it merges, merge dev into staging, tag the staging commit and run Publish on staging.'
+      'After it merges, open pull requests from dev into staging and from staging into main. The merge into\n' +
+      "main starts Publish; the other maintainer approves it, and the workflow tags the release. Don't tag by hand."
   );
 }

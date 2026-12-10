@@ -188,3 +188,24 @@ safeguard (each break below fails a test) before being committed.
 | Removing `queue: max` / the integrity comparison / case-insensitive markers | 1 / 1 / 12 tests fail |
 
 Not run: `actionlint`, and a real Publish run (it starts only on a push to `main`).
+
+## Task 14.2: PR #18 review threads (2026-12-10)
+
+PR #19, carrying tasks 13–16, merged into `dev` as `a5c7ddb` on 2026-12-10. Both review threads on PR #18 still
+apply to the old tag-based flow, so each got a reply reworded for the merge-into-`main` flow:
+
+- `publish.yml` thread: no tag trigger; a release starts on a push to `main`, which receives only `staging` through
+  `branch-source`.
+- `scripts/release.mjs` thread: `release:prepare` commits the manifest, lockfile and changelog together, and
+  `decideRelease` refuses a lockfile mismatch before `npm ci`.
+
+Both replies passed `scan dir` with the private denylist (0 hits) before posting. Comments:
+[`r4866906069`](https://github.com/financebuddha/zap-grant/pull/18#discussion_r4866906069),
+[`r4866906063`](https://github.com/financebuddha/zap-grant/pull/18#discussion_r4866906063). Neither thread is
+resolved; that is the reviewer's call.
+
+**Correction (2026-12-10):** the `release.mjs` reply (`r4866906063`) was visible from 03:05 UTC, but the
+`publish.yml` reply (`r4866906069`) was left in an unsubmitted draft review, so only its author could see it. The
+reviewer approved PR #18 at 03:31 UTC without it. The draft was submitted as a comment at 05:36 UTC, which made
+the reply visible. The reviewer's later P3 comment on `scripts/release.mjs` is answered in PR #20 (task 16.7):
+[`r4867949398`](https://github.com/financebuddha/zap-grant/pull/18#discussion_r4867949398).
