@@ -289,7 +289,11 @@ Tasks 16.1–16.6 are commits on `fix/release-path`. Each leaves `npm run typech
   - [x] 16.6 From a fresh clone: every gate, both test configurations, coverage, `npm pack --dry-run` (30 files),
         `scan tree`, `scan history`. Record results in `progress.md` and the phase in `docs/PROGRESS.md`.
         _Done 2026-12-09: all pass at `a7282c7`; details in `progress.md`._
-  - _Requirements: 6.17, 6.18, 6.19, 6.20, 6.21_
+  - [x] 16.7 Make `scripts/release.mjs`'s header, `--publish` error and `prepare` success message describe the
+        merge-into-`main` flow instead of tagging and running Publish on `staging` (review of PR #18, P3). Tests
+        assert the new wording and the absence of the old.
+        _Done 2026-12-10: 2 assertions added to the success test, 1 new test for `--publish`._
+  - _Requirements: 6.17, 6.18, 6.19, 6.20, 6.21, 6.13_
 
 ## Release path operations (each step confirmed by the maintainer)
 

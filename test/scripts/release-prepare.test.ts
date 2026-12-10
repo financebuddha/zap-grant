@@ -100,6 +100,10 @@ describe('scripts/release.mjs prepare', () => {
     const devBefore = git(origin, 'rev-parse', 'dev');
     const r = run('prepare', 'patch');
     expect(r.out).toContain('pushed release/v0.1.1');
+    // Points to the merge-into-main flow, not the old manual run on staging (review of PR #18, P3).
+    expect(r.out).toContain('from dev into staging and from staging into main');
+    expect(r.out).toContain('the workflow tags the release');
+    expect(r.out).not.toMatch(/tag the staging|on staging/);
     expect(r.status).toBe(0);
 
     expect(git(origin, 'rev-parse', 'release/v0.1.1')).toBe(git(repo, 'rev-parse', 'HEAD'));
@@ -212,5 +216,13 @@ describe('scripts/release.mjs prepare', () => {
     expect(r.out).toContain(message);
     expect(snapshot()).toBe(before);
     expect(existsSync(path.join(repo, '.local-releases'))).toBe(false);
+  });
+
+  it('points --publish to the merge-into-main flow', () => {
+    const r = run('--publish');
+    expect(r.status).toBe(2);
+    expect(r.out).toContain('dev into staging, and staging');
+    expect(r.out).toContain('The merge into main starts Publish');
+    expect(r.out).not.toMatch(/tag the staging|on staging/);
   });
 });
