@@ -1,0 +1,7 @@
+# Progress
+
+| Feature | Requirements | Design | Tasks | Implementation |
+| --- | --- | --- | --- | --- |
+| `open-source-readiness` | Approved 2026-12-08; R2.4 and R4 changed 2026-12-08 | Approved 2026-12-08; branch model added 2026-12-08 | Approved 2026-12-08; task 12 added | Tasks 1–10 merged; 11 done except 11.7; 12 done; 13, 15 and 16 done on `fix/release-path` (PR #19); 14 in progress |
+
+Details: `specs/open-source-readiness/progress.md`.

@@ -1,0 +1,11 @@
+dist
+coverage
+node_modules
+migrations
+# Prose/docs and specs aren't code — don't let Prettier reflow them.
+*.md
+docs/
+specs/
+.claude/
+# Generated from README.md by scripts/readme-quickstart.mjs
+test/readme/quickstart.ts
