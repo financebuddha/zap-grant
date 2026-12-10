@@ -120,3 +120,71 @@ Each step was confirmed by the maintainer before it ran.
 - 11.7: Support request drafted outside the repository; a mirror clone still shows 16 `refs/pull/*` refs and 90
   commits until GitHub purges them.
 - Then the maintainer changed the branch model (task 12).
+
+## Read-only check before Requirement 6 (2026-12-09)
+
+Fresh clone of `origin/dev` at `4fadb89` and a fresh `--mirror` clone of GitHub, both outside the repository.
+
+| Check | Result |
+| --- | --- |
+| `scan tree` with no denylist | exit 2, message names the missing input |
+| `npm ci`, lint, format check, typecheck, build | pass |
+| `npm test` / `npm run test:mapped` | 74 files, 1063 tests, both pass |
+| `scan dir` on `dist/` | 0 hits |
+| `npm pack` tarball (30 files) + `scan dir` | 0 hits |
+| Mirror: refs | branches `dev`, `main`, `staging`; tag `v0.1.0`; 18 `refs/pull/*`; 92 commits |
+| `scan history`, branches and tag only (2 commits) | 0 hits |
+| `scan history`, whole mirror | 564 hits, all in commits reachable only from `refs/pull/*` (waits for 11.7) |
+| `scan github` | 0 hits |
+
+The Actions API reports `publish.yml` as `deleted` (absent from `main`), not disabled, and the `v0.1.0` push started
+a Publish run that was cancelled. Requirement 6 replaces the tag trigger.
+
+## Task 13: release path (2026-12-09)
+
+Fresh `--no-local` clone of `fix/release-path` at `bdf0887` (8 commits on top of `dev` at `4fadb89`), outside the
+repository.
+
+| Check | Result |
+| --- | --- |
+| `npm ci`, lint, format check, typecheck, build | pass |
+| `npm test` / `npm run test:mapped` | 79 files, 1154 tests, both pass (91 new tests in 5 files) |
+| `npm pack --dry-run` file list | 30 files, identical to `dev`; no script, test, spec or workflow is packed |
+| `scan tree`, `scan history` (branch only), `scan dir` on the unpacked tarball | 0 hits each |
+| `node scripts/publish-checks.mjs --version 0.1.0` on the branch | refuses on the tree check only (the branch is past `v0.1.0`); npm reports `zap-grant` as not published |
+| `node scripts/check-release-settings.mjs`, live and read-only, before task 14 | 1 pass (no npm repository secret), 5 fail (tag ruleset, Actions approval, ruleset options, CODEOWNERS not yet on GitHub, no `npm-publish` environment) |
+
+Not run: `actionlint` (not installed; the Docker run was not allowed) and the GitHub Actions CI jobs (the branch is
+not pushed until task 14.1).
+
+## Task 15: merge-into-`main` release flow (2026-12-09)
+
+Fresh `--no-local` clone of `fix/release-path` at `b89eb76`, outside the repository.
+
+| Check | Result |
+| --- | --- |
+| `npm ci`, lint, format check, typecheck, build | pass |
+| `npm run test:coverage` (thresholds) / `npm run test:mapped` | 81 files, 1184 tests, both pass |
+| `npm pack --dry-run` file list | 30 files |
+| `scan tree`, `scan history` (branch only), `scan dir` on the unpacked tarball | 0 hits each |
+| CI on PR #19 at `b89eb76` | `test`, `denylist`, `install-smoke`, `example-smoke` and the new `branch-source` pass |
+| `node scripts/publish-checks.mjs` on this repository | refuses `0.1.0`: `v0.1.0` points to `4fadb89` (why `0.1.1` goes first) |
+| `node scripts/check-release-settings.mjs`, live and read-only, before task 14.3 | 1 pass (no npm repository secret), 7 fail |
+
+Not run: `actionlint`, and a real Publish run (it starts only on a push to `main`).
+
+## Task 16: hardening after the second review (2026-12-09)
+
+Fresh `--no-local` clone of `fix/release-path` at `a7282c7`, outside the repository. Tasks 16.2–16.5 were written by
+a parallel session on the same branch; they were reviewed against the spec, run, and spot-checked by breaking a
+safeguard (each break below fails a test) before being committed.
+
+| Check | Result |
+| --- | --- |
+| `npm ci`, lint, format check, typecheck, build | pass |
+| `npm run test:coverage` (thresholds) / `npm run test:mapped` | 81 files, 1233 tests, both pass |
+| `npm pack --dry-run` file list | 30 files |
+| `scan tree`, `scan history` (branch only), `scan dir` on the unpacked tarball | 0 hits each |
+| Removing `queue: max` / the integrity comparison / case-insensitive markers | 1 / 1 / 12 tests fail |
+
+Not run: `actionlint`, and a real Publish run (it starts only on a push to `main`).

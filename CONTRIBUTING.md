@@ -23,8 +23,9 @@ Security issues are not reported through pull requests or public issues; see
 
 ## Branches
 
-Work on a branch cut from `dev` and open the pull request against `dev`. `staging` receives `dev` through pull
-requests before a release. `main` holds only the README and license files.
+Work on a branch cut from `dev` and open the pull request against `dev`. Code then flows `dev` → `staging` →
+`main` by pull request: `staging` accepts pull requests only from `dev`, and `main` only from `staging` (the
+`branch-source` check enforces this). Promotion pull requests use merge commits.
 
 ## Workflow
 
@@ -68,10 +69,14 @@ is, install it from Git as the README describes.
 
 ## Releasing
 
-See the "Releasing" section in `README.md` — `npm run release:dry-run` is
-always safe to run; `npm run release` is gated behind `--publish`, and the
-publish workflow (`.github/workflows/publish.yml`) refuses to publish a
-package marked `"private": true` or without a valid SPDX license.
+See the "Releasing" section in `README.md`. In short: `npm run release:dry-run`
+is always safe to run, and `npm run release:prepare -- <bump>` opens a
+`release/vX.Y.Z` pull request into `dev`. Nothing publishes on a tag push or
+from a contributor's machine: a merge from `staging` into `main` starts the
+**Publish** workflow, which publishes only after the other maintainer approves
+it, then tags the release. Changes to `.github/`, `scripts/`, `package.json` and
+`package-lock.json` need a review from the maintainers listed in
+`.github/CODEOWNERS`.
 
 ## Sample app
 

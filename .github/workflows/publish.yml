@@ -1,35 +1,55 @@
 name: Publish
 
-# Triggered by pushing a tag matching vX.Y.Z — see `npm run release` /
-# `scripts/release.mjs`, which bumps the version, tags, and pushes. This
-# workflow does the actual `npm publish`, using a token from GitHub Secrets
-# — no npm token ever needs to live on a contributor's machine.
+# Publishes zap-grant to npm (specs/open-source-readiness, Requirement 6).
 #
-# Registry is configurable via the NPM_REGISTRY_URL repository variable
-# (Settings → Secrets and variables → Actions → Variables), defaulting to
-# the public npm registry. Point it at https://npm.pkg.github.com to publish
-# to GitHub Packages instead (note: GitHub Packages requires a scoped
-# package name, e.g. @your-org/zap-grant — this package is currently
-# unscoped). Either way, set NPM_TOKEN (Secrets) to a token valid for
-# whichever registry is configured — for npmjs.org, use an "Automation"
-# token type so CI publishing isn't blocked on 2FA.
+# Runs on every push to `main`, which receives pull requests only from
+# `staging` (dev -> staging -> main). It uses this commit's workflow file and
+# code. A tag push starts nothing; nobody tags by hand.
 #
-# Safety brake: the guard step below refuses to publish if package.json is
-# marked "private": true or its "license" is not a valid SPDX expression
-# (UNLICENSED and "SEE LICENSE IN ..." both fail). The package is Apache-2.0;
-# the guard stays so an accidental regression of either field cannot ship.
+# - verify: no publish credential. scripts/publish-checks.mjs decides from
+#   package.json whether this commit holds an unpublished version. If the
+#   version is already on npm, the run ends here with "nothing to release":
+#   no publish job and no approval request. Otherwise it runs every gate and
+#   uploads the tarball it built.
+# - publish: in the `npm-publish` environment, which allows only `main` and
+#   waits for "Approve and deploy" from a maintainer other than the one whose
+#   merge started the run. It publishes the tarball from `verify` with
+#   provenance, and runs no `npm ci` or repository scripts. If the registry
+#   already has this version with the same integrity (an earlier attempt
+#   published it), it succeeds without publishing; a different integrity
+#   fails the job.
+# - release: creates the annotated tag vX.Y.Z on this commit and the GitHub
+#   Release. If it fails after a publish, re-run the failed jobs in this run;
+#   a new run would see the version on npm and stop at "nothing to release"
+#   (with a warning naming the missing tag).
+#
+# Runs queue in order (`queue: max`) and none is cancelled by a later push,
+# so a run waiting for approval is never dropped. The tarball is kept 30
+# days for a late approval.
+#
+# Actions are pinned to commit SHAs (the v4 releases also used by ci.yml).
+# Values reach shell steps only through `env`, never by `${{ }}` inside `run`.
 
 on:
   push:
-    tags:
-      - 'v*.*.*'
+    branches: [main]
 
-permissions:
-  contents: read
+permissions: {}
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+  queue: max
 
 jobs:
-  publish:
+  verify:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      release: ${{ steps.decide.outputs.release }}
+      version: ${{ steps.decide.outputs.version }}
+      name: ${{ steps.decide.outputs.name }}
     services:
       postgres:
         image: postgres:16-alpine
@@ -46,38 +66,46 @@ jobs:
     env:
       TEST_DATABASE_URL: postgres://postgres:postgres@localhost:55432/access_control_test
     steps:
-      - uses: actions/checkout@v4
+      - name: Refuse runs that are not on main
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Publish runs only on main (this run is on $GITHUB_REF)."
+            exit 1
+          fi
 
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: '.nvmrc'
           cache: 'npm'
-          registry-url: ${{ vars.NPM_REGISTRY_URL || 'https://registry.npmjs.org' }}
 
-      - run: npm ci
+      - name: Decide whether this commit holds an unpublished version
+        id: decide
+        run: node scripts/publish-checks.mjs
 
-      # Full quality gate, not a subset — a pushed tag isn't guaranteed to be
-      # a commit that already passed ci.yml (branches can diverge from main,
-      # a tag can be re-pointed), so this re-validates everything rather than
-      # trusting the tag.
-      - run: npm run lint
-      - run: npm run format:check
-      - run: npm run typecheck
-      - run: npm run build
-      - run: npm run test:coverage
-      - run: npm pack --dry-run
+      - if: steps.decide.outputs.release == 'true'
+        run: npm ci
+      - if: steps.decide.outputs.release == 'true'
+        run: npm run lint
+      - if: steps.decide.outputs.release == 'true'
+        run: npm run format:check
+      - if: steps.decide.outputs.release == 'true'
+        run: npm run typecheck
+      - if: steps.decide.outputs.release == 'true'
+        run: npm run build
+      - if: steps.decide.outputs.release == 'true'
+        run: npm run test:coverage
+      - if: steps.decide.outputs.release == 'true'
+        run: npm run test:mapped
+      - if: steps.decide.outputs.release == 'true'
+        run: npm pack --dry-run
 
-      - name: Verify tag matches package.json version
-        run: |
-          TAG_VERSION="${GITHUB_REF_NAME#v}"
-          PKG_VERSION=$(node -p "require('./package.json').version")
-          if [ "$TAG_VERSION" != "$PKG_VERSION" ]; then
-            echo "::error::Tag is v$TAG_VERSION but package.json says $PKG_VERSION — refusing to publish a mismatch."
-            exit 1
-          fi
-          echo "Tag v$TAG_VERSION matches package.json version $PKG_VERSION."
-
-      - name: Refuse to publish a private package or one without a valid SPDX license
+      - name: Refuse a private package or one without a valid SPDX license
+        if: steps.decide.outputs.release == 'true'
         run: |
           npm install --no-save --no-audit --no-fund spdx-expression-parse@4.0.0
           node -e '
@@ -96,6 +124,117 @@ jobs:
             console.log(`Publishable: license ${pkg.license}, not private.`);
           '
 
-      - run: npm publish
+      - name: Pack, unpack and scan the tarball
+        if: steps.decide.outputs.release == 'true'
+        env:
+          ZG_DENYLIST: ${{ secrets.ZG_DENYLIST }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/tarball" "$RUNNER_TEMP/unpacked"
+          npm pack --pack-destination "$RUNNER_TEMP/tarball"
+          tar -xzf "$RUNNER_TEMP"/tarball/*.tgz -C "$RUNNER_TEMP/unpacked"
+          node scripts/scan-denylist.mjs dir "$RUNNER_TEMP/unpacked"
+
+      - if: steps.decide.outputs.release == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: npm-tarball
+          path: ${{ runner.temp }}/tarball/*.tgz
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    needs: verify
+    if: needs.verify.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    environment: npm-publish
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '20'
+          registry-url: 'https://registry.npmjs.org'
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: npm-tarball
+          path: tarball
+
+      - name: Publish the verified tarball
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NAME: ${{ needs.verify.outputs.name }}
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          tarballs=(tarball/*.tgz)
+          if [ "${#tarballs[@]}" -ne 1 ]; then
+            echo "::error::Expected one tarball from verify, found ${#tarballs[@]}."
+            exit 1
+          fi
+          tarball="${tarballs[0]}"
+          local_integrity=$(node -e '
+            const { createHash } = require("node:crypto");
+            const { readFileSync } = require("node:fs");
+            process.stdout.write("sha512-" + createHash("sha512").update(readFileSync(process.argv[1])).digest("base64"));
+          ' "$tarball")
+          err=$(mktemp)
+          if ! published_integrity=$(npm view "$NAME@$VERSION" dist.integrity 2>"$err"); then
+            if grep -q E404 "$err"; then
+              published_integrity=""
+            else
+              cat "$err" >&2
+              echo "::error::Could not read $NAME@$VERSION from the registry; not publishing."
+              exit 1
+            fi
+          fi
+          if [ -z "$published_integrity" ]; then
+            npm publish "$tarball" --provenance --access public
+          elif [ "$published_integrity" = "$local_integrity" ]; then
+            echo "$NAME@$VERSION is already published with this tarball's integrity; going on to tag and release."
+          else
+            echo "::error::$NAME@$VERSION is already published with integrity $published_integrity, but the verified tarball has $local_integrity."
+            exit 1
+          fi
+
+  release:
+    needs: [verify, publish]
+    if: needs.verify.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.verify.outputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Tag the published commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if existing=$(git rev-parse -q --verify "refs/tags/v$VERSION^{commit}"); then
+            if [ "$existing" != "$GITHUB_SHA" ]; then
+              echo "::error::Tag v$VERSION points to $existing, not to the published commit $GITHUB_SHA."
+              exit 1
+            fi
+            echo "Tag v$VERSION already points to $GITHUB_SHA."
+          else
+            git tag -a "v$VERSION" -m "v$VERSION" "$GITHUB_SHA"
+            git push origin "refs/tags/v$VERSION"
+          fi
+
+      - name: Create the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release v$VERSION already exists."
+            exit 0
+          fi
+          awk -v h="## $VERSION" 'f && /^## /{exit} f{print} ($0==h || index($0, h" ")==1){f=1}' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          gh release create "v$VERSION" --verify-tag --latest --title "v$VERSION" \
+            --notes-file "$RUNNER_TEMP/notes.md" --repo "$GITHUB_REPOSITORY"

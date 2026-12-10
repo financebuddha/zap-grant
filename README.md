@@ -43,12 +43,18 @@ as ESM and CommonJS with type declarations.
 
 ## Branches
 
-- **`dev`** holds the library source. Development happens here; clone this branch to build, test or contribute.
-- **`staging`** receives `dev` through pull requests before a release.
-- **`main`** (the default branch) holds only this README and the license files (`LICENSE`, `NOTICE`, `SECURITY.md`).
+Code flows `dev` → `staging` → `main`, always by pull request:
 
-Releases are tags (`v0.1.0`). The install command above uses the tag, so it does not depend on which branch holds the
-code. Links in this README to `docs/`, `specs/`, `src/` and `examples/` resolve on `dev`.
+- **`dev`** receives work. Clone this branch to build, test or contribute, and open pull requests against it.
+- **`staging`** receives pull requests only from `dev`. It is where changes are reviewed and approved before a
+  release; nothing is published from it.
+- **`main`** (the default branch) receives pull requests only from `staging`. A merge into `main` starts a release
+  (see "Releasing"). Until the first release, `main` holds only this README and the license files (`LICENSE`,
+  `NOTICE`, `SECURITY.md`).
+
+Promotion pull requests (`dev` → `staging`, `staging` → `main`) use merge commits. Releases are tags (`v0.1.0`), so
+the install command above does not depend on which branch holds the code. Links in this README to `docs/`,
+`specs/`, `src/` and `examples/` resolve on `dev`.
 
 ## Wiring up a new project
 
@@ -953,32 +959,63 @@ in `vitest.config.ts`) instead of relative `../../` paths.
 
 ## Releasing
 
-`scripts/release.mjs` runs every quality gate (lint, format check, typecheck,
-test, coverage, build) and `npm pack --dry-run`, then stops — no git commit,
-no tag, no push — unless you pass `--publish`:
+A release starts when `staging` is merged into `main`, and is published only
+from `main`, after the other maintainer approves it. Nobody tags by hand, and a
+tag push publishes nothing. Only `@aniket-zap` and `@sudhanshu-zap` can approve a
+release; the one whose merge started it cannot.
 
 ```sh
-npm run release:dry-run        # safe to run any time; checks everything, publishes nothing
-npm run release                # node scripts/release.mjs patch --publish — the real thing
-node scripts/release.mjs minor --publish
-node scripts/release.mjs 2.0.0 --publish
+npm run release:dry-run            # every quality gate + `npm pack --dry-run`; changes nothing
+npm run release:local              # every gate + a real tarball in .local-releases/
+npm run release:prepare -- minor   # patch | minor | major | X.Y.Z
 ```
 
-A real release additionally requires a clean working tree and non-empty
-content under the CHANGELOG's `## Unreleased` heading, then bumps the
-version, rolls `## Unreleased` into a dated version heading, commits, tags
-(`vX.Y.Z`), and pushes.
+1. **Prepare.** `npm run release:prepare -- <bump>` needs a clean tree, a local
+   `dev` equal to `origin/dev`, and entries under `## Unreleased` in
+   `CHANGELOG.md`. It creates `release/vX.Y.Z` from `origin/dev`, bumps
+   `package.json` and `package-lock.json`, rolls the changelog, commits those
+   three files with a sign-off, pushes only that branch, and prints the
+   `gh pr create --base dev` command. It never tags, pushes `dev`, `staging` or
+   `main`, or publishes.
+2. **Review.** Merge the release PR into `dev`, then a pull request from `dev`
+   into `staging`, where it is reviewed and approved.
+3. **Merge into `main`.** Merge a pull request from `staging` into `main`. The
+   push to `main` starts the **Publish** workflow
+   (`.github/workflows/publish.yml`), using `main`'s workflow and code.
+4. **Approve.** Publish's `verify` job checks whether `main` holds an
+   unpublished version (`scripts/publish-checks.mjs`). If `package.json`'s
+   version is already on npm, the run ends with "nothing to release". Otherwise
+   it refuses on a lockfile or changelog mismatch, a prerelease, a version not
+   greater than the highest one already published, or a `vX.Y.Z` tag on another
+   commit, then runs every quality gate, the license guard and
+   the denylist scan of the tarball. The `publish` job then waits for **Approve
+   and deploy** in the `npm-publish` environment. Once the other maintainer
+   approves, it publishes that exact tarball to npmjs.org with provenance.
+5. **Tag.** The `release` job creates the annotated tag `vX.Y.Z` on the
+   published commit and the GitHub Release. If it fails after a publish, re-run
+   the failed jobs in the same run: a re-run of `publish` finds the version on
+   npm with the same tarball integrity and goes on, while a new run would stop
+   at "nothing to release" with a warning naming the missing tag.
 
-**This script does not run `npm publish` itself.** Pushing the tag triggers
-`.github/workflows/publish.yml`, which re-runs the full quality gate and
-publishes from CI using an `NPM_TOKEN` secret — no publish credential ever
-needs to live on a contributor's machine. That workflow refuses to publish
-if `package.json` has `"private": true` or a `license` that is not a valid
-SPDX expression (a deliberate safety brake), and verifies the pushed tag matches `package.json`'s version
-before attempting anything. The target registry defaults to the public npm
-registry and is configurable via the `NPM_REGISTRY_URL` repository variable
-(e.g. point it at GitHub Packages instead — note that requires a scoped
-package name, which `zap-grant` doesn't currently have).
+Operating notes:
+
+- **Approve or reject a waiting release promptly.** Later pushes to `main` wait
+  behind it, in order, and none is cancelled; its tarball is kept for 30 days.
+- **Rejecting the approval fails the run.** The next push to `main` asks again
+  for the same version. To abandon a version, release a new one with
+  `release:prepare`.
+- **Do not create `vX.Y.Z` tags by hand.** A tag on another commit blocks that
+  release with a refusal that names it, and deleting it needs an admin, because
+  the tag ruleset blocks deletion.
+- **Keep skip markers out of pull requests into `main`.** `[skip ci]` and the
+  like in the title or body would stop the merge commit from starting Publish,
+  so the `branch-source` check fails such a pull request.
+
+`node scripts/check-release-settings.mjs` reports, read-only, whether the
+repository settings this flow relies on are in place: the tag ruleset, the
+ruleset options on `dev`, `staging` and `main`, merge-commit-only promotions,
+required checks, `CODEOWNERS`, the `npm-publish` environment, and no npm
+credential outside it. It needs a token that can read the repository settings.
 
 ## Contributing and security
 
