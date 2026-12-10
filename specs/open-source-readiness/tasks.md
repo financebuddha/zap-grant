@@ -297,9 +297,12 @@ Tasks 16.1–16.6 are commits on `fix/release-path`. Each leaves `npm run typech
   - [x] 14.1 Scan the PR description, then open a PR from `fix/release-path` to `dev` with `@sudhanshu-zap` as
         reviewer. All CI jobs green.
         _Done 2026-12-09: PR #19. Review on 2026-12-09 requested the change that became task 15._
-  - [ ] 14.2 After tasks 15 and 16, push them to PR #19, update its description, reply on the P2 thread, and ask for
+  - [x] 14.2 After tasks 15 and 16, push them to PR #19, update its description, reply on the P2 thread, and ask for
         review again. After it merges,
         scan and post a reply on each of the two review threads on PR #18, reworded for the merge-into-`main` flow.
+        _Done 2026-12-10: tasks 15 and 16 were pushed to PR #19, its description updated, the P2 thread answered and
+        review requested again; it merged at `a5c7ddb`. Each of the two PR #18 threads now has a reply reworded for
+        the merge-into-`main` flow, scanned clean before posting._
   - [ ] 14.3 Settings, one go-ahead each, in this order: Actions may not approve pull requests;
         `dev-staging-protection` and `default-protection` require last-push approval, thread resolution and
         code-owner review; `staging` and `main` allow merge commits only (`dev-staging-protection` covers `dev`
